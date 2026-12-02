@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, keywords, chapters, related, marksindex, inbox, trash, citecard, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reader.js'] = '2026-12-02.04';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reader.js'] = '2026-12-02.05';
 /* ------------------------------------------------------------ PDF reader */
 // The reader downloads a paper straight from Google Drive and shows it with
 // PDF.js 5 (the viewer inside Firefox), which draws highlights, pen marks and
@@ -7100,17 +7100,43 @@ function showPagePill(n, total) {
   clearTimeout(RAIL.pillTimer);
   RAIL.pillTimer = setTimeout(() => pill.classList.remove('show'), 1200);
 }
-const BARS = { down: null, lastTap: null, tapTimer: 0, scrollAt: 0, active: new Set(), multiAt: 0 };
+const BARS = { down: null, lastTap: null, tapTimer: 0, scrollAt: 0, active: new Set(), multiAt: 0, slid: null, quietTill: 0 };
 const topH = () => $('#vTop').offsetHeight;
 new ResizeObserver(() => { $('#viewer').style.setProperty('--top-h', topH() + 'px'); placePalette(); }).observe($('#vTop'));
 function barsHidden(on) {
   const v = $('#viewer');
   if (on === v.classList.contains('bars-hidden')) return;
   v.classList.toggle('bars-hidden', on);
+  topSlide(on);
   // (The scroll bar grows or shrinks with it: its thumb drawn again, as
   // it slides and once it's there.)
   const t0 = performance.now(), each = () => { drawRail(); if (performance.now() - t0 < 340) requestAnimationFrame(each); };
   requestAnimationFrame(each);
+}
+// At the top of a paper, the page slides up with the bars as they go (not
+// leaving their space empty above it), and back down with them if it
+// hasn't been scrolled since. Further down they slide over the page, as
+// ever. (Scrolled at once, then the pages eased from where they were, as
+// the bars are: by translate, apart from the transform zooming uses.)
+function topSlide(hide) {
+  const sc = $('#vScroll'), pages = $('#vPages'), h = topH();
+  let d = 0;
+  if (hide) {
+    BARS.slid = null;
+    if (sc.scrollTop >= h - 1) return;
+    d = h - sc.scrollTop;
+    sc.scrollTop = h;
+    BARS.slid = { at: sc.scrollTop, d };
+  } else {
+    const s = BARS.slid;
+    BARS.slid = null;
+    if (!s || Math.abs(sc.scrollTop - s.at) > 2) return;
+    d = -s.d;
+    sc.scrollTop -= s.d;
+  }
+  BARS.quietTill = Date.now() + 120;
+  if (LESS_MOTION.matches || !pages.animate) return;
+  pages.animate({ translate: ['0 ' + d + 'px', '0 0'] }, { duration: 300, easing: 'cubic-bezier(.2, .8, .2, 1)' });
 }
 // The on-screen keyboard (an iPad's, typing your notes): Safari leaves the
 // page as tall as the screen and slides it up to show the caret, taking
@@ -7146,7 +7172,8 @@ function linkNear(x, y, reach) {
 // mark then). Not a touch that isn't meant as a tap: one that stops the
 // page while it's still gliding, one of several fingers at once, or a
 // palm (a large touch: the iPad gives a fingertip as 40 or 50px across).
-$('#vScroll').addEventListener('scroll', () => { BARS.scrollAt = Date.now(); }, { passive: true });
+// (Not the page's own slide with the bars: see topSlide.)
+$('#vScroll').addEventListener('scroll', () => { if (Date.now() > BARS.quietTill) BARS.scrollAt = Date.now(); }, { passive: true });
 $('#vScroll').addEventListener('pointerdown', ev => {
   const now = Date.now();
   if (BARS.active.size) BARS.multiAt = now;
