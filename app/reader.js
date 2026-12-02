@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, keywords, chapters, related, marksindex, inbox, trash, citecard, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reader.js'] = '2026-12-02.03';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reader.js'] = '2026-12-02.04';
 /* ------------------------------------------------------------ PDF reader */
 // The reader downloads a paper straight from Google Drive and shows it with
 // PDF.js 5 (the viewer inside Firefox), which draws highlights, pen marks and
@@ -2382,6 +2382,14 @@ function fitShape(f, times) {
     return Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy);
   };
   const along = (a, b, n) => { const out = []; for (let i = 0; i <= n; i++) out.push(a[0] + (b[0] - a[0]) * i / n, a[1] + (b[1] - a[1]) * i / n); return out; };
+  // (A corner at c, between the sides to a and to b, rounded: cut back d
+  // along each, joined by a curve through the corner's place.)
+  const rounded = (a, c, b, d) => {
+    const at = (q, t) => { const L = Math.hypot(q[0] - c[0], q[1] - c[1]) || 1, k = Math.min(d, 0.45 * L) / L; return [c[0] + (q[0] - c[0]) * k, c[1] + (q[1] - c[1]) * k]; };
+    const p = at(a), q = at(b), out = [];
+    for (let i = 0; i <= 6; i++) { const t = i / 6, u = 1 - t; out.push(u * u * p[0] + 2 * u * t * c[0] + t * t * q[0], u * u * p[1] + 2 * u * t * c[1] + t * t * q[1]); }
+    return out;
+  };
   // Closed: it goes round, and comes back by where it began (going on
   // past it, as a hand does, or not).
   const back = P.slice(P.length >> 1).some(p => Math.hypot(p[0] - A[0], p[1] - A[1]) < 0.3 * diag);
@@ -2410,14 +2418,16 @@ function fitShape(f, times) {
     split(i0, i1); split(i1, i0);
     const C = [...keep].sort((x, y) => x - y).map(i => loop[i]);
     // (Not a corner: one it barely turns at, or one right by another --
-    // a kink where the stroke began and ended, say.)
+    // a kink where the stroke began and ended, say; or a spike, where the
+    // pen went a little past a corner, or began with a small hook, and
+    // came straight back.)
     for (let again = true; again && C.length > 3;) {
       again = false;
       for (let i = 0; i < C.length; i++) {
         const a = C[(i + C.length - 1) % C.length], p = C[i], c = C[(i + 1) % C.length];
         const u = Math.atan2(p[1] - a[1], p[0] - a[0]), v = Math.atan2(c[1] - p[1], c[0] - p[0]);
         let t = Math.abs(v - u) * 180 / Math.PI; if (t > 180) t = 360 - t;
-        if (t < 30 || Math.hypot(c[0] - p[0], c[1] - p[1]) < 0.12 * diag) { C.splice(i, 1); again = true; break; }
+        if (t < 30 || Math.hypot(c[0] - p[0], c[1] - p[1]) < 0.12 * diag || (t > 140 && Math.min(Math.hypot(p[0] - a[0], p[1] - a[1]), Math.hypot(c[0] - p[0], c[1] - p[1])) < 0.25 * diag)) { C.splice(i, 1); again = true; break; }
       }
     }
     // How near each fits: the mean distance from the loop to the sides
@@ -2455,6 +2465,32 @@ function fitShape(f, times) {
     let area = 0;
     Q.forEach(([x, y], i) => { const [u, v] = Q[(i + 1) % Q.length]; area += x * v - u * y; });
     const fill = Math.abs(area) / 2 / (W * H);
+    // A five-pointed star, drawn in one stroke with its lines crossing:
+    // five straight sides, each turning back sharply at a point (about 144
+    // degrees; a five-sided shape turns 72). It becomes an even star, kept
+    // at its turn (made upright if within 4 degrees), its points rounded.
+    if (C.length === 5 && polyErr < 0.06 * diag && C.every((p, i) => {
+      const a = C[(i + 4) % 5], c = C[(i + 1) % 5];
+      const u = Math.atan2(p[1] - a[1], p[0] - a[0]), v = Math.atan2(c[1] - p[1], c[0] - p[0]);
+      let t = Math.abs(v - u) * 180 / Math.PI; if (t > 180) t = 360 - t;
+      return t > 115;
+    })) {
+      const mx = C.reduce((s, p) => s + p[0], 0) / 5, my = C.reduce((s, p) => s + p[1], 0) / 5;
+      const R = C.reduce((s, p) => s + Math.hypot(p[0] - mx, p[1] - my), 0) / 5;
+      // (Its turn: the points' angles, taken five times round, averaged.)
+      let sx = 0, sy = 0;
+      C.forEach(p => { const a = Math.atan2(p[1] - my, p[0] - mx); sx += Math.cos(5 * a); sy += Math.sin(5 * a); });
+      let a0 = Math.atan2(sy, sx) / 5;
+      const up = -Math.PI / 2, step = 2 * Math.PI / 5;
+      const off5 = ((a0 - up) % step + step * 1.5) % step - step / 2;
+      a0 = Math.abs(off5) < 4 * Math.PI / 180 ? up : up + off5;
+      // (The points in the order a star is drawn: every second one.)
+      const S = [0, 2, 4, 1, 3].map(i => [mx + R * Math.cos(a0 + i * step), my + R * Math.sin(a0 + i * step)]);
+      const d = 0.08 * Math.hypot(S[1][0] - S[0][0], S[1][1] - S[0][1]), out = [];
+      for (let i = 0; i < 5; i++) out.push(...rounded(S[(i + 4) % 5], S[i], S[(i + 1) % 5], d));
+      out.push(out[0], out[1]);
+      return [out];
+    }
     // Where the pen slowed right down and turned: corners, as a hand draws
     // them (it goes round an oval evenly). Three: a triangle; four: a box.
     const slow = times && times.length === P.length ? slowCorners(loop, times.slice(0, loop.length)) : null;
@@ -2534,6 +2570,21 @@ function fitShape(f, times) {
       const h2 = [t[0] + hl * (bx * c + by * s), t[1] + hl * (-bx * s + by * c)];
       // (The head through its tip twice, so it stays a point: see edges.)
       return [along(a, t, 12), [...along(h1, t, 4), ...along(t, h2, 4)]];
+    }
+  }
+  // A tick: a short straight line down, then a longer one up (at least half
+  // as long again), turning sharply at the bottom. It keeps its ends and
+  // corner, the corner a little rounded.
+  let m = 0, mo = -1;
+  P.forEach((p, i) => { const d = off(p, A, Z); if (d > mo) { mo = d; m = i; } });
+  const M = P[m], L1 = Math.hypot(M[0] - A[0], M[1] - A[1]), L2 = Math.hypot(Z[0] - M[0], Z[1] - M[1]);
+  if (m > 0 && m < P.length - 1 && L2 >= 1.5 * L1 && L2 <= 7 * L1 && L2 >= 10 && M[1] > A[1] && M[1] > Z[1] && Z[1] < M[1] - 0.4 * L2) {
+    const cosT = ((A[0] - M[0]) * (Z[0] - M[0]) + (A[1] - M[1]) * (Z[1] - M[1])) / (L1 * L2);
+    const ang = Math.acos(Math.max(-1, Math.min(1, cosT))) * 180 / Math.PI;
+    const sideOk = (from, to, a, b) => { for (let i = from; i <= to; i++) if (off(P[i], a, b) > Math.max(1.5, 0.12 * Math.hypot(b[0] - a[0], b[1] - a[1]))) return false; return true; };
+    if (ang >= 50 && ang <= 120 && sideOk(0, m, A, M) && sideOk(m, P.length - 1, M, Z)) {
+      const d = Math.min(0.2 * L1, 0.1 * L2), r = rounded(A, M, Z, d);
+      return [[...along(A, [r[0], r[1]], 8), ...r.slice(2), ...along([r[r.length - 2], r[r.length - 1]], Z, 8).slice(2)]];
     }
   }
   return null;
@@ -3946,6 +3997,8 @@ $('#vRegionMarks').addEventListener('click', () => {
   hideRegionMenu();
   V.ui.unselectAll();
   hits.forEach((ed, i) => { if (i === 0) V.ui.setSelected(ed); else if (!isPicked(ed)) V.ui.toggleSelected(ed); });
+  // (Drawings picked up together show their boxes.)
+  hits.forEach(ed => { if (isInk(ed)) ed.div.classList.add('ll-boxed'); });
 });
 document.addEventListener('pointerdown', ev => {
   if ($('#vRegion').hidden || ev.target.closest('#vRegion')) return;
@@ -5343,10 +5396,24 @@ function putDown() {
   V.ui.unselectAll();
   if (V.tool === 'select' && V.fromRead) setTool(V.fromRead === true ? 'read' : V.fromRead);
 }
-function showBar(ed) {
+// (A drawing with its toolbar shows no box, just its line glowing a
+// little; held, or tapped twice, it has the box, to move it or change its
+// size: boxed.)
+const INK_BAR = { div: null, t: 0 };
+function showBar(ed, boxed) {
   document.querySelectorAll('#vPages .bar-on').forEach(d => d.classList.remove('bar-on'));
-  if (ed && ed.div) ed.div.classList.add('bar-on');
+  document.querySelectorAll('#vPages .ll-boxed').forEach(d => d.classList.remove('ll-boxed'));
+  document.querySelectorAll('#vPages svg.ll-glow').forEach(v => v.classList.remove('ll-glow'));
+  if (!ed || !ed.div) return;
+  ed.div.classList.add('bar-on');
+  if (!isInk(ed)) return;
+  if (boxed) { ed.div.classList.add('ll-boxed'); return; }
+  const page = ed.div.closest('.page'), v = page && drawnSvg(page, ed.div.getBoundingClientRect());
+  if (v) v.classList.add('ll-glow');
+  INK_BAR.div = ed.div; INK_BAR.t = Date.now();
 }
+// A second tap on a drawing just given its toolbar: a double tap.
+const inkTwice = div => !!div && INK_BAR.div === div && Date.now() - INK_BAR.t < 500;
 // How near a point is to a drawing's line (px); Infinity if not drawn.
 // Points along a drawn line, in its SVG's own units, measured once per
 // shape (measuring along a path is slow on the iPad) and kept until the
@@ -5450,6 +5517,8 @@ function drawingAt(x, y, reach) {
     getSelection().removeAllRanges();
     V.ui.setSelected(ed);
     showBar(null);
+    if (isInk(ed)) ed.div.classList.add('ll-boxed');
+    g.held = ed;
     V.ui.setUpDragSession();
     g.dragging = true;
     g.lifting = false;
@@ -5538,6 +5607,9 @@ function drawingAt(x, y, reach) {
       g = was; follow(); g = null;
       getSelection().removeAllRanges();
       if (V.ui.endDragSession()) markDrawing();
+      // Held still and let go: a drawing keeps its box, to move or size it
+      // (put away by a tap elsewhere); moved, it's put down.
+      if (isInk(was.held) && !was.held.deleted && Math.hypot(was.cx - was.x, was.cy - was.y) <= 8) { showBar(was.held, true); return; }
       putDown();
       return;
     }
@@ -5545,6 +5617,7 @@ function drawingAt(x, y, reach) {
     // Tapped again (its toolbar showing): put it down.
     if (V.tool === 'pen' && was.ed && !was.drawing && ev && ev.type === 'pointerup') {
       ev.stopPropagation();
+      if (was.had && inkTwice(was.div)) { V.ui.setSelected(was.ed); showBar(was.ed, true); return; }
       if (was.had) { putDown(); return; }
       V.ui.setSelected(was.ed);
       showBar(was.ed);
@@ -5560,6 +5633,9 @@ function drawingAt(x, y, reach) {
     // (A tap on a mark's toolbar, or its list of colours, is the toolbar's:
     // not a tap on whatever mark lies under it.)
     if (ev.target.closest('.editToolbar')) { tap = null; return; }
+    // (Nor a press on a drawing with its box: moving it or changing its
+    // size.)
+    if (ev.target.closest('.ll-boxed')) { tap = null; return; }
     showBar(null);
     tap = { x: ev.clientX, y: ev.clientY, t: Date.now(), id: ev.pointerId, had };
   }, true);
@@ -5584,6 +5660,7 @@ function drawingAt(x, y, reach) {
       const ed = markAt(x, y);
       if (!ed) return;
       // The mark whose toolbar was showing, tapped again: put it down.
+      if (t.had && ed.div === t.had && inkTwice(ed.div)) { showBar(ed, true); return; }
       if (t.had && ed.div === t.had) { putDown(); return; }
       if (!isPicked(ed)) V.ui.setSelected(ed);
       showBar(ed);

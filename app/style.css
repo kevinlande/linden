@@ -2554,6 +2554,12 @@ a.ms-ib { text-decoration: none; }
    the page (the comment icon isn't in PDF.js's stylesheet, and Safari may
    not show mask images from another site inside Google's frame). */
 .annotationEditorLayer > :not(.bar-on) .editToolbar { display: none !important; }
+/* A drawing picked shows no box (its line glows a little), unless held or
+   tapped twice (ll-boxed): then PDF.js's box and handles. */
+.annotationEditorLayer > .inkEditor:not(.ll-boxed), .annotationEditorLayer > .inkEditor:not(.ll-boxed):hover { border-color: transparent !important; outline: none !important; }
+.annotationEditorLayer > .inkEditor.selectedEditor:not(.ll-boxed)::before { display: none !important; }
+.annotationEditorLayer > .inkEditor:not(.ll-boxed) .resizers { display: none !important; }
+.canvasWrapper svg.draw.ll-glow { filter: drop-shadow(0 0 1.5px color-mix(in srgb, var(--accent) 80%, transparent)) drop-shadow(0 0 4px color-mix(in srgb, var(--accent) 55%, transparent)); }
 .v-scroll { -webkit-touch-callout: none; }
 /* A mark's toolbar, as the Quote bar: the panel's colours and corners,
    labelled buttons with the accent's icons, hairlines between groups,
