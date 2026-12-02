@@ -180,7 +180,7 @@ try {
   </div>
   <div class="hl-preview" id="hlPreview" aria-hidden="true"></div>
   <div class="v-marquee" id="vMarquee" hidden aria-hidden="true"></div>
-  <div class="v-region menu-list" id="vRegion" hidden role="menu"><button type="button" role="menuitem" id="vRegionText"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5.5h14M12 5.5V19M9 19h6"/></svg><span>Copy text</span></button><button type="button" role="menuitem" id="vRegionImage"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M20.5 15.5l-4.5-4.5-8.5 8"/></svg><span>Copy image</span></button><button type="button" role="menuitem" id="vRegionShare"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12"/><path d="M8 7l4-4 4 4"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg><span>Share image&#x2026;</span></button><button type="button" role="menuitem" id="vRegionMarks"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V5.5A1.5 1.5 0 0 1 5.5 4H8M16 4h2.5A1.5 1.5 0 0 1 20 5.5V8M20 16v2.5a1.5 1.5 0 0 1-1.5 1.5H16M8 20H5.5A1.5 1.5 0 0 1 4 18.5V16"/><path d="M10 10l6.5 2.5-2.8 1.2-1.2 2.8z"/></svg><span>Select marks</span></button></div>
+  <div class="v-region menu-list" id="vRegion" hidden role="menu"><button type="button" role="menuitem" id="vRegionText"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5.5h14M12 5.5V19M9 19h6"/></svg><span>Copy text</span></button><button type="button" role="menuitem" id="vRegionImage"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M20.5 15.5l-4.5-4.5-8.5 8"/></svg><span>Copy image</span></button><button type="button" role="menuitem" id="vRegionShare"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12"/><path d="M8 7l4-4 4 4"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg><span>Share image&#x2026;</span></button><button type="button" role="menuitem" id="vRegionNote"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14v11l-5 5H5z"/><path d="M14 20v-5h5"/><path d="M8.5 9h7M8.5 12.5h4"/></svg><span>Add to notes</span></button><button type="button" role="menuitem" id="vRegionMarks"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V5.5A1.5 1.5 0 0 1 5.5 4H8M16 4h2.5A1.5 1.5 0 0 1 20 5.5V8M20 16v2.5a1.5 1.5 0 0 1-1.5 1.5H16M8 20H5.5A1.5 1.5 0 0 1 4 18.5V16"/><path d="M10 10l6.5 2.5-2.8 1.2-1.2 2.8z"/></svg><span>Select marks</span></button></div>
   <div class="v-comment" id="vComment" hidden role="dialog" aria-label="Comment" data-mode="view"><div class="v-comment-bar"><span class="v-comment-title">Comment</span><button type="button" id="vCommentEdit" aria-label="Edit comment" title="Edit comment"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg></button><button type="button" class="danger" id="vCommentDelete" aria-label="Delete comment" title="Delete comment"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9.5 7V4.5h5V7M6.5 7l1 13h9l1-13M10 11v6M14 11v6"/></svg></button><button type="button" id="vCommentClose" aria-label="Close" title="Close"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"/></svg></button></div><div class="v-comment-view" id="vCommentView" title="Tap to edit"></div><button type="button" class="btn v-comment-note" id="vCommentNote" hidden title="Add to notes: under a quotation of the highlight, or with its page"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14v11l-5 5H5z"/><path d="M14 20v-5h5"/><path d="M8.5 9h7M8.5 12.5h4"/></svg><span>Add to notes</span></button><textarea id="vCommentText" rows="4" placeholder="Add a comment"></textarea><div class="v-comment-acts"><span></span><button type="button" class="btn" id="vCommentCancel">Cancel</button><button type="button" class="btn primary" id="vCommentSave">Save</button></div></div>
   <div class="v-body">
     <div class="v-peek" id="vPeek" hidden role="region" aria-label="Link destination"><div class="v-peek-grip" id="vPeekGrip" role="separator" aria-orientation="horizontal" aria-label="Resize the panel" title="Drag to resize (double-click for a third)" tabindex="0"></div><div class="v-peek-head"><span class="v-peek-title" id="vPeekTitle"></span><button type="button" class="btn" id="vPeekGo"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h14"/><path d="M13 6l6 6-6 6"/></svg><span>Go there</span></button><button type="button" class="tb-btn v-peek-x" id="vPeekX" aria-label="Close" title="Close (Esc)"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div><div class="v-peek-notes" id="vPeekNotes" hidden></div><div class="v-peek-body" id="vPeekBody"><div class="pdfViewer" id="vPeekPages"></div></div></div>
@@ -414,7 +414,7 @@ try {
     </div>
   </form>
 </div>
-<div class="loading" id="loading"><b>Linden</b><span>Starting up&#x2026;</span><small id="version">Version 2026-12-02.01</small></div>
+<div class="loading" id="loading"><b>Linden</b><span>Starting up&#x2026;</span><small id="version">Version 2026-12-02.02</small></div>
 <script>
 // Show any error that stops the page on the loading screen, including
 // syntax errors in the main script below; once the library is showing, in
@@ -429,7 +429,7 @@ try {
     if (l && !l.hidden) {
       l.innerHTML = '<b>The page hit an error</b><span></span><small></small>';
       l.querySelector('span').textContent = msg;
-      l.querySelector('small').textContent = 'Version 2026-12-02.01';
+      l.querySelector('small').textContent = 'Version 2026-12-02.02';
       return;
     }
     var bar = document.getElementById('errBar');
@@ -442,7 +442,7 @@ try {
       bar.addEventListener('click', function () { bar.remove(); });
       document.body.appendChild(bar);
     }
-    bar.firstChild.textContent = 'Linden hit an error (version 2026-12-02.01): ' + msg;
+    bar.firstChild.textContent = 'Linden hit an error (version 2026-12-02.02): ' + msg;
   }
   window.addEventListener('error', function (e) { report((e.message || 'Unknown error') + (e.lineno ? ' [line ' + e.lineno + ':' + (e.colno || 0) + ']' : '')); });
   window.addEventListener('unhandledrejection', function (e) { report((e.reason && e.reason.message) || String(e.reason)); });

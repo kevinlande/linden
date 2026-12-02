@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, keywords, chapters, related, marksindex, inbox, trash, citecard, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reader.js'] = '2026-12-02.01';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reader.js'] = '2026-12-02.02';
 /* ------------------------------------------------------------ PDF reader */
 // The reader downloads a paper straight from Google Drive and shows it with
 // PDF.js 5 (the viewer inside Firefox), which draws highlights, pen marks and
@@ -2266,7 +2266,7 @@ window.addEventListener('resize', () => { if (!$('#viewer').hidden) placePalette
 // dot of an i) joins that word's drawing (joinInk).
 const STROKES = { box: null, cur: null, timer: 0 };
 const isInk = ed => !!(ed && ed.div && ed.div.classList.contains('inkEditor') && !ed.deleted);
-function endStrokes(snap) {
+function endStrokes(snap, shape) {
   clearTimeout(STROKES.timer);
   STROKES.box = STROKES.cur = null;
   if (!V.ui || !V.doc) return;
@@ -2279,7 +2279,7 @@ function endStrokes(snap) {
     for (const ed of V.ui.getEditors(i)) if (isInk(ed) && !had.has(ed)) made.push(ed);
   }
   // (Held at the end: the last stroke made the shape it looks like.)
-  if (snap === true && made.length) { snapInk(made[made.length - 1]).catch(err => console.warn(err)); return; }
+  if (snap === true && made.length) { snapInk(made[made.length - 1], shape).catch(err => console.warn(err)); return; }
   made.forEach(ed => { joinInk(ed).catch(err => console.warn(err)); });
 }
 /* ---- hold to straighten */
@@ -2297,8 +2297,20 @@ function snapPreview() {
   const k = SNAP.k || 1, flat = [];
   SNAP.pts.forEach(([x, y]) => flat.push(x / k, y / k));
   const shape = fitShape(flat);
-  snapShow(shape ? shape.map(l => l.map(v => v * k)) : null);
+  SNAP.shape = shape ? shape.map(l => l.map(v => v * k)) : null;
+  snapShow(SNAP.shape);
   return !!shape;
+}
+// The shape shown, in the page's own terms (PDF points), as it was when the
+// pen lifted: what the stroke becomes, exactly. (Fitting PDF.js's kept copy
+// of the stroke again, smoothed, could give another: a small box's corners
+// rounded into an oval.)
+function snapToPdf() {
+  const page = SNAP.page, pv = page && V.viewer && V.viewer.getPageView(+page.dataset.pageNumber - 1);
+  const cw = page && page.querySelector('.canvasWrapper');
+  if (!SNAP.shape || !pv || !cw) return null;
+  const r = cw.getBoundingClientRect();
+  return SNAP.shape.map(l => { const out = []; for (let i = 0; i + 1 < l.length; i += 2) out.push(...pv.viewport.convertToPdfPoint(l[i] - r.left, l[i + 1] - r.top)); return out; });
 }
 function snapShow(lists) {
   if (!SNAP.svg) {
@@ -2398,6 +2410,13 @@ function fitShape(f) {
     const cx = (q0 + q1) / 2, cy = (r0 + r1) / 2, rx = W / 2, ry = H / 2;
     const dev = Q.reduce((s, [x, y]) => s + Math.abs(Math.hypot((x - cx) / rx, (y - cy) / ry) - 1), 0) / Q.length;
     const ovalErr = dev * (rx + ry) / 2;
+    // How much of its frame it fills, whatever its size: a box nearly all
+    // (rounded corners too, which matter most in a small one), an oval
+    // about four fifths, a triangle half.
+    let area = 0;
+    Q.forEach(([x, y], i) => { const [u, v] = Q[(i + 1) % Q.length]; area += x * v - u * y; });
+    const fill = Math.abs(area) / 2 / (W * H);
+    if (fill >= 0.83) return [turnBack(edges([[q0, r0], [q1, r0], [q1, r1], [q0, r1]]))];
     // Three or four sides, fitting better than the oval: that shape.
     if ((C.length === 3 || C.length === 4) && polyErr < 0.75 * ovalErr && polyErr < 0.06 * diag) {
       if (C.length === 3) return [edges(C)];
@@ -2430,16 +2449,20 @@ function fitShape(f) {
     const [a, b] = level(A, Z);
     return [along(a, b, 12)];
   }
-  // An arrow: a straight shaft out to its farthest point, then a hook back.
-  let k = 0, far = 0;
-  P.forEach((p, i) => { const d = Math.hypot(p[0] - A[0], p[1] - A[1]); if (d > far) { far = d; k = i; } });
-  if (k > 2 && k < P.length - 1 && straight(A, P[k], k)) {
-    let tail = 0;
-    for (let i = k + 1; i < P.length; i++) tail += Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]);
+  // An arrow: a straight shaft out to its tip, then its head drawn back
+  // from the tip: one side, or both (a V, back to the tip between them).
+  // (The tip: where the shaft first gets there, not a later return to it.)
+  let far = 0;
+  P.forEach(p => { far = Math.max(far, Math.hypot(p[0] - A[0], p[1] - A[1])); });
+  const k = P.findIndex(p => Math.hypot(p[0] - A[0], p[1] - A[1]) >= 0.96 * far);
+  // (Longer than a letter: a held j is a j.)
+  if (far >= 28 && k > 2 && k < P.length - 1 && straight(A, P[k], k)) {
+    let tail = 0, reach = 0;
     const T = P[k], ux = (T[0] - A[0]) / far, uy = (T[1] - A[1]) / far;
+    for (let i = k + 1; i < P.length; i++) { tail += Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]); reach = Math.max(reach, Math.hypot(P[i][0] - T[0], P[i][1] - T[1])); }
     const back = (Z[0] - T[0]) * ux + (Z[1] - T[1]) * uy;
-    if (tail > 0.04 * far && tail < 0.6 * far && back < 0) {
-      const [a, t] = level(A, T), hl = Math.max(4, Math.min(0.25 * far, Math.max(tail, 0.08 * far)));
+    if (tail > 0.04 * far && reach < 0.45 * far && back < 0) {
+      const [a, t] = level(A, T), hl = Math.max(4, Math.min(0.25 * far, Math.max(reach, 0.08 * far)));
       const bx = -(t[0] - a[0]) / far, by = -(t[1] - a[1]) / far, c = Math.cos(0.5), s = Math.sin(0.5);
       const h1 = [t[0] + hl * (bx * c - by * s), t[1] + hl * (bx * s + by * c)];
       const h2 = [t[0] + hl * (bx * c + by * s), t[1] + hl * (-bx * s + by * c)];
@@ -2450,12 +2473,12 @@ function fitShape(f) {
 }
 // The drawing just finished: its last stroke as the shape (a drawing of
 // its own); the strokes before it, if any, stay a drawing as they were.
-async function snapInk(ed) {
+async function snapInk(ed, given) {
   if (!isInk(ed) || !V.ui || !ed.parent) return;
   const layer = ed.parent, data = ed.serialize(true);
   if (!data || !data.paths || !data.paths.points || !data.paths.points.length) return;
   const lists = Array.from(data.paths.points, l => Array.from(l));
-  const shape = fitShape(lists[lists.length - 1]);
+  const shape = given || fitShape(lists[lists.length - 1]);
   if (!shape) { await joinInk(ed); return; }
   const th = data.thickness || 1;
   const make = ls => {
@@ -2569,7 +2592,7 @@ async function joinInk(ed) {
     // turns screen points into the page's units.)
     clearTimeout(SNAP.timer);
     const page = ev.target.closest && ev.target.closest('.page'), pv = page && V.viewer && V.viewer.getPageView(+page.dataset.pageNumber - 1);
-    Object.assign(SNAP, { x: ev.clientX, y: ev.clientY, on: false, pts: [[ev.clientX, ev.clientY]], k: (pv && pv.viewport && pv.viewport.scale) || 1 });
+    Object.assign(SNAP, { x: ev.clientX, y: ev.clientY, on: false, pts: [[ev.clientX, ev.clientY]], k: (pv && pv.viewport && pv.viewport.scale) || 1, page, shape: null });
     snapShow(null);
     SNAP.timer = setTimeout(() => { if (LP.took) return; SNAP.on = snapPreview(); }, SNAP_HOLD);
   }, true);
@@ -2597,7 +2620,8 @@ async function joinInk(ed) {
       // (Once PDF.js has ended the stroke.)
       SNAP.on = false;
       snapShow(null);
-      setTimeout(() => endStrokes(true), 0);
+      const shape = snapToPdf();
+      setTimeout(() => endStrokes(true, shape), 0);
       return;
     }
     const b = STROKES.box;
@@ -3771,6 +3795,7 @@ function showRegionMenu(r, hits) {
   $('#vRegionMarks').hidden = !hits.length;
   $('#vRegionMarks span').textContent = 'Select ' + hits.length + ' mark' + (hits.length === 1 ? '' : 's');
   $('#vRegionShare').hidden = !CAN_SHARE_IMAGE;
+  $('#vRegionNote').hidden = !(gs && V.entry && BYKEY.get(V.entry.k) && V.docOf);
   // The picture is drawn straight away, so it's ready when Copy image or
   // Share image is tapped (the share sheet opens only at once on a tap).
   const png = regionImage(r);
@@ -3788,6 +3813,26 @@ function hideRegionMenu() {
   $('#vMarquee').hidden = true;
   REGION.rect = null; REGION.hits = []; REGION.png = null; REGION.blob = null;
 }
+// Add to notes: a picture of the box in your notes, with its page (on
+// the page it's mostly on), kept as its place, as a drawing's is.
+$('#vRegionNote').addEventListener('click', async () => {
+  const r = REGION.rect;
+  hideRegionMenu();
+  if (!r || !V.docOf) return;
+  let page = null, most = 0;
+  for (const p of pagesIn(r)) {
+    const b = p.getBoundingClientRect(), a = Math.max(0, Math.min(b.right, r.right) - Math.max(b.left, r.left)) * Math.max(0, Math.min(b.bottom, r.bottom) - Math.max(b.top, r.top));
+    if (a > most) { most = a; page = p; }
+  }
+  const n = page && +page.dataset.pageNumber, pv = n && V.viewer.getPageView(n - 1), cw = page && page.querySelector('.canvasWrapper');
+  if (!pv || !cw) { toast('Couldn’t find that part of the page.', 3000); return; }
+  const c = cw.getBoundingClientRect();
+  const x0 = Math.max(r.left, c.left), y0 = Math.max(r.top, c.top), x1 = Math.min(r.right, c.right), y1 = Math.min(r.bottom, c.bottom);
+  const [a, b] = pv.viewport.convertToPdfPoint(x0 - c.left, y0 - c.top), [d, e] = pv.viewport.convertToPdfPoint(x1 - c.left, y1 - c.top);
+  const rect = [Math.min(a, d), Math.min(b, e), Math.max(a, d), Math.max(b, e)].map(v => v.toFixed(1)).join(',');
+  const pp = await printedPage(n).catch(() => null), at = ' (p. ' + String((pp && pp.page) || n) + ')';
+  rnAddFigure('![Clipping' + at + '](linden:file=' + V.docOf + ';page=' + n + ';rect=' + rect + ';pad=0)', at);
+});
 $('#vRegionText').addEventListener('click', () => {
   const text = REGION.rect ? regionText(REGION.rect) : '';
   hideRegionMenu();

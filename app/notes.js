@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, keywords, chapters, related, marksindex, inbox, trash, citecard, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/notes.js'] = '2026-12-02.01';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/notes.js'] = '2026-12-02.02';
 /* ------------------------------------------------------------ notes */
 // The details pane shows Details or Notes (a switch at its top, or Alt-N;
 // the choice kept). Notes has your notes, in a box you type in, formatted
@@ -982,15 +982,15 @@ async function inkFigs(el) {
     // and while a paper opens, the last one's PDF is still there.)
     const doc = V.doc;
     if (!m || !doc || !V.entry || V.entry.k !== k || (m.file && m.file !== V.docOf) || m.page > doc.numPages) { f.classList.add('no-pic'); continue; }
-    try { f.prepend(await inkPicture(doc, m.page, m.rect)); } catch (err) { f.classList.add('no-pic'); }
+    try { f.prepend(await inkPicture(doc, m.page, m.rect, m.pad)); } catch (err) { f.classList.add('no-pic'); }
   }
 }
 function inkPlace(f) {
-  const m = /^linden:(?:file=([\w-]+);)?page=(\d+);rect=(-?[\d.]+),(-?[\d.]+),(-?[\d.]+),(-?[\d.]+)$/.exec(decodeURIComponent(f.dataset.ink || ''));
-  return m ? { file: m[1] || '', page: +m[2], rect: [+m[3], +m[4], +m[5], +m[6]] } : null;
+  const m = /^linden:(?:file=([\w-]+);)?page=(\d+);rect=(-?[\d.]+),(-?[\d.]+),(-?[\d.]+),(-?[\d.]+)(;pad=0)?$/.exec(decodeURIComponent(f.dataset.ink || ''));
+  return m ? { file: m[1] || '', page: +m[2], rect: [+m[3], +m[4], +m[5], +m[6]], pad: m[7] ? 0 : 12 } : null;
 }
-async function inkPicture(doc, n, rect) {
-  const pad = 12, r = [Math.min(rect[0], rect[2]) - pad, Math.min(rect[1], rect[3]) - pad, Math.max(rect[0], rect[2]) + pad, Math.max(rect[1], rect[3]) + pad];
+async function inkPicture(doc, n, rect, pad = 12) {
+  const r = [Math.min(rect[0], rect[2]) - pad, Math.min(rect[1], rect[3]) - pad, Math.max(rect[0], rect[2]) + pad, Math.max(rect[1], rect[3]) + pad];
   const page = await doc.getPage(n), dpr = Math.max(2, window.devicePixelRatio || 1);
   const w = r[2] - r[0], css = Math.min(440, w * 1.25);
   let scale = css / w * dpr;
