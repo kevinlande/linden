@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, keywords, chapters, related, marksindex, inbox, trash, citecard, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reader.js'] = '2026-12-01.01';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reader.js'] = '2026-12-01.02';
 /* ------------------------------------------------------------ PDF reader */
 // The reader downloads a paper straight from Google Drive and shows it with
 // PDF.js 5 (the viewer inside Firefox), which draws highlights, pen marks and
@@ -1933,6 +1933,7 @@ $('#vpPanel').addEventListener('click', ev => {
     else if (t === 'underline' || t === 'strike') { MARK.lineColor = v; store.set('lineColor', v); }
     else if (t === 'text') { MARK.textColor = v; store.set('textColor', v); }
     else { MARK.hlColor = v; store.set('hlColor', v); }
+    useColour(t === 'pen' || t === 'underline' || t === 'strike' || t === 'text' ? 'pen' : 'hl', v);
   }
   const z = ev.target.closest('[data-size]');
   if (z) { MARK.penSize = +z.dataset.size; store.set('penSize', MARK.penSize); }
@@ -2262,7 +2263,7 @@ window.addEventListener('resize', () => { if (!$('#viewer').hidden) placePalette
 // dot of an i) joins that word's drawing (joinInk).
 const STROKES = { box: null, cur: null, timer: 0 };
 const isInk = ed => !!(ed && ed.div && ed.div.classList.contains('inkEditor') && !ed.deleted);
-function endStrokes() {
+function endStrokes(snap) {
   clearTimeout(STROKES.timer);
   STROKES.box = STROKES.cur = null;
   if (!V.ui || !V.doc) return;
@@ -2274,7 +2275,119 @@ function endStrokes() {
     layer.commitOrRemove();
     for (const ed of V.ui.getEditors(i)) if (isInk(ed) && !had.has(ed)) made.push(ed);
   }
+  // (Held at the end: the last stroke made the shape it looks like.)
+  if (snap === true && made.length) { snapInk(made[made.length - 1]).catch(err => console.warn(err)); return; }
   made.forEach(ed => { joinInk(ed).catch(err => console.warn(err)); });
+}
+/* ---- hold to straighten */
+// Draw, and keep the pen still at the end for half a second: a ring shows
+// under it, and on lifting the stroke becomes the shape it looks like (a
+// straight line, an arrow, an oval, a box), a drawing of its own. Anything
+// else stays as drawn. One step for Undo, which gives the stroke back.
+const SNAP = { timer: 0, x: 0, y: 0, on: false, ring: null };
+function snapRing(show) {
+  if (!SNAP.ring) { SNAP.ring = document.createElement('div'); SNAP.ring.className = 'snap-ring'; SNAP.ring.setAttribute('aria-hidden', 'true'); document.body.append(SNAP.ring); }
+  const r = SNAP.ring;
+  r.classList.remove('on');
+  if (!show) return;
+  r.style.left = SNAP.x + 'px'; r.style.top = SNAP.y + 'px';
+  void r.offsetWidth;
+  r.classList.add('on');
+}
+// A stroke's points (x, y, x, y, ...) as a shape's: a list of lines, each
+// a list of points; or null, if it isn't one.
+function fitShape(f) {
+  const P = [];
+  for (let i = 0; i + 1 < f.length; i += 2) P.push([f[i], f[i + 1]]);
+  if (P.length < 4) return null;
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity, len = 0;
+  P.forEach(([x, y], i) => { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); if (i) len += Math.hypot(x - P[i - 1][0], y - P[i - 1][1]); });
+  const w = x1 - x0, h = y1 - y0, diag = Math.hypot(w, h);
+  if (diag < 10) return null;
+  const A = P[0], Z = P[P.length - 1];
+  const off = (p, a, b) => {
+    const dx = b[0] - a[0], dy = b[1] - a[1], L = dx * dx + dy * dy;
+    const t = L ? Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / L)) : 0;
+    return Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy);
+  };
+  const along = (a, b, n) => { const out = []; for (let i = 0; i <= n; i++) out.push(a[0] + (b[0] - a[0]) * i / n, a[1] + (b[1] - a[1]) * i / n); return out; };
+  // Closed: its ends meet, and it goes round.
+  if (Math.hypot(Z[0] - A[0], Z[1] - A[1]) < 0.3 * diag && len > 1.8 * diag) {
+    const m = 0.25 * Math.min(w, h);
+    const corners = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
+    if (Math.min(w, h) > 6 && corners.every(c => P.some(p => Math.hypot(p[0] - c[0], p[1] - c[1]) < m))) {
+      return [[x0, y0, x1, y0, x1, y1, x0, y1, x0, y0]].map(l => { const out = []; for (let i = 0; i < 4; i++) out.push(...along([l[i * 2], l[i * 2 + 1]], [l[i * 2 + 2], l[i * 2 + 3]], 6).slice(i ? 2 : 0)); return out; });
+    }
+    const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, rx = w / 2, ry = h / 2;
+    if (rx < 3 || ry < 3) return null;
+    const dev = P.reduce((s, [x, y]) => s + Math.abs(Math.hypot((x - cx) / rx, (y - cy) / ry) - 1), 0) / P.length;
+    if (dev > 0.25) return null;
+    const out = [];
+    for (let i = 0; i <= 64; i++) { const a = i / 64 * 2 * Math.PI; out.push(cx + rx * Math.cos(a), cy + ry * Math.sin(a)); }
+    return [out];
+  }
+  // A straight line (level or upright if nearly so).
+  const AZ = Math.hypot(Z[0] - A[0], Z[1] - A[1]);
+  const straight = (a, b, upTo) => { const d = Math.hypot(b[0] - a[0], b[1] - a[1]); for (let i = 0; i <= upTo; i++) if (off(P[i], a, b) > Math.max(2.5, 0.07 * d)) return false; return true; };
+  const level = (a, b) => {
+    const ang = Math.abs(Math.atan2(b[1] - a[1], b[0] - a[0])) * 180 / Math.PI;
+    if (ang < 4 || ang > 176) { const y = (a[1] + b[1]) / 2; return [[a[0], y], [b[0], y]]; }
+    if (Math.abs(ang - 90) < 4) { const x = (a[0] + b[0]) / 2; return [[x, a[1]], [x, b[1]]]; }
+    return [a, b];
+  };
+  if (AZ > 0.6 * diag && straight(A, Z, P.length - 1)) {
+    const [a, b] = level(A, Z);
+    return [along(a, b, 12)];
+  }
+  // An arrow: a straight shaft out to its farthest point, then a hook back.
+  let k = 0, far = 0;
+  P.forEach((p, i) => { const d = Math.hypot(p[0] - A[0], p[1] - A[1]); if (d > far) { far = d; k = i; } });
+  if (k > 2 && k < P.length - 1 && straight(A, P[k], k)) {
+    let tail = 0;
+    for (let i = k + 1; i < P.length; i++) tail += Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]);
+    const T = P[k], ux = (T[0] - A[0]) / far, uy = (T[1] - A[1]) / far;
+    const back = (Z[0] - T[0]) * ux + (Z[1] - T[1]) * uy;
+    if (tail > 0.04 * far && tail < 0.6 * far && back < 0) {
+      const [a, t] = level(A, T), hl = Math.max(4, Math.min(0.25 * far, Math.max(tail, 0.08 * far)));
+      const bx = -(t[0] - a[0]) / far, by = -(t[1] - a[1]) / far, c = Math.cos(0.5), s = Math.sin(0.5);
+      const h1 = [t[0] + hl * (bx * c - by * s), t[1] + hl * (bx * s + by * c)];
+      const h2 = [t[0] + hl * (bx * c + by * s), t[1] + hl * (-bx * s + by * c)];
+      return [along(a, t, 12), [h1[0], h1[1], t[0], t[1], h2[0], h2[1]]];
+    }
+  }
+  return null;
+}
+// The drawing just finished: its last stroke as the shape (a drawing of
+// its own); the strokes before it, if any, stay a drawing as they were.
+async function snapInk(ed) {
+  if (!isInk(ed) || !V.ui || !ed.parent) return;
+  const layer = ed.parent, data = ed.serialize(true);
+  if (!data || !data.paths || !data.paths.points || !data.paths.points.length) return;
+  const lists = Array.from(data.paths.points, l => Array.from(l));
+  const shape = fitShape(lists[lists.length - 1]);
+  if (!shape) { await joinInk(ed); return; }
+  const th = data.thickness || 1;
+  const make = ls => {
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    ls.forEach(l => { for (let i = 0; i + 1 < l.length; i += 2) { x0 = Math.min(x0, l[i]); x1 = Math.max(x1, l[i]); y0 = Math.min(y0, l[i + 1]); y1 = Math.max(y1, l[i + 1]); } });
+    return layer.deserialize({
+      annotationType: data.annotationType, color: data.color, opacity: data.opacity, thickness: data.thickness,
+      paths: { points: ls.map(l => Float32Array.from(l)) }, boxes: null, pageIndex: data.pageIndex,
+      rect: [x0 - th / 2, y0 - th / 2, x1 + th / 2, y1 + th / 2], rotation: data.rotation,
+    });
+  };
+  const parts = [];
+  if (lists.length > 1) parts.push(await make(lists.slice(0, -1)));
+  parts.push(await make(shape));
+  if (parts.some(p => !p) || ed.deleted || !ed.div || !ed.div.isConnected) return;
+  ed.remove();
+  parts.forEach(p => putMark(layer, p));
+  V.ui.addCommands({
+    cmd: () => { ed.remove(); parts.forEach(p => putMark(layer, p, true)); },
+    undo: () => { parts.forEach(p => p.remove()); putMark(layer, ed, true); },
+    mustExec: false,
+  });
+  markDrawing();
 }
 // A word's size, from its box on screen: about the height of its letters
 // (within reason), and the gap between words, half that.
@@ -2342,17 +2455,38 @@ async function joinInk(ed) {
       if (x < b.l - gap || x > b.r + gap || y < b.t - h / 2 || y > b.b + h / 2) endStrokes();
     }
     STROKES.cur = { id: ev.pointerId, l: x, r: x, t: y, b: y };
+    // (Held still half a second: about to straighten.)
+    clearTimeout(SNAP.timer);
+    Object.assign(SNAP, { x: ev.clientX, y: ev.clientY, on: false });
+    snapRing(false);
+    SNAP.timer = setTimeout(() => { if (LP.took) return; SNAP.on = true; snapRing(true); }, 500);
   }, true);
   sc.addEventListener('pointermove', ev => {
     const c = STROKES.cur;
     if (!c || ev.pointerId !== c.id) return;
     const [x, y] = at(ev);
     c.l = Math.min(c.l, x); c.r = Math.max(c.r, x); c.t = Math.min(c.t, y); c.b = Math.max(c.b, y);
+    // Moving again: not held (yet).
+    const d = Math.hypot(ev.clientX - SNAP.x, ev.clientY - SNAP.y);
+    if (d > (SNAP.on ? 8 : 4)) {
+      clearTimeout(SNAP.timer);
+      if (SNAP.on) { SNAP.on = false; snapRing(false); }
+      SNAP.x = ev.clientX; SNAP.y = ev.clientY;
+      SNAP.timer = setTimeout(() => { if (LP.took) return; SNAP.on = true; snapRing(true); }, 500);
+    }
   }, { capture: true, passive: true });
   window.addEventListener('pointerup', ev => {
     const c = STROKES.cur;
     if (!c || ev.pointerId !== c.id) return;
     STROKES.cur = null;
+    clearTimeout(SNAP.timer);
+    if (SNAP.on) {
+      // (Once PDF.js has ended the stroke.)
+      SNAP.on = false;
+      snapRing(false);
+      setTimeout(() => endStrokes(true), 0);
+      return;
+    }
     const b = STROKES.box;
     STROKES.box = b ? { l: Math.min(b.l, c.l), r: Math.max(b.r, c.r), t: Math.min(b.t, c.t), b: Math.max(b.b, c.b) } : c;
     STROKES.timer = setTimeout(endStrokes, 1500);
@@ -3701,7 +3835,32 @@ const EDIT_ICONS = {
 // text boxes the pen's. (PDF.js's own: a list that opens, for highlights;
 // the system colour well for the others, which on the iPad opens a full
 // colour picker over the page, or nothing.)
-const SW_HL = HL_COLORS.slice(0, 3), SW_PEN = PEN_COLORS.slice(0, 3);
+// The three shown are the ones you used last (the pen's for drawings,
+// lines and text boxes; the highlighter's for highlights), most recent
+// first, then the first of the rest; the others (and your own colour) are
+// behind ... .
+const RECENT_KEY = { pen: 'recentPen', hl: 'recentHl' };
+function recentColours(kind) {
+  const all = kind === 'hl' ? HL_COLORS : PEN_COLORS, seen = new Set(), out = [];
+  const add = c => { const e = all.find(([, x]) => x.toLowerCase() === String(c).toLowerCase()); if (e && !seen.has(e)) { seen.add(e); out.push(e); } };
+  store.get(RECENT_KEY[kind], []).forEach(add);
+  all.forEach(([, c]) => add(c));
+  return out;
+}
+function useColour(kind, c) {
+  if (!RECENT_KEY[kind] || !c) return;
+  c = String(c).toLowerCase();
+  const was = store.get(RECENT_KEY[kind], []).filter(x => x !== c);
+  store.set(RECENT_KEY[kind], [c, ...was].slice(0, 5));
+}
+// (Two colours the same but for rounding: PDF.js can give a colour back a
+// shade off.)
+const nearHex = (a, b) => {
+  if (!/^#[0-9a-f]{6}$/i.test(a) || !/^#[0-9a-f]{6}$/i.test(b)) return false;
+  const x = hexRgb(a), y = hexRgb(b);
+  return Math.abs(x[0] - y[0]) + Math.abs(x[1] - y[1]) + Math.abs(x[2] - y[2]) < 12;
+};
+const swOf = kind => recentColours(kind).slice(0, 3);
 function colourList(tb) {
   if (tb.querySelector('.ll-sws')) return;
   const pickers = [...tb.querySelectorAll('input.basicColorPicker, .colorPicker')];
@@ -3709,17 +3868,28 @@ function colourList(tb) {
   if (!pickers.length || !ed) return;
   const text = div.classList.contains('freeTextEditor'), line = lineKindOfEd(ed), hl = div.classList.contains('highlightEditor') && !line;
   const first = pickers[0], now = String((first.matches('input') ? first.value : ed.color) || '').toLowerCase().slice(0, 7);
-  const all = hl ? HL_COLORS : PEN_COLORS, list = (hl ? SW_HL : SW_PEN).slice();
+  const kind = hl ? 'hl' : 'pen', every = recentColours(kind), list = every.slice(0, 3);
   // (Its own colour, if not one of the three.)
-  const own = all.find(([, c]) => c.toLowerCase() === now);
+  const own = every.find(([, c]) => nearHex(c, now));
   if (own && !list.includes(own)) list.push(own);
   else if (!own && /^#[0-9a-f]{6}$/.test(now)) list.push(['This colour', now]);
   const g = document.createElement('span');
   g.className = 'll-sws';
   g.setAttribute('role', 'group');
   g.setAttribute('aria-label', 'Colour');
-  g.innerHTML = list.map(([name, c]) => `<button type="button" data-color="${c}" title="${name}" aria-label="${name}" aria-pressed="${c.toLowerCase() === now}" style="--sw:${c}"></button>`).join('');
+  const sw = ([name, c]) => `<button type="button" data-color="${c}" title="${name}" aria-label="${name}" aria-pressed="${nearHex(c, now)}" style="--sw:${c}"></button>`;
+  const rest = every.filter(e => !list.includes(e));
+  g.innerHTML = list.map(sw).join('') + (rest.length ? `<button type="button" class="ll-sw-more" title="More colours" aria-label="More colours" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h.01M12 12h.01M18 12h.01"/></svg></button>` : '');
   first.before(g);
+  // ... : the rest of the colours, in its place.
+  const more = g.querySelector('.ll-sw-more');
+  if (more) more.addEventListener('click', ev => {
+    ev.stopPropagation();
+    more.insertAdjacentHTML('beforebegin', rest.map(sw).join(''));
+    more.remove();
+    // (Wider now: kept within the window.)
+    requestAnimationFrame(() => fitMarkBar(tb));
+  });
   pickers.forEach(x => { x.hidden = true; x.style.display = 'none'; });
   g.addEventListener('click', ev => {
     ev.stopPropagation();
@@ -3746,6 +3916,7 @@ function colourList(tb) {
       ed.updateParams(text ? P.FREETEXT_COLOR : P.INK_COLOR, c);
     }
     g.querySelectorAll('[data-color]').forEach(x => x.setAttribute('aria-pressed', String(x === o)));
+    useColour(kind, c);
     markDrawing();
   });
 }
@@ -4722,7 +4893,7 @@ async function showQuote() {
     QUOTE.el.innerHTML = `<button type="button" class="quote-go" title="Copy the passage as a quotation, with its citation (${esc(keyHint('quote'))})">${ICON.quote}<span>Quote</span></button>` +
       `<label class="quote-pg"><span>p.</span><input type="text" inputmode="numeric" autocomplete="off" aria-label="Page" readonly></label>` +
       // (Highlight it, in one of the highlighter's colours.)
-      `<span class="quote-hl" role="group" aria-label="Highlight">` + SW_HL.map(([n, c]) => `<button type="button" data-qhl="${c}" title="Highlight: ${n}" aria-label="Highlight ${n.toLowerCase()}" style="--sw:${c}"></button>`).join('') + `</span>` +
+      `<span class="quote-hl" role="group" aria-label="Highlight">` + swOf('hl').map(([n, c]) => `<button type="button" data-qhl="${c}" title="Highlight: ${n}" aria-label="Highlight ${n.toLowerCase()}" style="--sw:${c}"></button>`).join('') + `</span>` +
       `<button type="button" class="quote-note" title="Add to notes, as a quotation with its page (and highlight it)">${NOTE_ICON}<span>Add to notes</span></button>` +
       // (A reference selected, in the paper's bibliography say: looked up,
       // to add to the library. See related.js.)
@@ -4733,7 +4904,7 @@ async function showQuote() {
     QUOTE.el.querySelector('.quote-hl').addEventListener('click', ev => {
       const b = ev.target.closest('[data-qhl]'), sel = QUOTE.sel;
       if (!b || !sel) return;
-      MARK.hlColor = b.dataset.qhl; store.set('hlColor', MARK.hlColor); updateCursors();
+      MARK.hlColor = b.dataset.qhl; store.set('hlColor', MARK.hlColor); useColour('hl', MARK.hlColor); updateCursors();
       hideQuote();
       markRange(sel.range, MARK.hlColor).then(() => { const s = getSelection(); if (s) s.removeAllRanges(); });
     });
