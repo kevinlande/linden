@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, keywords, chapters, related, marksindex, inbox, trash, citecard, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reader.js'] = '2026-12-02.02';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reader.js'] = '2026-12-02.03';
 /* ------------------------------------------------------------ PDF reader */
 // The reader downloads a paper straight from Google Drive and shows it with
 // PDF.js 5 (the viewer inside Firefox), which draws highlights, pen marks and
@@ -2296,7 +2296,7 @@ const SNAP_HOLD = 700;
 function snapPreview() {
   const k = SNAP.k || 1, flat = [];
   SNAP.pts.forEach(([x, y]) => flat.push(x / k, y / k));
-  const shape = fitShape(flat);
+  const shape = fitShape(flat, SNAP.pts.map(p => p[2]));
   SNAP.shape = shape ? shape.map(l => l.map(v => v * k)) : null;
   snapShow(SNAP.shape);
   return !!shape;
@@ -2331,7 +2331,43 @@ function snapShow(lists) {
 }
 // A stroke's points (x, y, x, y, ...) as a shape's: a list of lines, each
 // a list of points; or null, if it isn't one.
-function fitShape(f) {
+// The corners of a loop drawn by hand, from how it was drawn: where the
+// pen was slowest (under a third of its usual speed) and the line turns by
+// more than 45 degrees. (Not at its ends: it starts and stops slowly.)
+function slowCorners(L, T) {
+  const n = L.length;
+  if (n < 12) return null;
+  const sp = L.map((p, i) => {
+    const a = L[Math.max(0, i - 1)], b = L[Math.min(n - 1, i + 1)], dt = T[Math.min(n - 1, i + 1)] - T[Math.max(0, i - 1)];
+    return dt > 0 ? Math.hypot(b[0] - a[0], b[1] - a[1]) / dt : NaN;
+  });
+  const ok = sp.filter(v => isFinite(v)).sort((x, y) => x - y);
+  if (ok.length < 8) return null;
+  const mid = ok[ok.length >> 1];
+  if (!(mid > 0)) return null;
+  let per = 0;
+  for (let i = 1; i < n; i++) per += Math.hypot(L[i][0] - L[i - 1][0], L[i][1] - L[i - 1][1]);
+  // (A point a little way along the line, either side.)
+  const away = (i, dir) => { let d = 0, j = i; while (j + dir >= 0 && j + dir < n && d < per * 0.06) { d += Math.hypot(L[j + dir][0] - L[j][0], L[j + dir][1] - L[j][1]); j += dir; } return L[j]; };
+  const out = [];
+  for (let i = 2; i < n - 2; i++) {
+    if (!(sp[i] < mid / 3) || !(sp[i] <= sp[i - 1] && sp[i] <= sp[i + 1])) continue;
+    const a = away(i, -1), c = away(i, 1), p = L[i];
+    const u = Math.atan2(p[1] - a[1], p[0] - a[0]), v = Math.atan2(c[1] - p[1], c[0] - p[0]);
+    let t = Math.abs(v - u) * 180 / Math.PI; if (t > 180) t = 360 - t;
+    if (t < 45) continue;
+    if (out.length && Math.hypot(p[0] - out[out.length - 1][0], p[1] - out[out.length - 1][1]) < per * 0.08) continue;
+    out.push(p);
+  }
+  // (The start, if the loop began at a corner: where it comes round to its
+  // start, the line turns there too.)
+  const a = away(n - 1, -1), c = away(0, 1), p = L[0];
+  const u = Math.atan2(L[n - 1][1] - a[1], L[n - 1][0] - a[0]), v = Math.atan2(c[1] - p[1], c[0] - p[0]);
+  let t = Math.abs(v - u) * 180 / Math.PI; if (t > 180) t = 360 - t;
+  if (t >= 45 && !out.some(q => Math.hypot(q[0] - p[0], q[1] - p[1]) < per * 0.08)) out.unshift(p);
+  return out;
+}
+function fitShape(f, times) {
   const P = [];
   for (let i = 0; i + 1 < f.length; i += 2) P.push([f[i], f[i + 1]]);
   if (P.length < 4) return null;
@@ -2387,7 +2423,10 @@ function fitShape(f) {
     // How near each fits: the mean distance from the loop to the sides
     // through those corners, and (below) to the oval that fits its box.
     const polyErr = loop.reduce((s, p) => s + Math.min(...C.map((c, i) => segDist(p, c, C[(i + 1) % C.length]))), 0) / loop.length;
-    const edges = pts => { const out = []; for (let i = 0; i < pts.length; i++) out.push(...along(pts[i], pts[(i + 1) % pts.length], 6).slice(i ? 2 : 0)); return out; };
+    // (Each corner twice: PDF.js draws a stroke as a smooth curve through
+    // its points, which would round a corner off; through the same point
+    // twice, it stays sharp.)
+    const edges = pts => { const out = []; for (let i = 0; i < pts.length; i++) out.push(...along(pts[i], pts[(i + 1) % pts.length], 6)); return out; };
     // Measured along the stroke's own slant (the turn that fits it in the
     // smallest box): a box or oval drawn a little askew is still one, and
     // keeps its slant; one nearly level is made level.
@@ -2405,8 +2444,8 @@ function fitShape(f) {
     let q0 = Infinity, r0 = Infinity, q1 = -Infinity, r1 = -Infinity;
     for (const [x, y] of Q) { q0 = Math.min(q0, x); q1 = Math.max(q1, x); r0 = Math.min(r0, y); r1 = Math.max(r1, y); }
     const W = q1 - q0, H = r1 - r0;
-    // (Smaller than a circled number: a letter, an o, left as written.)
-    if (Math.max(W, H) < 18 || Math.min(W, H) < 6) return null;
+    // (Not a speck.)
+    if (Math.max(W, H) < 8 || Math.min(W, H) < 3) return null;
     const cx = (q0 + q1) / 2, cy = (r0 + r1) / 2, rx = W / 2, ry = H / 2;
     const dev = Q.reduce((s, [x, y]) => s + Math.abs(Math.hypot((x - cx) / rx, (y - cy) / ry) - 1), 0) / Q.length;
     const ovalErr = dev * (rx + ry) / 2;
@@ -2416,7 +2455,20 @@ function fitShape(f) {
     let area = 0;
     Q.forEach(([x, y], i) => { const [u, v] = Q[(i + 1) % Q.length]; area += x * v - u * y; });
     const fill = Math.abs(area) / 2 / (W * H);
-    if (fill >= 0.83) return [turnBack(edges([[q0, r0], [q1, r0], [q1, r1], [q0, r1]]))];
+    // Where the pen slowed right down and turned: corners, as a hand draws
+    // them (it goes round an oval evenly). Three: a triangle; four: a box.
+    const slow = times && times.length === P.length ? slowCorners(loop, times.slice(0, loop.length)) : null;
+    if (slow && slow.length === 3) return [edges(slow)];
+    if (slow && slow.length === 4 || fill >= 0.83) {
+      const S4 = slow && slow.length === 4 ? slow : null;
+      const square = !S4 || S4.every((p, i) => {
+        const a = S4[(i + 3) % 4], c = S4[(i + 1) % 4];
+        const u = [a[0] - p[0], a[1] - p[1]], v = [c[0] - p[0], c[1] - p[1]];
+        const cos = (u[0] * v[0] + u[1] * v[1]) / (Math.hypot(...u) * Math.hypot(...v) || 1);
+        return Math.abs(cos) < Math.cos(65 * Math.PI / 180);
+      });
+      return [square ? turnBack(edges([[q0, r0], [q1, r0], [q1, r1], [q0, r1]])) : edges(S4)];
+    }
     // Three or four sides, fitting better than the oval: that shape.
     if ((C.length === 3 || C.length === 4) && polyErr < 0.75 * ovalErr && polyErr < 0.06 * diag) {
       if (C.length === 3) return [edges(C)];
@@ -2455,18 +2507,33 @@ function fitShape(f) {
   let far = 0;
   P.forEach(p => { far = Math.max(far, Math.hypot(p[0] - A[0], p[1] - A[1])); });
   const k = P.findIndex(p => Math.hypot(p[0] - A[0], p[1] - A[1]) >= 0.96 * far);
-  // (Longer than a letter: a held j is a j.)
-  if (far >= 28 && k > 2 && k < P.length - 1 && straight(A, P[k], k)) {
+  // (Not a speck.)
+  if (far >= 10 && k > 2 && k < P.length - 1 && straight(A, P[k], k)) {
     let tail = 0, reach = 0;
     const T = P[k], ux = (T[0] - A[0]) / far, uy = (T[1] - A[1]) / far;
     for (let i = k + 1; i < P.length; i++) { tail += Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]); reach = Math.max(reach, Math.hypot(P[i][0] - T[0], P[i][1] - T[1])); }
     const back = (Z[0] - T[0]) * ux + (Z[1] - T[1]) * uy;
-    if (tail > 0.04 * far && reach < 0.45 * far && back < 0) {
+    // (Its head's sides straight, out from the tip and, for a V, back to
+    // it and out again: a curl, like a j's, isn't a head.)
+    const tp = P.slice(k);
+    const dT = p => Math.hypot(p[0] - T[0], p[1] - T[1]), most = Math.max(...tp.map(dT));
+    // (The first side: out to where it turns back towards the tip.)
+    let ret = -1, bi = 0, bd = 0;
+    for (let i = 1; i < tp.length; i++) {
+      const d = dT(tp[i]);
+      if (d > bd) { bd = d; bi = i; }
+      if (bd > 0.5 * most && d < 0.35 * bd) { ret = i; break; }
+    }
+    const arm = (pts, a, b) => pts.every(p => off(p, a, b) <= Math.max(1.2, 0.22 * Math.hypot(b[0] - a[0], b[1] - a[1])));
+    let sides = arm(tp.slice(0, bi + 1), T, tp[bi]);
+    if (ret > 0) { const after = tp.slice(ret), z = after[after.length - 1]; if (after.length > 1 && dT(z) > 0.3 * bd) sides = sides && arm(after, after[0], z); }
+    if (sides && tail > 0.04 * far && reach < 0.6 * far && back < 0) {
       const [a, t] = level(A, T), hl = Math.max(4, Math.min(0.25 * far, Math.max(reach, 0.08 * far)));
       const bx = -(t[0] - a[0]) / far, by = -(t[1] - a[1]) / far, c = Math.cos(0.5), s = Math.sin(0.5);
       const h1 = [t[0] + hl * (bx * c - by * s), t[1] + hl * (bx * s + by * c)];
       const h2 = [t[0] + hl * (bx * c + by * s), t[1] + hl * (-bx * s + by * c)];
-      return [along(a, t, 12), [h1[0], h1[1], t[0], t[1], h2[0], h2[1]]];
+      // (The head through its tip twice, so it stays a point: see edges.)
+      return [along(a, t, 12), [...along(h1, t, 4), ...along(t, h2, 4)]];
     }
   }
   return null;
@@ -2592,7 +2659,7 @@ async function joinInk(ed) {
     // turns screen points into the page's units.)
     clearTimeout(SNAP.timer);
     const page = ev.target.closest && ev.target.closest('.page'), pv = page && V.viewer && V.viewer.getPageView(+page.dataset.pageNumber - 1);
-    Object.assign(SNAP, { x: ev.clientX, y: ev.clientY, on: false, pts: [[ev.clientX, ev.clientY]], k: (pv && pv.viewport && pv.viewport.scale) || 1, page, shape: null });
+    Object.assign(SNAP, { x: ev.clientX, y: ev.clientY, on: false, pts: [[ev.clientX, ev.clientY, ev.timeStamp]], k: (pv && pv.viewport && pv.viewport.scale) || 1, page, shape: null });
     snapShow(null);
     SNAP.timer = setTimeout(() => { if (LP.took) return; SNAP.on = snapPreview(); }, SNAP_HOLD);
   }, true);
@@ -2601,7 +2668,10 @@ async function joinInk(ed) {
     if (!c || ev.pointerId !== c.id) return;
     const [x, y] = at(ev);
     c.l = Math.min(c.l, x); c.r = Math.max(c.r, x); c.t = Math.min(c.t, y); c.b = Math.max(c.b, y);
-    SNAP.pts.push([ev.clientX, ev.clientY]);
+    // (With when: where the pen slowed, its corners. The Pencil's points in
+    // between the events too.)
+    const co = ev.getCoalescedEvents ? ev.getCoalescedEvents() : [];
+    if (co.length > 1) co.forEach(e => SNAP.pts.push([e.clientX, e.clientY, e.timeStamp])); else SNAP.pts.push([ev.clientX, ev.clientY, ev.timeStamp]);
     // Moving again: not held (yet).
     const d = Math.hypot(ev.clientX - SNAP.x, ev.clientY - SNAP.y);
     if (d > (SNAP.on ? 8 : 4)) {
