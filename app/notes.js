@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, keywords, chapters, related, marksindex, inbox, trash, citecard, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/notes.js'] = '2026-11-26.01';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/notes.js'] = '2026-12-01.01';
 /* ------------------------------------------------------------ notes */
 // The details pane shows Details or Notes (a switch at its top, or Alt-N;
 // the choice kept). Notes has your notes, in a box you type in, formatted
@@ -240,7 +240,26 @@ function nvLink(el) {
 
 // A quotation of its own, at the caret: on a new line if the caret's line
 // has words, and a plain line after it, to go on writing.
+// The caret inside a quotation (left at its end, say, by the last one put
+// in): on a line of its own after it, so what's put in next isn't put in
+// the quotation, or a quotation within it.
+function nvOutOfQuote(ed) {
+  const b = nvBlock(ed);
+  let bq = b && b.closest('blockquote');
+  if (!bq || !ed.contains(bq)) return;
+  for (let up = bq.parentElement.closest('blockquote'); up && ed.contains(up); up = up.parentElement.closest('blockquote')) bq = up;
+  let next = bq.nextElementSibling;
+  if (!next || next.tagName !== 'P' || next.textContent.trim()) {
+    next = document.createElement('p');
+    next.append(document.createElement('br'));
+    bq.after(next);
+  }
+  const r = document.createRange(), s = getSelection();
+  r.setStart(next, 0); r.collapse(true);
+  s.removeAllRanges(); s.addRange(r);
+}
 function nvQuote(ed, q) {
+  nvOutOfQuote(ed);
   const line = nvBlock(ed);
   if (line && line.textContent.trim()) nvExec('insertParagraph');
   nvExec('formatBlock', '<blockquote>');
@@ -263,6 +282,7 @@ function nvToNextLine(ed) {
 // A paragraph of its own (a comment): on a new line if the caret's line
 // has words, and a plain line after it, to go on writing.
 function nvPara(ed, text) {
+  nvOutOfQuote(ed);
   const line = nvBlock(ed);
   if (line && line.textContent.trim()) nvExec('insertParagraph');
   nvExec('insertText', String(text).replace(/\s*\n\s*/g, ' ').trim());

@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, keywords, chapters, related, marksindex, inbox, trash, citecard, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/tour.js'] = '2026-11-26.01';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/tour.js'] = '2026-12-01.01';
 /* -------------------------------------------------------------- features */
 // What Linden does, by area: each feature, what it's for, where to find
 // it, its icon (see featIcon), and other words it's found by (as "tag"
@@ -70,7 +70,7 @@ const FEATURES = [
   { area: 'Marking up', items: [
     ['Highlight', 'Drag over the words; lines join into one block within the column. Drag from a highlight to lengthen it. Choose its colour. Hold the highlighter for freehand. Or select a passage and choose a colour beside it.', 'The highlighter (H) in the markup toolbar; the colours beside a passage you select', '#vpMarkup', 'annotate mark color'],
     ['Underline and strike through', 'Real underlines and strike-throughs, as other apps show them.', 'The underline button (U); hold it for strike-through', '#vpLines', 'annotate'],
-    ['Pen and text boxes', 'Draw, write on the page,.', 'Pen (P) and Text box (T) in the markup toolbar', '#vPalette [data-tool="pen"]', 'draw ink text box sticky note comment pin'],
+    ['Pen and text boxes', 'Draw, or write on the page by hand: each word you write is a drawing of its own, to move, recolour or erase, and a stroke added to a word later (a dot, a last letter) joins it. Or type in a text box.', 'Pen (P) and Text box (T) in the markup toolbar', '#vPalette [data-tool="pen"]', 'draw ink text box sticky note comment pin'],
     ['Comments', 'A comment on any highlight, shown when you click or tap it; or pinned to a spot on the page. With a passage selected, Comment (N) puts one on those words, highlighted. Add to notes, in a comment, puts it in your notes: under a quotation of its highlight, or with its page.', 'Click or tap a highlight; Comment (N) in the markup toolbar', '#vPalette [data-tool="comment"]', 'annotation'],
     ['Eraser', 'Rub out marks, or just part of a highlight.', 'The eraser (E) in the markup toolbar', '#vPalette [data-tool="eraser"]', 'delete remove'],
     ['Undo and redo', 'Step back and forward through your changes.', 'The arrows in the markup toolbar', '#vpUndo'],
@@ -203,7 +203,7 @@ const TOUR_STEPS = [
   { lib: true, sel: '#selectBtn', title: 'Select several', text: 'Give several publications keywords and groups at once, add them to your reading list, or share them with their PDFs.' },
   { lib: true, sel: '#refreshBtn', title: 'Saving and syncing', text: 'Changes go into your .bib on Google Drive. Check for changes picks up those made in other apps and on your other devices; a cloud shows what\u2019s waiting while you\u2019re offline. A new version of Linden is offered with Reload, once your marks are saved.' },
   { sel: '#vTop', title: 'Reading a paper', text: 'Papers open in tabs; + opens a new one, at a start page of papers closed lately, read on your other devices, or on your reading list. Library goes back and keeps them open; Reader, in the library, returns to them. The count beside Reader lists them.', before: async () => (await toReader()) ? null : 'skip-reader' },
-  { sel: '#vPalette', title: 'Marking up', text: 'Highlight (H), underline or strike through (U), draw (P), text box (T), comment (N), eraser (E). Hold a tool with a small triangle for its second kind. All saved into the PDF.' },
+  { sel: '#vPalette', title: 'Marking up', text: 'Highlight (H), underline or strike through (U), draw or write by hand, a word at a time (P), text box (T), comment (N), eraser (E). Hold a tool with a small triangle for its second kind. All saved into the PDF.' },
   { sel: '#vSide', title: 'Annotations', text: 'Every highlight and note in the paper, by colour: go to one. Summary copies them with the citation, For AI as a prompt for Claude, To notes adds them to your notes.', before: () => readerSide('marks') },
   { sel: '#vSide', title: 'Your notes', text: 'Your notes on the paper, beside it (\u2325N), the same as in its details. A comment\u2019s Add to notes puts it here, under a quotation of its highlight.', before: () => readerSide('notes') },
   { sel: '#vSide', title: 'Quote and cite', text: 'Select a passage: Quote (\u2325C) copies it with its page and citation; a colour highlights it; Add to notes quotes it in your notes. The Citation tab copies the paper\u2019s citation.', before: () => readerSide('info') },

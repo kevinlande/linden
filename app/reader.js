@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, keywords, chapters, related, marksindex, inbox, trash, citecard, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reader.js'] = '2026-11-26.01';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reader.js'] = '2026-12-01.01';
 /* ------------------------------------------------------------ PDF reader */
 // The reader downloads a paper straight from Google Drive and shows it with
 // PDF.js 5 (the viewer inside Firefox), which draws highlights, pen marks and
@@ -2255,18 +2255,75 @@ window.addEventListener('resize', () => { if (!$('#viewer').hidden) placePalette
 // Pen strokes. PDF.js keeps adding strokes to one drawing until its drawing
 // session ends, however far apart they are (one drawing then spans the
 // page: pressing anywhere in it picks it all up, and a new pen colour
-// changes it). So the drawing is finished when the next stroke starts well
-// away from it (80 px), after a pause (1.5 s), or before the toolbox's pen
-// colour or size changes.
+// changes it). So each word written is a drawing of its own: the drawing
+// is finished when the next stroke starts past a word's gap from it (or on
+// another line), after a pause (1.5 s), or before the toolbox's pen colour
+// or size changes. And a stroke added to a word later (after a pause, the
+// dot of an i) joins that word's drawing (joinInk).
 const STROKES = { box: null, cur: null, timer: 0 };
+const isInk = ed => !!(ed && ed.div && ed.div.classList.contains('inkEditor') && !ed.deleted);
 function endStrokes() {
   clearTimeout(STROKES.timer);
   STROKES.box = STROKES.cur = null;
   if (!V.ui || !V.doc) return;
+  const made = [];
   for (let i = 0; i < V.doc.numPages; i++) {
     const layer = V.ui.getLayer(i);
-    if (layer && layer.commitOrRemove) layer.commitOrRemove();
+    if (!layer || !layer.commitOrRemove) continue;
+    const had = new Set(V.ui.getEditors(i).filter(isInk));
+    layer.commitOrRemove();
+    for (const ed of V.ui.getEditors(i)) if (isInk(ed) && !had.has(ed)) made.push(ed);
   }
+  made.forEach(ed => { joinInk(ed).catch(err => console.warn(err)); });
+}
+// A word's size, from its box on screen: about the height of its letters
+// (within reason), and the gap between words, half that.
+const wordSize = b => { const h = Math.min(80, Math.max(16, b.bottom - b.top)); return { h, gap: Math.max(14, h / 2) }; };
+// Whether a stroke's box (n) belongs with a word's (w): on the same line
+// (its middle within the word's height; a small mark, like a dot or an
+// accent, just above it too), and no more than a word's gap to the side.
+function inkBelongs(w, n) {
+  const { h, gap } = wordSize(w), mid = (n.top + n.bottom) / 2;
+  const small = n.bottom - n.top < h * 0.45;
+  const line = (mid >= w.top && mid <= w.bottom) || (small && mid >= w.top - h / 2 && mid <= w.bottom);
+  return line && n.left < w.right + gap && n.right > w.left - gap;
+}
+// A new drawing next to another of the same pen (one made here, not one
+// from the PDF): the two made one, as one step for Undo.
+async function joinInk(ed) {
+  if (!isInk(ed) || !V.ui || !ed.parent) return;
+  const layer = ed.parent, data = ed.serialize(true);
+  if (!data || !data.paths || !data.paths.points) return;
+  const style = d => [Array.from(d.color || []).join(), d.thickness, d.opacity].join('|');
+  const nb = ed.div.getBoundingClientRect();
+  const with_ = V.ui.getEditors(ed.pageIndex).filter(o => o !== ed && isInk(o) && !o.annotationElementId && o.parent === layer && inkBelongs(o.div.getBoundingClientRect(), nb));
+  const parts = [];
+  for (const o of with_) { const d = o.serialize(true); if (d && d.paths && d.paths.points && style(d) === style(data)) parts.push([o, d]); }
+  if (!parts.length) return;
+  const all = [[ed, data], ...parts], lists = [];
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const [, d] of all) {
+    for (const l of d.paths.points) lists.push(Float32Array.from(l));
+    x0 = Math.min(x0, d.rect[0]); y0 = Math.min(y0, d.rect[1]); x1 = Math.max(x1, d.rect[2]); y1 = Math.max(y1, d.rect[3]);
+  }
+  const one = await layer.deserialize({
+    annotationType: data.annotationType, color: data.color, opacity: data.opacity, thickness: data.thickness,
+    paths: { points: lists }, boxes: null, pageIndex: data.pageIndex, rect: [x0, y0, x1, y1], rotation: data.rotation,
+  });
+  // (Not if any of them went meanwhile: undone, erased, moved on.)
+  if (!one || all.some(([o]) => o.deleted || !o.div || !o.div.isConnected)) return;
+  const old = all.map(([o]) => o);
+  const note = old.map(o => commentText(o)).filter(Boolean).join('\n\n');
+  old.forEach(o => o.remove());
+  putMark(layer, one);
+  if (note) { try { one.comment = note; } catch (err) { /* kept on the parts for Undo */ } }
+  V.ui.addCommands({
+    cmd: () => { old.forEach(o => o.remove()); putMark(layer, one, true); },
+    undo: () => { one.remove(); old.forEach(o => putMark(layer, o, true)); },
+    mustExec: false,
+  });
+  markDrawing();
+  if (note) refreshPins(ed.pageIndex + 1);
 }
 (() => {
   const sc = $('#vScroll');
@@ -2277,8 +2334,13 @@ function endStrokes() {
   sc.addEventListener('pointerdown', ev => {
     if (!drawing(ev)) return;
     clearTimeout(STROKES.timer);
-    const [x, y] = at(ev), b = STROKES.box, far = 80;
-    if (b && (x < b.l - far || x > b.r + far || y < b.t - far || y > b.b + far)) endStrokes();
+    // (Past a word's gap from the word being written, or off its line: a
+    // new word.)
+    const [x, y] = at(ev), b = STROKES.box;
+    if (b) {
+      const { h, gap } = wordSize({ top: b.t, bottom: b.b });
+      if (x < b.l - gap || x > b.r + gap || y < b.t - h / 2 || y > b.b + h / 2) endStrokes();
+    }
     STROKES.cur = { id: ev.pointerId, l: x, r: x, t: y, b: y };
   }, true);
   sc.addEventListener('pointermove', ev => {

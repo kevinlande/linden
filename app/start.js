@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, keywords, chapters, related, marksindex, inbox, trash, citecard, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/start.js'] = '2026-11-26.01';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/start.js'] = '2026-12-01.01';
 // On GitHub Pages, every part of the app must be from the same version: a
 // part kept from an older one (the offline copy, served when the network
 // was slow) lacks what this page needs. Then the kept copies go, and the
@@ -189,22 +189,39 @@ async function keepSet(v) {
 }
 // (What's kept: the recently opened (keys, n, bytes, sizes, in the order
 // kept, oldest first), and apart, those kept for lists (lists: {n, bytes}).)
+const KEPT_SIZE = new Map();
 async function keptPapers() {
   const c = await caches.open(PAPERS_CACHE), pins = await klPinned(c);
   const all = (await c.keys()).filter(r => FILES.idOfKey(r.url));
-  const sizeOf = async r => { const x = await c.match(r); return Number(x && x.headers.get('X-LibLande-Size')) || 0; };   // keep-name
+  // (Each paper's size read once, then remembered: with the whole library
+  // kept, reading thousands one by one took seconds on the iPad. Read
+  // fifty at a time.)
+  const sizeOf = async r => {
+    if (KEPT_SIZE.has(r.url)) return KEPT_SIZE.get(r.url);
+    const x = await c.match(r), s = Number(x && x.headers.get('X-LibLande-Size')) || 0;   // keep-name
+    if (s) KEPT_SIZE.set(r.url, s);
+    return s;
+  };
+  const got = [];
+  for (let i = 0; i < all.length; i += 50) got.push(...await Promise.all(all.slice(i, i + 50).map(sizeOf)));
+  // (Ones no longer kept: forgotten, so a paper kept again is read afresh.)
+  const urls = new Set(all.map(r => r.url));
+  for (const u of KEPT_SIZE.keys()) if (!urls.has(u)) KEPT_SIZE.delete(u);
   const keys = [], sizes = [], lists = { n: 0, bytes: 0 };
-  for (const r of all) {
-    const s = await sizeOf(r);
+  all.forEach((r, i) => {
+    const s = got[i];
     if (pins.has(FILES.idOfKey(r.url))) { lists.n++; lists.bytes += s; } else { keys.push(r); sizes.push(s); }
-  }
+  });
   return { c, keys, sizes, n: keys.length, bytes: sizes.reduce((a, b) => a + b, 0), lists, pins };
 }
 async function keepShow() {
   const sec = $('#keepSec');
   if (!sec || sec.hidden) return;
-  const { v } = await keepChoice(), k = await keptPapers();
+  // (The choices shown at once; what's kept, and how big, once counted.)
+  klRender(null);
+  const { v } = await keepChoice();
   sec.querySelectorAll('[data-keep]').forEach(b => b.setAttribute('aria-checked', String(b.dataset.keep === v)));
+  const k = await keptPapers();
   let room = 0;
   try { const e = await navigator.storage.estimate(); room = Math.max(0, (e.quota || 0) - (e.usage || 0)); } catch (e) { room = 0; }
   $('#keepNow').innerHTML = `<b>${k.n.toLocaleString()} ${k.n === 1 ? 'paper' : 'papers'}</b>, ${sizeText(k.bytes)}`;
@@ -308,7 +325,7 @@ function klTargets() {
 const klAny = () => !!(KL.lists.all || KL.lists.rl || KL.lists.groups.length);
 // (About how much: the average of what's kept here, or 3 MB a paper.)
 const klAvg = k => (k && (k.n + k.lists.n) ? (k.bytes + k.lists.bytes) / (k.n + k.lists.n) : 3e6);
-const klAbout = (n, k) => n.toLocaleString() + ' ' + (n === 1 ? 'paper' : 'papers') + ', about ' + sizeText(n * klAvg(k));
+const klAbout = (n, k) => n.toLocaleString() + ' ' + (n === 1 ? 'paper' : 'papers') + (k ? ', about ' + sizeText(n * klAvg(k)) : '');
 function klRender(k) {
   const rl = $('#keepRl');
   if (!rl) return;
