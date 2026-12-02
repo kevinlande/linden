@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, keywords, chapters, related, marksindex, inbox, trash, citecard, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reader.js'] = '2026-12-01.02';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reader.js'] = '2026-12-02.01';
 /* ------------------------------------------------------------ PDF reader */
 // The reader downloads a paper straight from Google Drive and shows it with
 // PDF.js 5 (the viewer inside Firefox), which draws highlights, pen marks and
@@ -841,6 +841,8 @@ async function openReader(entry, file, pos) {
     // or it stays in memory, with every page's pictures.
     const before = V.doc !== doc ? V.doc : null;
     V.doc = doc;
+    // (Which file it is: V.file can change before V.doc does.)
+    V.docOf = file.id;
     // (PDF.js 6 counts the PDF's own marks as changes when it puts them on
     // a page again, as after an upload: a change that leaves the marks as
     // they were saved isn't one, and the count starts again, so the next
@@ -1074,6 +1076,7 @@ function unloadDoc() {
   if (V.doc) {
     const doc = V.doc;
     V.doc = null;
+    V.docOf = null;
     for (const k of [...SOFT.pics.keys()]) softDrop(k);
     SOFT.doc = null;
     V.viewer.setDocument(null);
@@ -2271,7 +2274,7 @@ function endStrokes(snap) {
   for (let i = 0; i < V.doc.numPages; i++) {
     const layer = V.ui.getLayer(i);
     if (!layer || !layer.commitOrRemove) continue;
-    const had = new Set(V.ui.getEditors(i).filter(isInk));
+    const had = new Set([...V.ui.getEditors(i)].filter(isInk));
     layer.commitOrRemove();
     for (const ed of V.ui.getEditors(i)) if (isInk(ed) && !had.has(ed)) made.push(ed);
   }
@@ -2280,19 +2283,39 @@ function endStrokes(snap) {
   made.forEach(ed => { joinInk(ed).catch(err => console.warn(err)); });
 }
 /* ---- hold to straighten */
-// Draw, and keep the pen still at the end for half a second: a ring shows
-// under it, and on lifting the stroke becomes the shape it looks like (a
-// straight line, an arrow, an oval, a box), a drawing of its own. Anything
-// else stays as drawn. One step for Undo, which gives the stroke back.
-const SNAP = { timer: 0, x: 0, y: 0, on: false, ring: null };
-function snapRing(show) {
-  if (!SNAP.ring) { SNAP.ring = document.createElement('div'); SNAP.ring.className = 'snap-ring'; SNAP.ring.setAttribute('aria-hidden', 'true'); document.body.append(SNAP.ring); }
-  const r = SNAP.ring;
-  r.classList.remove('on');
-  if (!show) return;
-  r.style.left = SNAP.x + 'px'; r.style.top = SNAP.y + 'px';
-  void r.offsetWidth;
-  r.classList.add('on');
+// Draw, and keep the pen still at the end: the shape the stroke looks
+// like (a straight line, an arrow, an oval, a box) shows over it, and on
+// lifting it becomes that shape, a drawing of its own. If it isn't one,
+// nothing shows, and it stays as drawn. One step for Undo, which gives the
+// stroke back.
+const SNAP = { timer: 0, x: 0, y: 0, on: false, svg: null, pts: [], k: 1 };
+// (Long enough that a pause to think, mid-word, isn't taken for it.)
+const SNAP_HOLD = 700;
+// The stroke so far, in the page's units (as it's kept in the PDF, so the
+// shape shown is the one it becomes): the shape, shown; or nothing.
+function snapPreview() {
+  const k = SNAP.k || 1, flat = [];
+  SNAP.pts.forEach(([x, y]) => flat.push(x / k, y / k));
+  const shape = fitShape(flat);
+  snapShow(shape ? shape.map(l => l.map(v => v * k)) : null);
+  return !!shape;
+}
+function snapShow(lists) {
+  if (!SNAP.svg) {
+    SNAP.svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    SNAP.svg.setAttribute('class', 'snap-preview');
+    SNAP.svg.setAttribute('aria-hidden', 'true');
+    SNAP.svg.innerHTML = '<path class="halo"/><path class="line"/>';
+    document.body.append(SNAP.svg);
+  }
+  const svg = SNAP.svg;
+  svg.classList.toggle('on', !!lists);
+  if (!lists) return;
+  const d = lists.map(l => { let s = ''; for (let i = 0; i + 1 < l.length; i += 2) s += (i ? 'L' : 'M') + l[i].toFixed(1) + ' ' + l[i + 1].toFixed(1); return s; }).join('');
+  const w = Math.max(1.5, (MARK.penSize || 2) * (SNAP.k || 1));
+  svg.querySelectorAll('path').forEach(p => p.setAttribute('d', d));
+  svg.querySelector('.line').style.cssText = `stroke:${MARK.penColor};stroke-width:${w}px`;
+  svg.querySelector('.halo').style.strokeWidth = (w + 6) + 'px';
 }
 // A stroke's points (x, y, x, y, ...) as a shape's: a list of lines, each
 // a list of points; or null, if it isn't one.
@@ -2311,20 +2334,88 @@ function fitShape(f) {
     return Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy);
   };
   const along = (a, b, n) => { const out = []; for (let i = 0; i <= n; i++) out.push(a[0] + (b[0] - a[0]) * i / n, a[1] + (b[1] - a[1]) * i / n); return out; };
-  // Closed: its ends meet, and it goes round.
-  if (Math.hypot(Z[0] - A[0], Z[1] - A[1]) < 0.3 * diag && len > 1.8 * diag) {
-    const m = 0.25 * Math.min(w, h);
-    const corners = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
-    if (Math.min(w, h) > 6 && corners.every(c => P.some(p => Math.hypot(p[0] - c[0], p[1] - c[1]) < m))) {
-      return [[x0, y0, x1, y0, x1, y1, x0, y1, x0, y0]].map(l => { const out = []; for (let i = 0; i < 4; i++) out.push(...along([l[i * 2], l[i * 2 + 1]], [l[i * 2 + 2], l[i * 2 + 3]], 6).slice(i ? 2 : 0)); return out; });
+  // Closed: it goes round, and comes back by where it began (going on
+  // past it, as a hand does, or not).
+  const back = P.slice(P.length >> 1).some(p => Math.hypot(p[0] - A[0], p[1] - A[1]) < 0.3 * diag);
+  if (back && len > 1.8 * diag) {
+    // One time round: up to where it comes closest to its start again.
+    let j = P.length - 1, near = Infinity;
+    for (let i = P.length >> 1; i < P.length; i++) { const d = Math.hypot(P[i][0] - A[0], P[i][1] - A[1]); if (d < near) { near = d; j = i; } }
+    const loop = P.slice(0, j + 1);
+    // Its corners: the loop cut down to the fewest straight sides that
+    // stay near it (the two points farthest apart first, then the point
+    // farthest from each side, while it's far). An oval needs many; a
+    // triangle three; a box four.
+    const segDist = (p, a, b) => off(p, a, b);
+    let i0 = 0, i1 = 0, far = -1;
+    for (let i = 0; i < loop.length; i += 2) for (let k = i + 1; k < loop.length; k += 2) { const d = Math.hypot(loop[i][0] - loop[k][0], loop[i][1] - loop[k][1]); if (d > far) { far = d; i0 = i; i1 = k; } }
+    const eps = 0.07 * diag, keep = new Set([i0, i1]);
+    const split = (from, to) => {
+      // (Round the loop, from one kept point to the next.)
+      const idx = [];
+      for (let i = from; i !== to; i = (i + 1) % loop.length) idx.push(i);
+      idx.push(to);
+      let worst = -1, at = -1;
+      for (const i of idx.slice(1, -1)) { const d = segDist(loop[i], loop[from], loop[to]); if (d > worst) { worst = d; at = i; } }
+      if (worst > eps && keep.size < 12) { keep.add(at); split(from, at); split(at, to); }
+    };
+    split(i0, i1); split(i1, i0);
+    const C = [...keep].sort((x, y) => x - y).map(i => loop[i]);
+    // (Not a corner: one it barely turns at, or one right by another --
+    // a kink where the stroke began and ended, say.)
+    for (let again = true; again && C.length > 3;) {
+      again = false;
+      for (let i = 0; i < C.length; i++) {
+        const a = C[(i + C.length - 1) % C.length], p = C[i], c = C[(i + 1) % C.length];
+        const u = Math.atan2(p[1] - a[1], p[0] - a[0]), v = Math.atan2(c[1] - p[1], c[0] - p[0]);
+        let t = Math.abs(v - u) * 180 / Math.PI; if (t > 180) t = 360 - t;
+        if (t < 30 || Math.hypot(c[0] - p[0], c[1] - p[1]) < 0.12 * diag) { C.splice(i, 1); again = true; break; }
+      }
     }
-    const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, rx = w / 2, ry = h / 2;
-    if (rx < 3 || ry < 3) return null;
-    const dev = P.reduce((s, [x, y]) => s + Math.abs(Math.hypot((x - cx) / rx, (y - cy) / ry) - 1), 0) / P.length;
-    if (dev > 0.25) return null;
+    // How near each fits: the mean distance from the loop to the sides
+    // through those corners, and (below) to the oval that fits its box.
+    const polyErr = loop.reduce((s, p) => s + Math.min(...C.map((c, i) => segDist(p, c, C[(i + 1) % C.length]))), 0) / loop.length;
+    const edges = pts => { const out = []; for (let i = 0; i < pts.length; i++) out.push(...along(pts[i], pts[(i + 1) % pts.length], 6).slice(i ? 2 : 0)); return out; };
+    // Measured along the stroke's own slant (the turn that fits it in the
+    // smallest box): a box or oval drawn a little askew is still one, and
+    // keeps its slant; one nearly level is made level.
+    let th = 0, best = Infinity;
+    for (let d = -45; d < 45; d += 3) {
+      const t = d * Math.PI / 180, c = Math.cos(t), s = Math.sin(t);
+      let a0 = Infinity, b0 = Infinity, a1 = -Infinity, b1 = -Infinity;
+      for (const [x, y] of loop) { const u = x * c + y * s, v = -x * s + y * c; a0 = Math.min(a0, u); a1 = Math.max(a1, u); b0 = Math.min(b0, v); b1 = Math.max(b1, v); }
+      if ((a1 - a0) * (b1 - b0) < best * 0.98) { best = (a1 - a0) * (b1 - b0); th = t; }
+    }
+    if (Math.abs(th) < 6 * Math.PI / 180) th = 0;
+    const tc = Math.cos(th), ts = Math.sin(th);
+    const Q = loop.map(([x, y]) => [x * tc + y * ts, -x * ts + y * tc]);
+    const turnBack = l => { const out = []; for (let i = 0; i + 1 < l.length; i += 2) out.push(l[i] * tc - l[i + 1] * ts, l[i] * ts + l[i + 1] * tc); return out; };
+    let q0 = Infinity, r0 = Infinity, q1 = -Infinity, r1 = -Infinity;
+    for (const [x, y] of Q) { q0 = Math.min(q0, x); q1 = Math.max(q1, x); r0 = Math.min(r0, y); r1 = Math.max(r1, y); }
+    const W = q1 - q0, H = r1 - r0;
+    // (Smaller than a circled number: a letter, an o, left as written.)
+    if (Math.max(W, H) < 18 || Math.min(W, H) < 6) return null;
+    const cx = (q0 + q1) / 2, cy = (r0 + r1) / 2, rx = W / 2, ry = H / 2;
+    const dev = Q.reduce((s, [x, y]) => s + Math.abs(Math.hypot((x - cx) / rx, (y - cy) / ry) - 1), 0) / Q.length;
+    const ovalErr = dev * (rx + ry) / 2;
+    // Three or four sides, fitting better than the oval: that shape.
+    if ((C.length === 3 || C.length === 4) && polyErr < 0.75 * ovalErr && polyErr < 0.06 * diag) {
+      if (C.length === 3) return [edges(C)];
+      // Square corners: a box, true to its slant; otherwise the four-sided
+      // shape through its corners.
+      const square = C.every((p, i) => {
+        const a = C[(i + 3) % 4], c = C[(i + 1) % 4];
+        const u = [a[0] - p[0], a[1] - p[1]], v = [c[0] - p[0], c[1] - p[1]];
+        const cos = (u[0] * v[0] + u[1] * v[1]) / (Math.hypot(...u) * Math.hypot(...v) || 1);
+        return Math.abs(cos) < Math.cos(70 * Math.PI / 180);
+      });
+      if (!square) return [edges(C)];
+      return [turnBack(edges([[q0, r0], [q1, r0], [q1, r1], [q0, r1]]))];
+    }
+    if (dev > 0.2) return null;
     const out = [];
     for (let i = 0; i <= 64; i++) { const a = i / 64 * 2 * Math.PI; out.push(cx + rx * Math.cos(a), cy + ry * Math.sin(a)); }
-    return [out];
+    return [turnBack(out)];
   }
   // A straight line (level or upright if nearly so).
   const AZ = Math.hypot(Z[0] - A[0], Z[1] - A[1]);
@@ -2378,7 +2469,9 @@ async function snapInk(ed) {
   };
   const parts = [];
   if (lists.length > 1) parts.push(await make(lists.slice(0, -1)));
-  parts.push(await make(shape));
+  const made = await make(shape);
+  if (made) made._llShape = true;
+  parts.push(made);
   if (parts.some(p => !p) || ed.deleted || !ed.div || !ed.div.isConnected) return;
   ed.remove();
   parts.forEach(p => putMark(layer, p));
@@ -2398,18 +2491,28 @@ const wordSize = b => { const h = Math.min(80, Math.max(16, b.bottom - b.top)); 
 function inkBelongs(w, n) {
   const { h, gap } = wordSize(w), mid = (n.top + n.bottom) / 2;
   const small = n.bottom - n.top < h * 0.45;
-  const line = (mid >= w.top && mid <= w.bottom) || (small && mid >= w.top - h / 2 && mid <= w.bottom);
+  const line = (mid >= w.top && mid <= w.bottom) || (small && mid >= w.top - h * 0.6 && mid <= w.bottom);
   return line && n.left < w.right + gap && n.right > w.left - gap;
 }
 // A new drawing next to another of the same pen (one made here, not one
 // from the PDF): the two made one, as one step for Undo.
 async function joinInk(ed) {
-  if (!isInk(ed) || !V.ui || !ed.parent) return;
+  // (Not a shape made by holding still, nor anything to one: writing in a
+  // box or by an arrow stays writing.)
+  if (!isInk(ed) || !V.ui || !ed.parent || ed._llShape) return;
   const layer = ed.parent, data = ed.serialize(true);
   if (!data || !data.paths || !data.paths.points) return;
   const style = d => [Array.from(d.color || []).join(), d.thickness, d.opacity].join('|');
   const nb = ed.div.getBoundingClientRect();
-  const with_ = V.ui.getEditors(ed.pageIndex).filter(o => o !== ed && isInk(o) && !o.annotationElementId && o.parent === layer && inkBelongs(o.div.getBoundingClientRect(), nb));
+  // (Only a small mark -- a dot, an accent, a letter -- or one over the
+  // word: a whole word written after a pause is a word of its own.)
+  const adds = wb => {
+    const { h } = wordSize(wb);
+    const small = nb.bottom - nb.top < h * 0.6 || nb.right - nb.left < h * 1.2;
+    const over = nb.left < wb.right && nb.right > wb.left && nb.top < wb.bottom && nb.bottom > wb.top;
+    return small || over;
+  };
+  const with_ = [...V.ui.getEditors(ed.pageIndex)].filter(o => o !== ed && isInk(o) && !o._llShape && !o.annotationElementId && o.parent === layer && inkBelongs(o.div.getBoundingClientRect(), nb) && adds(o.div.getBoundingClientRect()));
   const parts = [];
   for (const o of with_) { const d = o.serialize(true); if (d && d.paths && d.paths.points && style(d) === style(data)) parts.push([o, d]); }
   if (!parts.length) return;
@@ -2427,12 +2530,19 @@ async function joinInk(ed) {
   if (!one || all.some(([o]) => o.deleted || !o.div || !o.div.isConnected)) return;
   const old = all.map(([o]) => o);
   const note = old.map(o => commentText(o)).filter(Boolean).join('\n\n');
-  old.forEach(o => o.remove());
+  // One step for Undo, which takes the stroke away again: PDF.js's own
+  // step for the stroke (the last one, if nothing came after) undone
+  // first, and this one in its place. (If what that undid wasn't the
+  // stroke, it's done again, and Undo takes two steps, as before.)
+  let undone = false;
+  try { V.ui.undo(); undone = !ed.div || !ed.div.isConnected; if (!undone) V.ui.redo(); } catch (err) { undone = false; }
+  const back = undone ? old.filter(o => o !== ed) : old;
+  back.forEach(o => o.remove());
   putMark(layer, one);
   if (note) { try { one.comment = note; } catch (err) { /* kept on the parts for Undo */ } }
   V.ui.addCommands({
     cmd: () => { old.forEach(o => o.remove()); putMark(layer, one, true); },
-    undo: () => { one.remove(); old.forEach(o => putMark(layer, o, true)); },
+    undo: () => { one.remove(); back.forEach(o => putMark(layer, o, true)); },
     mustExec: false,
   });
   markDrawing();
@@ -2455,24 +2565,27 @@ async function joinInk(ed) {
       if (x < b.l - gap || x > b.r + gap || y < b.t - h / 2 || y > b.b + h / 2) endStrokes();
     }
     STROKES.cur = { id: ev.pointerId, l: x, r: x, t: y, b: y };
-    // (Held still half a second: about to straighten.)
+    // (Held still: about to straighten, if it's a shape. The page's scale
+    // turns screen points into the page's units.)
     clearTimeout(SNAP.timer);
-    Object.assign(SNAP, { x: ev.clientX, y: ev.clientY, on: false });
-    snapRing(false);
-    SNAP.timer = setTimeout(() => { if (LP.took) return; SNAP.on = true; snapRing(true); }, 500);
+    const page = ev.target.closest && ev.target.closest('.page'), pv = page && V.viewer && V.viewer.getPageView(+page.dataset.pageNumber - 1);
+    Object.assign(SNAP, { x: ev.clientX, y: ev.clientY, on: false, pts: [[ev.clientX, ev.clientY]], k: (pv && pv.viewport && pv.viewport.scale) || 1 });
+    snapShow(null);
+    SNAP.timer = setTimeout(() => { if (LP.took) return; SNAP.on = snapPreview(); }, SNAP_HOLD);
   }, true);
   sc.addEventListener('pointermove', ev => {
     const c = STROKES.cur;
     if (!c || ev.pointerId !== c.id) return;
     const [x, y] = at(ev);
     c.l = Math.min(c.l, x); c.r = Math.max(c.r, x); c.t = Math.min(c.t, y); c.b = Math.max(c.b, y);
+    SNAP.pts.push([ev.clientX, ev.clientY]);
     // Moving again: not held (yet).
     const d = Math.hypot(ev.clientX - SNAP.x, ev.clientY - SNAP.y);
     if (d > (SNAP.on ? 8 : 4)) {
       clearTimeout(SNAP.timer);
-      if (SNAP.on) { SNAP.on = false; snapRing(false); }
+      if (SNAP.on) { SNAP.on = false; snapShow(null); }
       SNAP.x = ev.clientX; SNAP.y = ev.clientY;
-      SNAP.timer = setTimeout(() => { if (LP.took) return; SNAP.on = true; snapRing(true); }, 500);
+      SNAP.timer = setTimeout(() => { if (LP.took) return; SNAP.on = snapPreview(); }, SNAP_HOLD);
     }
   }, { capture: true, passive: true });
   window.addEventListener('pointerup', ev => {
@@ -2483,13 +2596,22 @@ async function joinInk(ed) {
     if (SNAP.on) {
       // (Once PDF.js has ended the stroke.)
       SNAP.on = false;
-      snapRing(false);
+      snapShow(null);
       setTimeout(() => endStrokes(true), 0);
       return;
     }
     const b = STROKES.box;
     STROKES.box = b ? { l: Math.min(b.l, c.l), r: Math.max(b.r, c.r), t: Math.min(b.t, c.t), b: Math.max(b.b, c.b) } : c;
     STROKES.timer = setTimeout(endStrokes, 1500);
+  }, true);
+  // A stroke the iPad called off (a palm, a system gesture): not held.
+  window.addEventListener('pointercancel', ev => {
+    const c = STROKES.cur;
+    if (!c || ev.pointerId !== c.id) return;
+    STROKES.cur = null;
+    clearTimeout(SNAP.timer);
+    SNAP.on = false;
+    snapShow(null);
   }, true);
 })();
 // Where the Pencil's in use, it marks and fingers scroll, however the
@@ -3941,6 +4063,7 @@ const QUOTE_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 17c2.
 const NOTE_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14v11l-5 5H5z"/><path d="M14 20v-5h5"/><path d="M8.5 9h7M8.5 12.5h4"/></svg>';
 function markQuoteButtons(tb) {
   const div = tb.parentElement;
+  if (div && div.classList.contains('inkEditor')) { inkNoteButton(tb, div); return; }
   if (!div || tb.querySelector('.ll-mq') || !div.classList.contains('highlightEditor') || div.classList.contains('free')) return;
   const row = tb.querySelector('.buttons') || tb;
   const del = row.querySelector('button.delete, .deleteButton');
@@ -3963,6 +4086,69 @@ function markQuoteButtons(tb) {
   markWords(div.id).then(w => { words.w = w; }, () => {});
   make('ll-mq-quote', 'Quote: copy the words as a quotation, with the citation', QUOTE_SVG, 'Quote', row.firstElementChild).addEventListener('click', ev => { ev.stopPropagation(); markQuote(div.id, 'copy', words.w); });
   if (gs && V.entry && BYKEY.get(V.entry.k)) make('ll-mq-note', 'Add to notes, as a quotation with its page', NOTE_SVG, 'Add to notes').addEventListener('click', ev => { ev.stopPropagation(); markQuote(div.id, 'notes', words.w); });
+}
+// A drawing's toolbar: Add to notes, as a picture of it with its page
+// (see inkFigs).
+function inkNoteButton(tb, div) {
+  if (tb.querySelector('.ll-mq') || !gs || !V.entry || !BYKEY.get(V.entry.k)) return;
+  const row = tb.querySelector('.buttons') || tb;
+  const at = row.querySelector('button.comment') || row.querySelector('button.delete, .deleteButton');
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = 'll-mq ll-mq-note has-icon';
+  b.title = 'Add to notes, as a picture with its page';
+  b.setAttribute('aria-label', b.title);
+  b.innerHTML = NOTE_SVG + '<span>Add to notes</span>';
+  row.insertBefore(b, at && at.parentElement === row ? at : null);
+  b.addEventListener('click', ev => { ev.stopPropagation(); inkToNotes(div.id); });
+}
+// The whole of a handwritten note: each word is a drawing of its own, so
+// the drawings near it on its page (beside it on its line, or on the
+// lines just above and below), and those near them, in turn.
+function inkNote(ed) {
+  // (In its colour, and writing-sized: not a shape, a long line or a
+  // drawing in another pen; and no more than a third of the page.)
+  const col = String(ed.color || '').toLowerCase(), eb = ed.div.getBoundingClientRect();
+  const tall = Math.max(40, 2.5 * (eb.bottom - eb.top));
+  const pb = ed.div.closest('.page') ? ed.div.closest('.page').getBoundingClientRect() : null;
+  const all = [...V.ui.getEditors(ed.pageIndex)].filter(o => isInk(o) && o.div && !o._llShape && String(o.color || '').toLowerCase() === col);
+  const box = new Map(all.map(o => [o, o.div.getBoundingClientRect()]));
+  const near = (a, b) => {
+    const h = Math.min(80, Math.max(16, Math.min(a.bottom - a.top, b.bottom - b.top)));
+    const vg = Math.max(0, Math.max(a.top, b.top) - Math.min(a.bottom, b.bottom)), hg = Math.max(0, Math.max(a.left, b.left) - Math.min(a.right, b.right));
+    return vg <= h * 1.2 && hg <= h * 2.5;
+  };
+  const out = [ed], seen = new Set(out);
+  let u = { left: eb.left, top: eb.top, right: eb.right, bottom: eb.bottom };
+  const cap = pb ? pb.width * pb.height / 3 : Infinity;
+  for (let i = 0; i < out.length; i++) for (const o of all) {
+    if (seen.has(o)) continue;
+    const b = box.get(o);
+    if (b.bottom - b.top > tall || !near(box.get(out[i]), b)) continue;
+    const v = { left: Math.min(u.left, b.left), top: Math.min(u.top, b.top), right: Math.max(u.right, b.right), bottom: Math.max(u.bottom, b.bottom) };
+    if ((v.right - v.left) * (v.bottom - v.top) > cap) continue;
+    seen.add(o); out.push(o); u = v;
+  }
+  return out;
+}
+async function inkToNotes(id) {
+  const ed = V.ui && V.ui.getEditor(id);
+  let rect = null;
+  try {
+    for (const o of inkNote(ed)) {
+      const q = o.getPDFRect();
+      if (!q || Array.from(q).some(v => !isFinite(v))) continue;
+      rect = rect ? [Math.min(rect[0], q[0]), Math.min(rect[1], q[1]), Math.max(rect[2], q[2]), Math.max(rect[3], q[3])] : Array.from(q);
+    }
+  } catch (err) { rect = null; }
+  if (!rect) { toast('Couldn\u2019t find where this drawing is.', 3000); return; }
+  const n = ed.pageIndex + 1, pp = await printedPage(n).catch(() => null), pg = String((pp && pp.page) || n);
+  const at = ' (p. ' + pg + ')';
+  const file = V.docOf ? 'file=' + V.docOf + ';' : '';
+  rnAddFigure('![Handwritten' + at + '](linden:' + file + 'page=' + n + ';rect=' + Array.from(rect, v => (+v).toFixed(1)).join(',') + ')', at);
+  // Put down, as after Add to notes on a highlight.
+  if (V.ui) { try { V.ui.unselectAll(); } catch (err) { /* nothing picked up */ } }
+  if (V.tool === 'select' && V.fromRead) setTool(V.fromRead === true ? 'read' : V.fromRead);
 }
 // A highlight's words (from the page's text under it) and its page as printed.
 async function markWords(id) {
@@ -4102,7 +4288,7 @@ async function pickUpMark(hit, x, y, back, bar) {
   }
   for (let i = 0; i < 20; i++) {
     if (V.tool !== 'select') return;
-    const ed = V.ui && ((hit.id && V.ui.getEditors(idx).find(e => e.annotationElementId === hit.id && !e.deleted)) || markAt(x, y));
+    const ed = V.ui && ((hit.id && [...V.ui.getEditors(idx)].find(e => e.annotationElementId === hit.id && !e.deleted)) || markAt(x, y));
     if (ed) { V.ui.setSelected(ed); if (!back || bar) showBar(ed); return; }
     await new Promise(r => setTimeout(r, 100));
   }
@@ -4164,7 +4350,7 @@ async function refreshPins(n) {
   const page = pv.div, idx = n - 1;
   let box = page.querySelector(':scope > .note-pins');
   const pins = [];
-  const eds = V.ui ? V.ui.getEditors(idx) : [];
+  const eds = V.ui ? [...V.ui.getEditors(idx)] : [];
   const taken = new Set();
   const h = page.clientHeight || page.getBoundingClientRect().height;
   for (const ed of eds) {
@@ -4219,7 +4405,7 @@ $('#vPages').addEventListener('click', async ev => {
   const idx = +b.closest('.page').dataset.pageNumber - 1;
   if (V.tool !== 'comment') setTool('comment');
   for (let i = 0; i < 20; i++) {
-    const ed = V.ui && V.ui.getEditors(idx).find(e => e.annotationElementId === p.annot.id);
+    const ed = V.ui && [...V.ui.getEditors(idx)].find(e => e.annotationElementId === p.annot.id);
     if (ed) { openComment(ed, false, anchor); return; }
     await new Promise(r => setTimeout(r, 100));
   }
@@ -5192,7 +5378,9 @@ function drawingAt(x, y, reach) {
       // PDF.js would pick up the old drawing wherever its box is pressed;
       // only a press on its line is about the drawing, anywhere else draws.
       ev.stopPropagation(); ev.preventDefault();
-      g = Object.assign(base, { div, ed: strokeDistance(div, x, y) <= 14 ? V.ui.getEditor(div.id) : null, had: div.classList.contains('bar-on') });
+      // (Right on its line, not just near: a dot or a full stop added to a
+      // word later is drawn, not taken for a tap on the word.)
+      g = Object.assign(base, { div, ed: strokeDistance(div, x, y) <= 5 ? V.ui.getEditor(div.id) : null, had: div.classList.contains('bar-on') });
       if (!g.ed) { draw(); return; }
       g.timer = setTimeout(hold, LP.hold);
       return;
@@ -7229,7 +7417,7 @@ async function srchRun() {
   const notes = [];
   if (V.entry && BYKEY.get(V.entry.k)) {
     let nth = 0;
-    notesOf(BYKEY.get(V.entry.k)).replace(/[*#>_`]/g, '').split(/\n\s*\n/).forEach(p => {
+    notesPlain(notesOf(BYKEY.get(V.entry.k))).replace(/[*#>_`]/g, '').split(/\n\s*\n/).forEach(p => {
       srchHits(p, q, 50).forEach(at => { notes.push(`<button type="button" class="srch-hit" data-srch-note="${nth}"><span class="srch-pg">${ICON.pencil}</span><span>${srchSnip(p, at, q.length)}</span></button>`); nth++; });
     });
   }

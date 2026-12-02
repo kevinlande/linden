@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, keywords, chapters, related, marksindex, inbox, trash, citecard, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/save.js'] = '2026-12-01.02';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/save.js'] = '2026-12-02.01';
 /* ---- saving markup */
 // A new mark isn't in the PDF's annotations until PDF.js commits it (on a
 // change of tool), so anything done with a tool counts as possibly
@@ -95,10 +95,8 @@ function commitDrawing() {
   if (V.viewer.annotationEditorMode === V.lib.AnnotationEditorType.INK && V.ui && V.ui.getLayer) {
     // (Not in the middle of a stroke: the next save gets it.)
     if (AUTO.down) return Promise.resolve();
-    for (let i = 0; i < V.doc.numPages; i++) {
-      const layer = V.ui.getLayer(i);
-      if (layer && layer.commitOrRemove) layer.commitOrRemove();
-    }
+    // (As the pen ends it, so a stroke added to a word still joins it.)
+    endStrokes();
     return Promise.resolve();
   }
   return new Promise(resolve => {

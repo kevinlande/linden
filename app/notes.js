@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, keywords, chapters, related, marksindex, inbox, trash, citecard, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/notes.js'] = '2026-12-01.02';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/notes.js'] = '2026-12-02.01';
 /* ------------------------------------------------------------ notes */
 // The details pane shows Details or Notes (a switch at its top, or Alt-N;
 // the choice kept). Notes has your notes, in a box you type in, formatted
@@ -77,6 +77,10 @@ function htmlToMd(root) {
     if (c.nodeType !== 1) return '';
     const t = c.nodeName, inner = inl(c), st = c.style || {};
     if (t === 'BR') return '\n';
+    if (c.classList && c.classList.contains('ink-fig')) {
+      const cap = c.querySelector('.ink-cap'), src = decodeURIComponent(c.dataset.ink || '');
+      return /^linden:[^\s)]+$/.test(src) ? '![' + (cap ? cap.textContent : 'Handwritten').replace(/[[\]\n]/g, ' ').trim() + '](' + src + ')' : '';
+    }
     if (t === 'B' || t === 'STRONG' || /bold|[6-9]00/.test(st.fontWeight || '')) return mark(inner, '**');
     if (t === 'I' || t === 'EM' || st.fontStyle === 'italic') return mark(inner, '*');
     if (t === 'A' && safeUrl(c.getAttribute('href') || '')) return '[' + inner + '](' + c.getAttribute('href') + ')';
@@ -158,9 +162,11 @@ function nvAutoFormat(el, ev) {
   el.dispatchEvent(new Event('input'));
 }
 function nvEmpty(el) { el.classList.toggle('nv-empty', !el.textContent.trim() && !el.querySelector('li')); }
-function noteEditor(el, md, changed) {
+function noteEditor(el, md, changed, key) {
   el.contentEditable = gs ? 'true' : 'false';
   el.innerHTML = mdToHtml(md) || '<p><br></p>';
+  if (key) el.dataset.notesKey = key;
+  inkFigs(el);
   nvEmpty(el);
   if (!gs) return;
   el.addEventListener('beforeinput', ev => nvAutoFormat(el, ev));
@@ -469,7 +475,7 @@ function notesMount(e) {
   let timer = 0;
   const save = () => { clearTimeout(timer); if (st) rnState(st, 'Saving\u2026'); return notesSave(e.k, htmlToMd(box), true).then(ok => { if (st && st.isConnected) rnState(st, ok ? 'Saved' : 'Not saved'); }); };
   // (Saved a moment after you stop typing, and as you leave the box.)
-  noteEditor(box, notesOf(e), () => { if (st) rnState(st, 'Edited'); clearTimeout(timer); timer = setTimeout(save, 2000); });
+  noteEditor(box, notesOf(e), () => { if (st) rnState(st, 'Edited'); clearTimeout(timer); timer = setTimeout(save, 2000); }, e.k);
   box.addEventListener('blur', ev => {
     // (Not when it's popping out: that editor takes over.)
     if (ev.relatedTarget && ev.relatedTarget.closest && ev.relatedTarget.closest('[data-nv-pop]')) return;
@@ -588,7 +594,7 @@ function openNotesPop(e) {
   const ed = wrap.querySelector('.np-edit'), state_ = wrap.querySelector('.np-state');
   let timer = 0, range = null;
   const save = () => { clearTimeout(timer); state_.textContent = 'Saving\u2026'; return notesSave(e.k, htmlToMd(ed), true).then(ok => { if (wrap.isConnected) state_.textContent = ok ? 'Saved' : 'Not saved'; }); };
-  noteEditor(ed, md, () => { state_.textContent = 'Edited'; clearTimeout(timer); timer = setTimeout(save, 2000); });
+  noteEditor(ed, md, () => { state_.textContent = 'Edited'; clearTimeout(timer); timer = setTimeout(save, 2000); }, e.k);
   // (Where the caret was, for the buttons and insertions, which take the focus.)
   const keep = () => { const s = getSelection(); if (s.rangeCount && ed.contains(s.anchorNode)) range = s.getRangeAt(0).cloneRange(); };
   document.addEventListener('selectionchange', keep);
@@ -771,7 +777,7 @@ function rnMount(host, e, where) {
     if (st) rnState(st, 'Edited');
     clearTimeout(RN.timer);
     RN.timer = setTimeout(() => { if (st) rnState(st, 'Saving\u2026'); rnFlush(); }, 1500);
-  });
+  }, e.k);
   nvTagPages(ed);
   ed.addEventListener('blur', () => { if (RN.ed === ed) { nvTagPages(ed); rnFlush(); } });
   // (Where the caret was, for the buttons and Add to notes, which take the focus.)
@@ -803,6 +809,18 @@ function rnClick(ev) {
   }
   const tag = ev.target.closest('.rn-edit .pl[data-pg]');
   if (tag) { rnGo(tag.dataset.pg); return; }
+  // A drawing's picture: to it in the paper.
+  const fig = ev.target.closest('.rn-edit .ink-fig');
+  if (fig) {
+    const m = inkPlace(fig);
+    if (m && V.viewer && V.doc && (!m.file || m.file === V.docOf) && m.page <= V.doc.numPages) {
+      pushBack();
+      V.viewer.currentPageNumber = m.page;
+      const pv = V.viewer.getPageView(m.page - 1);
+      if (pv && pv.div) { pv.div.classList.remove('rn-flash'); void pv.div.offsetWidth; pv.div.classList.add('rn-flash'); setTimeout(() => pv.div.classList.remove('rn-flash'), 1700); }
+    }
+    return;
+  }
   if (ev.target.closest('[data-rn-marks]')) { rnMarks(); return; }
   const ins = ev.target.closest('[data-np-ins]');
   if (ins && RN.marks) {
@@ -950,6 +968,73 @@ function rnAddPassage(text, pg, note) {
   if (bq) { bq.scrollIntoView({ block: 'nearest' }); bq.classList.add('rn-new'); setTimeout(() => bq.classList.remove('rn-new'), 1400); }
 }
 function rnHighlight(range) { markRange(range); }
+/* ---- drawings in your notes */
+// A drawing's place, in the notes as "![Handwritten (p. 847)](linden:
+// page=12;rect=x0,y0,x1,y1)" (PDF units): drawn from the paper, with a
+// margin of the page round it, wherever the notes show while the paper's
+// open; elsewhere just its words and page.
+async function inkFigs(el) {
+  const k = el.dataset.notesKey;
+  for (const f of el.querySelectorAll('.ink-fig:not([data-drawn])')) {
+    f.dataset.drawn = '1';
+    const m = inkPlace(f);
+    // (From that paper's own file, open now: the entry may have others,
+    // and while a paper opens, the last one's PDF is still there.)
+    const doc = V.doc;
+    if (!m || !doc || !V.entry || V.entry.k !== k || (m.file && m.file !== V.docOf) || m.page > doc.numPages) { f.classList.add('no-pic'); continue; }
+    try { f.prepend(await inkPicture(doc, m.page, m.rect)); } catch (err) { f.classList.add('no-pic'); }
+  }
+}
+function inkPlace(f) {
+  const m = /^linden:(?:file=([\w-]+);)?page=(\d+);rect=(-?[\d.]+),(-?[\d.]+),(-?[\d.]+),(-?[\d.]+)$/.exec(decodeURIComponent(f.dataset.ink || ''));
+  return m ? { file: m[1] || '', page: +m[2], rect: [+m[3], +m[4], +m[5], +m[6]] } : null;
+}
+async function inkPicture(doc, n, rect) {
+  const pad = 12, r = [Math.min(rect[0], rect[2]) - pad, Math.min(rect[1], rect[3]) - pad, Math.max(rect[0], rect[2]) + pad, Math.max(rect[1], rect[3]) + pad];
+  const page = await doc.getPage(n), dpr = Math.max(2, window.devicePixelRatio || 1);
+  const w = r[2] - r[0], css = Math.min(440, w * 1.25);
+  let scale = css / w * dpr;
+  const area = (r[2] - r[0]) * (r[3] - r[1]) * scale * scale;
+  if (area > 8e6) scale *= Math.sqrt(8e6 / area);
+  const vp = page.getViewport({ scale });
+  const [a, b] = vp.convertToViewportPoint(r[0], r[1]), [c, d] = vp.convertToViewportPoint(r[2], r[3]);
+  const x = Math.min(a, c), y = Math.min(b, d), W = Math.round(Math.abs(c - a)), H = Math.round(Math.abs(d - b));
+  const cv = document.createElement('canvas');
+  cv.width = W; cv.height = H;
+  cv.style.width = Math.round(W * css / (w * scale)) + 'px';
+  cv.setAttribute('aria-hidden', 'true');
+  await page.render({ canvasContext: cv.getContext('2d'), viewport: vp, transform: [1, 0, 0, 1, -x, -y], annotationMode: V.lib.AnnotationMode.ENABLE_STORAGE }).promise;
+  return cv;
+}
+// Add to notes, for a drawing: its picture on a line of its own (out of
+// any quotation), as a passage is.
+function rnAddFigure(md, at) {
+  if (!V.entry || !gs || !BYKEY.get(V.entry.k)) return;
+  if (handheld() && !rnShown()) {
+    const k = V.entry.k;
+    NOTES.saving.then(() => {
+      const was = notesOf(BYKEY.get(k)).trim();
+      return notesSave(k, (was ? was + '\n\n' : '') + md, true);
+    }).then(ok => { if (ok) toast('Added to your notes' + at, 2200); });
+    return;
+  }
+  if (!rnShown()) {
+    if (coarseMQ.matches && innerHeight > innerWidth) { rnBottom(); rnPressed(); } else openReaderNotes();
+  }
+  if (!RN.ed) return;
+  rnBack();
+  nvOutOfQuote(RN.ed);
+  const line = nvBlock(RN.ed);
+  if (line && line.textContent.trim()) nvExec('insertParagraph');
+  nvExec('insertHTML', mdInline(md));
+  nvExec('insertParagraph');
+  const fig = [...RN.ed.querySelectorAll('.ink-fig:not([data-drawn])')].pop();
+  inkFigs(RN.ed);
+  RN.ed.dispatchEvent(new Event('input'));
+  rnKeep();
+  if (coarseMQ.matches) RN.ed.blur();
+  if (fig) { fig.scrollIntoView({ block: 'nearest' }); fig.classList.add('rn-new'); setTimeout(() => fig.classList.remove('rn-new'), 1400); }
+}
 // A page tag: to that page of the paper (as printed: the journal's page
 // numbers, as the Quote bar works them out), with Back to where you were.
 async function rnGo(label) {

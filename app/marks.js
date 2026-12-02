@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, keywords, chapters, related, marksindex, inbox, trash, citecard, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/marks.js'] = '2026-12-01.02';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/marks.js'] = '2026-12-02.01';
 /* ---- a PDF's marks */
 // A note is a highlight drawn this faint (see reader.js).
 const NOTE_OPACITY = 0.03;
@@ -45,12 +45,18 @@ function joinBroken(t, pageText) {
 /* ---- Markdown, the little of it notes need */
 function mdInline(s) {
   return esc(s)
+    // A drawing from the paper (Add to notes on it): where it is, drawn
+    // from the PDF where the paper's open (inkFigs); elsewhere its words.
+    .replace(/!\[([^\]]*)\]\((linden:[^\s)]+)\)/g, (m, alt, src) => `<span class="ink-fig" contenteditable="false" data-ink="${encodeURIComponent(src)}"><span class="ink-cap">${alt}</span></span>`)
     .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, (m, t, u) => `<a href="${u}" target="_blank" rel="noopener">${t}</a>`)
     .replace(/\*\*(?=\S)([\s\S]*?\S)\*\*/g, '<b>$1</b>')
     .replace(/(^|[^*\w])\*(?=\S)([^*]*?\S)\*(?![*\w])/g, '$1<i>$2</i>')
     .replace(/(^|[^\w])_(?=\S)([^_]*?\S)_(?!\w)/g, '$1<i>$2</i>')
     .replace(PG_TAG, (m, pre, tag, pg) => `${pre}<span class="pl" data-pg="${pg}">${tag}</span>`);
 }
+// Your notes as words, for searching: a drawing's place in them
+// (![Handwritten (p. 847)](linden:...)) only its caption.
+function notesPlain(md) { return String(md || '').replace(/!\[([^\]]*)\]\(linden:[^\s)]*\)/g, '$1'); }
 // A page in your notes, "p. 331" (or "pp. 331-2", or a roman one): shown
 // as a tag, which goes to that page of the paper. (Still plain text in the
 // .bib.)

@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, keywords, chapters, related, marksindex, inbox, trash, citecard, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/marksindex.js'] = '2026-12-01.02';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/marksindex.js'] = '2026-12-02.01';
 /* ------------------------------------------------------------ the index */
 // Each PDF's highlights (their words, page and note), read from the PDF
 // once and kept in LibLande/marks.json in Drive, so every device can
@@ -112,7 +112,7 @@ function mxNotesText(e) {
   const files = (MX.data && MX.data.files) || {};
   const marks = readablePdfs(e).map(f => files[f.id]).filter(Boolean).flatMap(r => r.h.map(h => h[1] + ' ' + h[2]));
   e._mxv = MX.ver;
-  e._mx = norm([notesOf(e)].concat(marks).join(' | '));
+  e._mx = norm([notesPlain(notesOf(e))].concat(marks).join(' | '));
   return e._mx;
 }
 // Where the words were found: the highlight (with its page) or the notes.
@@ -128,7 +128,7 @@ function mxSnip(e, q) {
       }
     }
   }
-  const n = notesOf(e).replace(/[*#>_`]/g, ''), i = srchHits(n, word, 1)[0];
+  const n = notesPlain(notesOf(e)).replace(/[*#>_`]/g, ''), i = srchHits(n, word, 1)[0];
   return i != null ? `<span class="snip-l">Notes</span>${srchSnip(n, i, word.length, 30)}` : '';
 }
 // The list's foot, while "Notes & highlights" is chosen: how far the index is.

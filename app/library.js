@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, keywords, chapters, related, marksindex, inbox, trash, citecard, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/library.js'] = '2026-12-01.02';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/library.js'] = '2026-12-02.01';
 const $ = s => document.querySelector(s);
 // The version, as the page gives it (index.html, the loading screen): the
 // one place the app's scripts take it from.
@@ -265,7 +265,7 @@ function searchText(e, field) {
     e.sAuthor = norm(names);
     e.sTitle = norm((f.title || '') + ' ' + (f.shorttitle || ''));
     e.sKw = norm(e.kw.join(' | '));
-    e.sAll = norm([e.k, names, ...Object.values(f), ...(e.files || []).map(x => x.n)].join(' | '));
+    e.sAll = norm([e.k, names, ...Object.entries(f).map(([k, v]) => (k === 'annote' ? notesPlain(v) : v)), ...(e.files || []).map(x => x.n)].join(' | '));
   }
   return e[field];
 }
