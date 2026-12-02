@@ -2768,8 +2768,11 @@ a.ms-ib { text-decoration: none; }
   /* (The reader: the markup toolbar and its panel, the top bar, menus.) */
   .vp-panel button { width: 44px; height: 44px; }
   .v-halves, button.v-zoom, .v-bar .btn { min-height: 36px; height: 36px; }
-  /* (The Reader half, the thumb, as tall as the taller track.) */
+  /* (The switch the same size in the library as in the reader, its halves
+     filling the taller track: it doesn't jump going from one to the other.) */
   .v-halves .v-half-r { height: auto; }
+  .tb-reader-pair { height: 36px; }
+  .tb-reader-pair .mode-lib, .toolbar .tb-reader-pair .tb-btn.tb-reader { height: 32px; min-height: 32px; }
   .v-tools .tb-btn.v-tone-more, .toolbar .tb-btn.tb-reader-more, .toolbar .tb-btn.tb-add-more { position: relative; }
   .v-tools .tb-btn.v-tone-more::after, .toolbar .tb-btn.tb-reader-more::after, .toolbar .tb-btn.tb-add-more::after { content: ''; position: absolute; inset: -4px -8px; }
   .menu-list button, .menu-list a { min-height: 44px; }
