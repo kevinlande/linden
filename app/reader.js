@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, keywords, chapters, related, marksindex, inbox, trash, citecard, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reader.js'] = '2026-12-02.08';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reader.js'] = '2026-12-03.01';
 /* ------------------------------------------------------------ PDF reader */
 // The reader downloads a paper straight from Google Drive and shows it with
 // PDF.js 5 (the viewer inside Firefox), which draws highlights, pen marks and
@@ -612,6 +612,9 @@ function ensureViewer(lib, VL) {
     if (e.details && e.details.hasSelectedEditor) { setTimeout(toolbarAtTap, 0); setTimeout(toolbarAtTap, 120); }
     const d = e.details || {};
     V.selected = !!d.hasSelectedEditor; V.canUndo = !!d.hasSomethingToUndo; V.canRedo = !!d.hasSomethingToRedo;
+    // (Nothing picked, however it was put down -- Add to notes, another
+    // tool, Esc: no toolbar, glow or box left on a drawing.)
+    if (!V.selected) setTimeout(() => { if (!V.selected && document.querySelector('#vPages .bar-on, #vPages .ll-boxed, #vPages svg.ll-glow')) showBar(null); }, 0);
     refreshAllPins();
     // PDF.js selects a highlight as soon as it's made; show just the
     // highlight instead. (Clicking an existing one still selects it.)
@@ -2631,7 +2634,9 @@ const wordSize = b => { const h = Math.min(80, Math.max(16, b.bottom - b.top)); 
 // accent, just above it too), and no more than a word's gap to the side.
 function inkBelongs(w, n) {
   const { h, gap } = wordSize(w), mid = (n.top + n.bottom) / 2;
-  const small = n.bottom - n.top < h * 0.45;
+  // (Its box takes in the pen's thickness: a thick pen's dot over a short
+  // word is as tall as half of it.)
+  const small = n.bottom - n.top < h * 0.6;
   const line = (mid >= w.top && mid <= w.bottom) || (small && mid >= w.top - h * 0.6 && mid <= w.bottom);
   return line && n.left < w.right + gap && n.right > w.left - gap;
 }
@@ -2693,7 +2698,7 @@ async function joinInk(ed) {
   const sc = $('#vScroll');
   // (In page terms, so scrolling doesn't move it.)
   const at = ev => [ev.clientX + sc.scrollLeft, ev.clientY + sc.scrollTop];
-  const drawing = ev => V.tool === 'pen' && ev.button <= 0 && !(ev.pointerType === 'touch' && V.pencil) && !(ev.target.closest && ev.target.closest('.editToolbar, .note-pin'));
+  const drawing = ev => V.tool === 'pen' && ev.button <= 0 && !(ev.pointerType === 'touch' && V.pencil) && !(ev.target.closest && ev.target.closest('.editToolbar, .note-pin, .ll-boxed.selectedEditor, .resizer'));
   // Before PDF.js (or Linden, for a press on a drawing) starts the stroke.
   sc.addEventListener('pointerdown', ev => {
     if (!drawing(ev)) return;
@@ -2757,6 +2762,9 @@ async function joinInk(ed) {
     clearTimeout(SNAP.timer);
     SNAP.on = false;
     snapShow(null);
+    // (The words written before it still finished, in a moment.)
+    clearTimeout(STROKES.timer);
+    if (STROKES.box) STROKES.timer = setTimeout(endStrokes, 1500);
   }, true);
 })();
 // Where the Pencil's in use, it marks and fingers scroll, however the
@@ -3946,7 +3954,7 @@ $('#vRegionNote').addEventListener('click', async () => {
     if (a > most) { most = a; page = p; }
   }
   const n = page && +page.dataset.pageNumber, pv = n && V.viewer.getPageView(n - 1), cw = page && page.querySelector('.canvasWrapper');
-  if (!pv || !cw) { toast('Couldn’t find that part of the page.', 3000); return; }
+  if (!pv || !cw) { toast('Couldn\u2019t find that part of the page.', 3000); return; }
   const c = cw.getBoundingClientRect();
   const x0 = Math.max(r.left, c.left), y0 = Math.max(r.top, c.top), x1 = Math.min(r.right, c.right), y1 = Math.min(r.bottom, c.bottom);
   const [a, b] = pv.viewport.convertToPdfPoint(x0 - c.left, y0 - c.top), [d, e] = pv.viewport.convertToPdfPoint(x1 - c.left, y1 - c.top);
@@ -4231,7 +4239,7 @@ const QUOTE_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 17c2.
 const NOTE_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14v11l-5 5H5z"/><path d="M14 20v-5h5"/><path d="M8.5 9h7M8.5 12.5h4"/></svg>';
 function markQuoteButtons(tb) {
   const div = tb.parentElement;
-  if (div && div.classList.contains('inkEditor')) { inkNoteButton(tb, div); return; }
+  if (div && div.classList.contains('inkEditor')) { inkMoveButton(tb, div); inkNoteButton(tb, div); return; }
   if (!div || tb.querySelector('.ll-mq') || !div.classList.contains('highlightEditor') || div.classList.contains('free')) return;
   const row = tb.querySelector('.buttons') || tb;
   const del = row.querySelector('button.delete, .deleteButton');
@@ -4257,8 +4265,29 @@ function markQuoteButtons(tb) {
 }
 // A drawing's toolbar: Add to notes, as a picture of it with its page
 // (see inkFigs).
+// Move, on a drawing's toolbar: its box, to move it or change its size
+// (as holding it, or tapping it twice, does).
+function inkMoveButton(tb, div) {
+  if (tb.querySelector('.ll-mq-move')) return;
+  const row = tb.querySelector('.buttons') || tb;
+  const at = row.querySelector('.ll-mq-note') || row.querySelector('button.comment') || row.querySelector('button.delete, .deleteButton');
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = 'll-mq ll-mq-move has-icon';
+  b.title = 'Move it or change its size';
+  b.setAttribute('aria-label', b.title);
+  b.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3"/></svg><span>Move</span>';
+  row.insertBefore(b, at && at.parentElement === row ? at : null);
+  b.addEventListener('click', ev => {
+    ev.stopPropagation();
+    const ed = V.ui && V.ui.getEditor(div.id);
+    if (!ed || ed.deleted) return;
+    if (!isPicked(ed)) V.ui.setSelected(ed);
+    showBar(ed, true);
+  });
+}
 function inkNoteButton(tb, div) {
-  if (tb.querySelector('.ll-mq') || !gs || !V.entry || !BYKEY.get(V.entry.k)) return;
+  if (tb.querySelector('.ll-mq-note') || !gs || !V.entry || !BYKEY.get(V.entry.k)) return;
   const row = tb.querySelector('.buttons') || tb;
   const at = row.querySelector('button.comment') || row.querySelector('button.delete, .deleteButton');
   const b = document.createElement('button');
@@ -5559,12 +5588,15 @@ function drawingAt(x, y, reach) {
     if (V.tool === 'pen') {
       const div = ev.target.closest('.annotationEditorLayer > .inkEditor');
       if (!div) return;
+      // (One with its box: PDF.js moves it, wherever in the box it's pressed.)
+      if (div.classList.contains('ll-boxed') && div.classList.contains('selectedEditor')) return;
       // PDF.js would pick up the old drawing wherever its box is pressed;
       // only a press on its line is about the drawing, anywhere else draws.
       ev.stopPropagation(); ev.preventDefault();
       // (Right on its line, not just near: a dot or a full stop added to a
       // word later is drawn, not taken for a tap on the word.)
-      g = Object.assign(base, { div, ed: strokeDistance(div, x, y) <= 5 ? V.ui.getEditor(div.id) : null, had: div.classList.contains('bar-on') });
+      // (A mouse or a finger can't be so exact: a little nearer.)
+      g = Object.assign(base, { div, ed: strokeDistance(div, x, y) <= (ev.pointerType === 'pen' ? 5 : 12) ? V.ui.getEditor(div.id) : null, had: div.classList.contains('bar-on') });
       if (!g.ed) { draw(); return; }
       g.timer = setTimeout(hold, LP.hold);
       return;
@@ -5635,7 +5667,7 @@ function drawingAt(x, y, reach) {
     if (ev.target.closest('.editToolbar')) { tap = null; return; }
     // (Nor a press on a drawing with its box: moving it or changing its
     // size.)
-    if (ev.target.closest('.ll-boxed')) { tap = null; return; }
+    if (ev.target.closest('.ll-boxed.selectedEditor')) { tap = null; return; }
     showBar(null);
     tap = { x: ev.clientX, y: ev.clientY, t: Date.now(), id: ev.pointerId, had };
   }, true);
@@ -7124,8 +7156,11 @@ function topSlide(hide) {
   if (hide) {
     BARS.slid = null;
     if (sc.scrollTop >= h - 1) return;
-    d = h - sc.scrollTop;
+    // (As far as it really goes: a short paper may not scroll so far.)
+    const was = sc.scrollTop;
     sc.scrollTop = h;
+    d = sc.scrollTop - was;
+    if (d < 1) return;
     BARS.slid = { at: sc.scrollTop, d };
   } else {
     const s = BARS.slid;

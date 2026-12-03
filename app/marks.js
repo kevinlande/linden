@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, keywords, chapters, related, marksindex, inbox, trash, citecard, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/marks.js'] = '2026-12-02.08';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/marks.js'] = '2026-12-03.01';
 /* ---- a PDF's marks */
 // A note is a highlight drawn this faint (see reader.js).
 const NOTE_OPACITY = 0.03;
@@ -44,15 +44,19 @@ function joinBroken(t, pageText) {
 
 /* ---- Markdown, the little of it notes need */
 function mdInline(s) {
+  // A drawing from the paper (Add to notes on it): where it is, drawn
+  // from the PDF where the paper's open (inkFigs); elsewhere its words.
+  // (Set aside while the rules below run: its place isn't Markdown, and a
+  // Drive id's - and _ would be taken for italics.)
+  const figs = [];
   return esc(s)
-    // A drawing from the paper (Add to notes on it): where it is, drawn
-    // from the PDF where the paper's open (inkFigs); elsewhere its words.
-    .replace(/!\[([^\]]*)\]\((linden:[^\s)]+)\)/g, (m, alt, src) => `<span class="ink-fig" contenteditable="false" data-ink="${encodeURIComponent(src)}"><span class="ink-cap">${alt}</span></span>`)
+    .replace(/!\[([^\]]*)\]\((linden:[^\s)]+)\)/g, (m, alt, src) => { figs.push(`<span class="ink-fig" contenteditable="false" data-ink="${encodeURIComponent(src)}"><span class="ink-cap">${alt}</span></span>`); return '\u0000' + (figs.length - 1) + '\u0000'; })
     .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, (m, t, u) => `<a href="${u}" target="_blank" rel="noopener">${t}</a>`)
     .replace(/\*\*(?=\S)([\s\S]*?\S)\*\*/g, '<b>$1</b>')
     .replace(/(^|[^*\w])\*(?=\S)([^*]*?\S)\*(?![*\w])/g, '$1<i>$2</i>')
     .replace(/(^|[^\w])_(?=\S)([^_]*?\S)_(?!\w)/g, '$1<i>$2</i>')
-    .replace(PG_TAG, (m, pre, tag, pg) => `${pre}<span class="pl" data-pg="${pg}">${tag}</span>`);
+    .replace(PG_TAG, (m, pre, tag, pg) => `${pre}<span class="pl" data-pg="${pg}">${tag}</span>`)
+    .replace(/\u0000(\d+)\u0000/g, (m, i) => figs[+i]);
 }
 // Your notes as words, for searching: a drawing's place in them
 // (![Handwritten (p. 847)](linden:...)) only its caption.

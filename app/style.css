@@ -2559,7 +2559,9 @@ a.ms-ib { text-decoration: none; }
 .annotationEditorLayer > .inkEditor:not(.ll-boxed), .annotationEditorLayer > .inkEditor:not(.ll-boxed):hover { border-color: transparent !important; outline: none !important; }
 .annotationEditorLayer > .inkEditor.selectedEditor:not(.ll-boxed)::before { display: none !important; }
 .annotationEditorLayer > .inkEditor:not(.ll-boxed) .resizers { display: none !important; }
-.canvasWrapper svg.draw.ll-glow { filter: drop-shadow(0 0 1.5px color-mix(in srgb, var(--accent) 80%, transparent)) drop-shadow(0 0 4px color-mix(in srgb, var(--accent) 55%, transparent)); }
+.canvasWrapper svg.draw.ll-glow { filter: drop-shadow(0 0 2px color-mix(in srgb, var(--accent) 90%, transparent)) drop-shadow(0 0 5px color-mix(in srgb, var(--accent) 60%, transparent)); }
+/* (Move is for a drawing without its box: with it, it's moved already.) */
+#vPages .annotationEditorLayer > .ll-boxed .editToolbar .buttons > .ll-mq-move { display: none; }
 .v-scroll { -webkit-touch-callout: none; }
 /* A mark's toolbar, as the Quote bar: the panel's colours and corners,
    labelled buttons with the accent's icons, hairlines between groups,
@@ -2773,6 +2775,10 @@ a.ms-ib { text-decoration: none; }
      from one to the other.) */
   .v-halves { height: 30px; min-height: 30px; }
   .v-halves .v-half-r { height: auto; }
+  /* (Its other half a place to tap as tall as a finger needs, though it
+     looks no taller: above and below it, behind its words.) */
+  .v-halves .tb-btn.v-lib, .toolbar .tb-reader-pair .tb-btn.tb-reader { position: relative; z-index: 1; }
+  .v-halves .tb-btn.v-lib::after, .toolbar .tb-reader-pair .tb-btn.tb-reader::after { content: ''; position: absolute; z-index: -1; inset: -7px -1px; }
   .v-tools .tb-btn.v-tone-more, .toolbar .tb-btn.tb-reader-more, .toolbar .tb-btn.tb-add-more { position: relative; }
   .v-tools .tb-btn.v-tone-more::after, .toolbar .tb-btn.tb-reader-more::after, .toolbar .tb-btn.tb-add-more::after { content: ''; position: absolute; inset: -4px -8px; }
   .menu-list button, .menu-list a { min-height: 44px; }
