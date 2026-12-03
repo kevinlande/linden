@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, keywords, chapters, related, marksindex, inbox, trash, citecard, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reader.js'] = '2026-12-03.01';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reader.js'] = '2026-12-03.02';
 /* ------------------------------------------------------------ PDF reader */
 // The reader downloads a paper straight from Google Drive and shows it with
 // PDF.js 5 (the viewer inside Firefox), which draws highlights, pen marks and
@@ -2699,6 +2699,21 @@ async function joinInk(ed) {
   // (In page terms, so scrolling doesn't move it.)
   const at = ev => [ev.clientX + sc.scrollLeft, ev.clientY + sc.scrollTop];
   const drawing = ev => V.tool === 'pen' && ev.button <= 0 && !(ev.pointerType === 'touch' && V.pencil) && !(ev.target.closest && ev.target.closest('.editToolbar, .note-pin, .ll-boxed.selectedEditor, .resizer'));
+  // A drawing picked (its toolbar or its box showing): a press anywhere
+  // else just puts it down, drawing nothing. (On its line, or in its box,
+  // it's the drawing's; on another drawing's line, that one's picked.)
+  sc.addEventListener('pointerdown', ev => {
+    if (!drawing(ev) || !V.ui) return;
+    const on = document.querySelector('#vPages .annotationEditorLayer > .inkEditor.selectedEditor.bar-on, #vPages .annotationEditorLayer > .inkEditor.selectedEditor.ll-boxed');
+    if (!on) return;
+    const reach = ev.pointerType === 'pen' ? 5 : 12;
+    if (on.classList.contains('ll-boxed') && on.contains(ev.target)) return;
+    if (strokeDistance(on, ev.clientX, ev.clientY) <= reach) return;
+    const other = ev.target.closest && ev.target.closest('.annotationEditorLayer > .inkEditor');
+    if (other && other !== on && strokeDistance(other, ev.clientX, ev.clientY) <= reach) return;
+    ev.stopImmediatePropagation(); ev.preventDefault();
+    putDown();
+  }, true);
   // Before PDF.js (or Linden, for a press on a drawing) starts the stroke.
   sc.addEventListener('pointerdown', ev => {
     if (!drawing(ev)) return;
