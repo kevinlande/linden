@@ -20,7 +20,7 @@
  */
 (function (root) {
   'use strict';
-  if (root.document) (root.LIBLANDE_PARTS = root.LIBLANDE_PARTS || {}).builder = '2026-12-03.02';
+  if (root.document) (root.LIBLANDE_PARTS = root.LIBLANDE_PARTS || {}).builder = '2026-12-04.01';
   const FOLDER = 'application/vnd.google-apps.folder';
   // (The folder in Drive: "Linden" for a library made since the rename
   // (2026-11-24), "LibLande" for one made before, which keeps its name;   // keep-name
@@ -124,7 +124,8 @@
         const blob = multipart(metadata, body, type);
         return json('files?uploadType=multipart&fields=' + enc(o.fields || 'id,modifiedTime'), { method: 'POST', headers: { 'Content-Type': blob.type }, body: blob }, UPLOAD);
       },
-      // A file's content replaced (the same file, its ID kept).
+      // A file's content replaced (the same file, its ID kept). (The time
+      // it was read at, a fifth argument: Drive doesn't check it.)
       replace: (id, body, type, fields) => json('files/' + enc(id) + '?uploadType=media&fields=' + enc(fields || 'id,modifiedTime'),
         { method: 'PATCH', headers: { 'Content-Type': type }, body }, UPLOAD),
       // A file in a folder by name, written in place (keeping its ID) or
@@ -222,7 +223,7 @@
       if (dataId && Date.now() - dataChecked < 10 * 60 * 1000) return dataId;
       if (dataId) {
         try {
-          const f = await get('files/' + encodeURIComponent(dataId) + '?fields=id,trashed');
+          const f = await meta(dataId, 'id,trashed');
           if (f && f.id && !f.trashed) { dataChecked = Date.now(); return dataId; }
         } catch (e) {
           // (Offline: as it was. Gone: looked for again.)

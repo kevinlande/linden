@@ -19,7 +19,7 @@
  */
 (function (root) {
   'use strict';
-  if (root.document) (root.LIBLANDE_PARTS = root.LIBLANDE_PARTS || {}).edits = '2026-12-03.02';
+  if (root.document) (root.LIBLANDE_PARTS = root.LIBLANDE_PARTS || {}).edits = '2026-12-04.01';
   const READING_FILE = 'reading-list.json',
     INBOX_FOLDER = 'Inbox', INBOX_FILE = 'LibLande inbox.bib', BACKUP_FOLDER = 'Backups';
   const READING_GROUP = '★ Reading List';
@@ -27,8 +27,9 @@
   const pad = n => String(n).padStart(2, '0');
   // The time in a backup copy's name ("Library 2026-10-21 175041.bib"),
   // or null for a file that isn't a copy of this one.
+  // (" (1)": a second one made in the same second, as Dropbox names it.)
   const backupTime = (name, base) => {
-    const x = name.indexOf(base + ' ') === 0 && /^(\d{4})-(\d\d)-(\d\d) (\d\d)(\d\d)(\d\d)\.bib$/i.exec(name.slice(base.length + 1));
+    const x = name.indexOf(base + ' ') === 0 && /^(\d{4})-(\d\d)-(\d\d) (\d\d)(\d\d)(\d\d)(?: \(\d+\))?\.bib$/i.exec(name.slice(base.length + 1));
     return x ? new Date(+x[1], x[2] - 1, +x[3], +x[4], +x[5], +x[6]).getTime() : null;
   };
   // Of copies made at these times (newest first), the indexes of those to
@@ -464,7 +465,9 @@
       for (const i of old) await S.trash(all[i].f.id);
     }
     async function writeText(m, text) {
-      const saved = await S.replace(m.id, new Blob([text]), (m.mimeType || 'text/plain') + '; charset=UTF-8', 'id,modifiedTime,size');
+      // (The time it was read at: a storage that can, Dropbox, refuses it
+      // (412) if the file changed since, however soon before.)
+      const saved = await S.replace(m.id, new Blob([text]), (m.mimeType || 'text/plain') + '; charset=UTF-8', 'id,modifiedTime,size', m.modifiedTime);
       B.remember(m.id, saved.modifiedTime, text);
       return saved;
     }
@@ -500,6 +503,8 @@
           step('Saving to Google Drive');
           saved = await writeText(m, out.text);
         } catch (e) {
+          // (Changed since it was read, as the storage found: done again.)
+          if (e.status === 412) { if (out.undo) await out.undo(); continue; }
           // (No answer, or a server's error: perhaps it was saved all the
           // same. The file read again: if it's now just this text, it was.
           // If that can't be told, nothing's undone (a PDF filed with no
