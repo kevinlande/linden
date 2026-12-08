@@ -17,7 +17,7 @@
   window.LIBLANDE_PAGES = true;
   // (Which version each part of the app is from: index.html checks they
   // match. build.py fills it in.)
-  (window.LIBLANDE_PARTS = window.LIBLANDE_PARTS || {}).server = '2026-12-04.01';
+  (window.LIBLANDE_PARTS = window.LIBLANDE_PARTS || {}).server = '2026-12-08.01';
   const CLIENT_ID = '789682218462-98mjugngb46ttd01ucp9dcj71ufspjgn.apps.googleusercontent.com';
   // Google Drive, in one of two ways (docs/drive-file-plan.md):
   // full: all of Drive (your .bib, papers and LibLande folder wherever
@@ -369,6 +369,13 @@
   const storage = () => builder.storage;
   const textOf = async id => new TextDecoder().decode(await storage().bytes(id));
   const fileIn = (folderId, name) => storage().named(folderId, name, 'id,name,modifiedTime,createdTime,size,mimeType');
+  // Reviews' folders, by kind (see getReviewUploadInfo).
+  const REVIEW_FOLDERS = { peer: 'Peer reviews', editorial: 'Editorial', colleague: 'Drafts', student: 'Drafts' };
+  const REVIEW_FOLDERS_ALL = ['Drafts', 'Peer reviews', 'Editorial'];
+  async function reviewFolder(kind) {
+    const reviews = await subFolder(await dataFolder(), 'Reviews', true);
+    return subFolder(reviews.id, REVIEW_FOLDERS[kind] || 'Drafts', true);
+  }
   async function subFolder(parentId, name, create) {
     const f = await storage().named(parentId, name, 'id,name', true);
     if (f || !create) return f || null;
@@ -513,6 +520,27 @@
     // changes onto what's there, each item kept at its latest change.
     getInbox() { return edits.getInbox(); },
     putInbox(changes) { return edits.putInbox(changes); },
+    // Reviews (LibLande/reviews.json: see reviews.js), and where their PDFs
+    // are kept: LibLande/Reviews/Drafts (students' and colleagues'),
+    // Reviews/Peer reviews, Reviews/Editorial.
+    getReviews() { return edits.getReviews(); },
+    putReviews(changes) { return edits.putReviews(changes); },
+    async getReviewUploadInfo(req) {
+      return { folderId: (await reviewFolder(req && req.kind)).id, token: await getToken() };
+    },
+    // A draft's PDF moved to its kind's folder (its kind changed); only one
+    // already in LibLande/Reviews.
+    async moveReviewFile(req) {
+      const reviews = await subFolder(await dataFolder(), 'Reviews', true);
+      const to = await reviewFolder(req.kind);
+      const f = await storage().meta(req.id, 'parents');
+      const from = (f.parents || [])[0];
+      if (from === to.id) return { ok: true };
+      const kids = await Promise.all(REVIEW_FOLDERS_ALL.map(n => subFolder(reviews.id, n, false)));
+      if (!kids.some(k => k && k.id === from)) throw new Error('That PDF isn\u2019t in your Reviews folder.');
+      await storage().move(req.id, to.id, from);
+      return { ok: true };
+    },
     // An Inbox PDF let go: to Drive's trash (only one in LibLande/Inbox/Papers).
     async trashInboxFile(req) {
       const inbox = await subFolder(await dataFolder(), 'Inbox', true);

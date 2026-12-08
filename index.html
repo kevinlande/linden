@@ -69,7 +69,7 @@ try {
       <button class="tb-btn tb-back" id="back">
         <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg><span id="backLabel">Groups</span>
       </button>
-      <span class="tb-reader-pair" id="readerPair"><button type="button" class="tb-btn tb-reader" id="readerBtn" hidden title="Back to your open papers" aria-label="Back to your open papers"><svg class="i" viewBox="0 0 24 24"><path d="M2 5h6a4 4 0 0 1 4 4v11a3 3 0 0 0-3-3H2z"/><path d="M22 5h-6a4 4 0 0 0-4 4v11a3 3 0 0 1 3-3h7z"/></svg><span class="tb-reader-lbl">Reader</span><span class="ct" id="readerCt"></span></button><button type="button" class="tb-btn tb-reader-more" id="readerMore" hidden title="List your open papers" aria-label="List your open papers" aria-haspopup="menu" aria-expanded="false"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"/></svg></button><span class="mode-lib" id="modeLib" aria-current="page" title="Library"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h3v16H5zM10.5 4h3v16h-3z"/><path d="M16 5.2l2.9-.8 3.1 15.4-2.9.8z"/></svg><span>Library</span></span></span>
+      <span class="tb-reader-pair" id="readerPair"><button type="button" class="tb-btn tb-reader" id="readerBtn" hidden title="Back to your open papers" aria-label="Back to your open papers"><svg class="i" viewBox="0 0 24 24"><path d="M2 5h6a4 4 0 0 1 4 4v11a3 3 0 0 0-3-3H2z"/><path d="M22 5h-6a4 4 0 0 0-4 4v11a3 3 0 0 1 3-3h7z"/></svg><span class="tb-reader-lbl">Reader</span><span class="ct" id="readerCt"></span></button><button type="button" class="tb-btn tb-reader-more" id="readerMore" hidden title="List your open papers" aria-label="List your open papers" aria-haspopup="menu" aria-expanded="false"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"/></svg></button><span class="mode-lib" id="modeLib" aria-current="page" title="Library"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h3v16H5zM10.5 4h3v16h-3z"/><path d="M16 5.2l2.9-.8 3.1 15.4-2.9.8z"/></svg><span>Library</span><button type="button" class="tb-btn tb-reviews" id="reviewsBtn" hidden title="Reviews" aria-label="Reviews"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8.5L19 7.5V21H6z"/><path d="M14.5 3v4.5H19"/><path d="M9 14l2.2 2.2L16 11.5"/></svg><span class="tb-reader-lbl">Reviews</span><span class="ct" id="reviewsCt"></span></button></span></span>
       <div class="tb-title tb-tabs" id="tabs" role="tablist" aria-label="Open lists"><button type="button" class="tb-btn" id="recentBtn" aria-label="Recently viewed" title="Recently viewed"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.8 12a8.2 8.2 0 1 0 2.4-5.8"/><path d="M3.5 3.8v4.4h4.4"/><path d="M12 8v4.2l2.8 1.8"/></svg></button><button type="button" class="tab pinned" role="tab" data-tab="all" aria-selected="true"><span class="nm">Library</span><span class="ct"></span></button><div class="tab-scroll-wrap"><div class="tab-scroll" id="tabScroll"></div><button type="button" class="v-tabs-more left" id="tabLeft" aria-label="Lists out of sight to the left" hidden></button><button type="button" class="v-tabs-more right" id="tabRight" aria-label="Lists out of sight to the right" hidden></button></div></div>
       <button type="button" class="tb-btn net-badge" id="netBadge" data-net hidden aria-live="polite"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M7.5 18.5h9.8a3.7 3.7 0 0 0 .6-7.35A5.6 5.6 0 0 0 7.2 9.6a4.45 4.45 0 0 0 .3 8.9z"/><path class="net-slash" d="M4 4l16 16"/></svg><span class="net-n"></span></button>
       <button type="button" class="tb-btn select-btn" id="selectBtn" title="Select several" aria-label="Select several publications" aria-pressed="false"><svg class="i" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><path d="M5.5 7l1.5 1.5 2.5-3"/><path d="M14 7h7M14 17h7"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/></svg></button>
@@ -147,11 +147,27 @@ try {
 <div class="done-pop" id="donePop" hidden role="status"><div class="done-card"><svg class="done-check" viewBox="0 0 52 52" aria-hidden="true"><circle cx="26" cy="26" r="24"/><path d="M15 27l7 7 15-16"/></svg><b class="done-title">Done</b><span class="done-sub"></span><span class="done-where"></span></div></div>
 <input type="file" id="attachInput" accept="application/pdf,.pdf" hidden>
 <input type="file" id="ibAttachInput" accept="application/pdf,.pdf" hidden>
+<section class="reviews" id="reviews" hidden aria-label="Reviews">
+  <header class="rv-bar">
+    <button type="button" class="tb-btn" id="rvSideBtn" aria-pressed="true" aria-label="Sidebar" title="Sidebar"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M9.5 4.5v15"/></svg></button>
+    <span class="rv-switch" role="group" aria-label="Reader, Library or Reviews"><button type="button" class="tb-btn rv-th" id="rvToReader" title="Back to your open papers" aria-label="Reader"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 5h6a4 4 0 0 1 4 4v11a3 3 0 0 0-3-3H2z"/><path d="M22 5h-6a4 4 0 0 0-4 4v11a3 3 0 0 1 3-3h7z"/></svg><span class="lbl">Reader</span><span class="ct" id="rvReaderCt"></span></button><button type="button" class="tb-btn rv-th" id="rvToLib" title="Library (Esc)" aria-label="Library"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h3v16H5zM10.5 4h3v16h-3z"/><path d="M16 5.2l2.9-.8 3.1 15.4-2.9.8z"/></svg><span class="lbl">Library</span></button><span class="rv-th on" aria-current="page"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8.5L19 7.5V21H6z"/><path d="M14.5 3v4.5H19"/><path d="M9 14l2.2 2.2L16 11.5"/></svg><span class="lbl">Reviews</span></span></span>
+    <span class="rv-sp"></span>
+    <button type="button" class="btn primary rv-add" id="rvAdd"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>Add a draft</span></button>
+    <input type="file" id="rvFile" accept="application/pdf,.pdf" hidden>
+  </header>
+  <div class="rv-body">
+    <nav class="rv-side" id="rvSide" aria-label="Reviews' lists"></nav>
+    <div class="rv-main">
+      <div class="rv-list" id="rvList"></div>
+      <div class="rv-det" id="rvDet" hidden></div>
+    </div>
+  </div>
+</section>
 <div class="viewer" id="viewer" hidden role="dialog" aria-modal="true" aria-labelledby="vTitle">
   <div class="v-top" id="vTop">
   <header class="v-bar">
     <button type="button" class="tb-btn" id="vSideBtn" aria-pressed="false" aria-label="Sidebar" title="Sidebar"><svg class="i" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M9.5 4.5v15"/></svg></button>
-    <span class="v-halves"><span class="v-half-r"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 5h6a4 4 0 0 1 4 4v11a3 3 0 0 0-3-3H2z"/><path d="M22 5h-6a4 4 0 0 0-4 4v11a3 3 0 0 1 3-3h7z"/></svg><span class="lbl" aria-hidden="true">Reader</span><button type="button" class="ct" id="vReaderCt" title="Your open papers" aria-label="List your open papers" aria-haspopup="menu" aria-expanded="false"></button></span><button type="button" class="tb-btn v-lib" id="vClose" aria-label="Back to the library" title="Library (Esc)"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h3v16H5zM10.5 4h3v16h-3z"/><path d="M16 5.2l2.9-.8 3.1 15.4-2.9.8z"/></svg><span>Library</span></button></span>
+    <span class="v-halves"><span class="v-half-r"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 5h6a4 4 0 0 1 4 4v11a3 3 0 0 0-3-3H2z"/><path d="M22 5h-6a4 4 0 0 0-4 4v11a3 3 0 0 1 3-3h7z"/></svg><span class="lbl" aria-hidden="true">Reader</span><button type="button" class="ct" id="vReaderCt" title="Your open papers" aria-label="List your open papers" aria-haspopup="menu" aria-expanded="false"></button></span><button type="button" class="tb-btn v-lib" id="vClose" aria-label="Back to the library" title="Library (Esc)"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h3v16H5zM10.5 4h3v16h-3z"/><path d="M16 5.2l2.9-.8 3.1 15.4-2.9.8z"/></svg><span>Library</span></button><button type="button" class="tb-btn v-lib v-rv" id="vReviews" hidden aria-label="Reviews" title="Reviews"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8.5L19 7.5V21H6z"/><path d="M14.5 3v4.5H19"/><path d="M9 14l2.2 2.2L16 11.5"/></svg><span>Reviews</span></button></span>
     <div class="v-title-wrap"><div class="v-title" id="vTitle"></div><button type="button" class="tb-btn v-title-x" id="vTitleX" hidden aria-label="Close paper" title="Close paper"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
     <button type="button" class="tb-btn v-newtab" id="vNewTab" aria-label="New tab" title="New tab"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
     <span class="v-page" id="vPage"></span>
@@ -315,6 +331,12 @@ try {
         <span class="switch"><input type="checkbox" role="switch" id="coversBox"><span aria-hidden="true"></span></span>
       </div>
       </section>
+      <section class="set-sec" id="reviewsSec" data-stab="library"><h3>Reviews</h3>
+      <div class="set-row">
+        <div class="set-text"><label for="reviewsBox">Reviews</label><span class="hint">Drafts you comment on (peer reviews, as editor, colleagues' and students' work), kept apart from your library: a third side to the switch, Reader | Library | Reviews.</span></div>
+        <span class="switch"><input type="checkbox" role="switch" id="reviewsBox"><span aria-hidden="true"></span></span>
+      </div>
+      </section>
       <section class="set-sec" data-stab="library"><h3>Libraries</h3>
       <div id="libsHere"></div>
       </section>
@@ -414,7 +436,7 @@ try {
     </div>
   </form>
 </div>
-<div class="loading" id="loading"><b>Linden</b><span>Starting up&#x2026;</span><small id="version">Version 2026-12-04.01</small></div>
+<div class="loading" id="loading"><b>Linden</b><span>Starting up&#x2026;</span><small id="version">Version 2026-12-08.01</small></div>
 <script>
 // Show any error that stops the page on the loading screen, including
 // syntax errors in the main script below; once the library is showing, in
@@ -429,7 +451,7 @@ try {
     if (l && !l.hidden) {
       l.innerHTML = '<b>The page hit an error</b><span></span><small></small>';
       l.querySelector('span').textContent = msg;
-      l.querySelector('small').textContent = 'Version 2026-12-04.01';
+      l.querySelector('small').textContent = 'Version 2026-12-08.01';
       return;
     }
     var bar = document.getElementById('errBar');
@@ -442,14 +464,14 @@ try {
       bar.addEventListener('click', function () { bar.remove(); });
       document.body.appendChild(bar);
     }
-    bar.firstChild.textContent = 'Linden hit an error (version 2026-12-04.01): ' + msg;
+    bar.firstChild.textContent = 'Linden hit an error (version 2026-12-08.01): ' + msg;
   }
   window.addEventListener('error', function (e) { report((e.message || 'Unknown error') + (e.lineno ? ' [line ' + e.lineno + ':' + (e.colno || 0) + ']' : '')); });
   window.addEventListener('unhandledrejection', function (e) { report((e.reason && e.reason.message) || String(e.reason)); });
 })();
 </script>
 
-<script id="appLoader" data-parts="app/files.js app/library.js app/apa.js app/csl.js app/marks.js app/reader.js app/save.js app/contents.js app/bookmarks.js app/pdflib.js app/editing.js app/cite.js app/notes.js app/citecheck.js app/newpapers.js app/ocr.js app/split.js app/outline.js app/findpdf.js app/titlesearch.js app/keywords.js app/chapters.js app/related.js app/marksindex.js app/inbox.js app/trash.js app/citecard.js app/tour.js app/start.js">
+<script id="appLoader" data-parts="app/files.js app/library.js app/apa.js app/csl.js app/marks.js app/reader.js app/save.js app/contents.js app/bookmarks.js app/pdflib.js app/editing.js app/cite.js app/notes.js app/citecheck.js app/newpapers.js app/ocr.js app/split.js app/outline.js app/findpdf.js app/titlesearch.js app/keywords.js app/chapters.js app/related.js app/marksindex.js app/inbox.js app/trash.js app/reviews.js app/citecard.js app/tour.js app/start.js">
 // The app's scripts (app/), fetched together and run joined as one script,
 // in one go, inside one function: so nothing else runs between them (a
 // timer one sets can't find the next not yet there), and their names stay
