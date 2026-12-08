@@ -1336,7 +1336,21 @@ button.fileicon { border: 0; background: none; cursor: pointer; }
 .v-ibbar .btn.quiet { border-color: transparent; background: none; color: var(--muted); }
 .viewer.ib-paper #vNotesBtn { display: none; }
 /* (A draft you're reviewing: no notes (its report comes later), no AI.) */
-.viewer.rv-paper #vNotesBtn, .viewer.rv-paper [data-ai-copy] { display: none; }
+.viewer.rv-paper [data-ai-copy] { display: none; }
+.viewer:not(.rv-paper) [data-vtab="report"] { display: none; }
+/* (A draft's report: its sections written as notes are.) */
+.rp { display: flex; flex-direction: column; gap: 10px; padding: 10px 12px 16px; }
+.rp-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.rp-tools .rp-state { margin-left: auto; }
+.rp-dec { display: flex; align-items: center; gap: 8px; font: 600 11px var(--ui); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.rp-dec select { font: 13px var(--ui); letter-spacing: 0; text-transform: none; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 7px; padding: 3px 6px; min-height: 30px; }
+.rp-sec h4 { margin: 4px 0 4px; font: 600 11px var(--ui); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.rp-sec.rp-private h4 { color: var(--editorial); }
+.rp-edit { min-height: 64px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); outline: none; }
+.rp-edit:focus { border-color: var(--accent); }
+.rp-private .rp-edit { border-style: dashed; }
+.rp-hint { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.4; }
+.v-rvbar .btn { min-height: 28px; }
 .v-tab-rv { display: inline-block; flex: none; width: 7px; height: 7px; border-radius: 50%; margin-right: 6px; vertical-align: 1px; background: var(--muted); }
 .v-tab-rv.pr { background: var(--accent); }
 .v-tab-rv.ed { background: var(--editorial); }

@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reviews.js'] = '2026-12-08.02';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reviews.js'] = '2026-12-08.03';
 /* ------------------------------------------------------------ Reviews */
 // See docs/reviews-plan.md. A third side of the switch (Reader | Library
 // | Reviews), there when Settings > Reviews is on. Each draft is kept in
@@ -79,9 +79,150 @@ function rvBar() {
   $('#viewer').classList.toggle('rv-paper', !!x);
   if (!x) return;
   bar.innerHTML = rvBadge(x.kind) + '<span class="ib-bar-t">' + esc([rvNameText(x), x.due && !x.done ? 'due ' + rvDueText(x) : ''].filter(Boolean).join(' \u00b7 ') || 'A draft you\u2019re reviewing') +
-    ': kept apart from your library</span><span class="sp"></span><button type="button" class="btn quiet" data-rvbar="reviews">Reviews</button>';
+    ': kept apart from your library</span><span class="sp"></span>' +
+    '<button type="button" class="btn quiet" data-rvbar="notes" title="Your own notes on it (\u2325N)">Notes</button><button type="button" class="btn quiet" data-rvbar="report" title="What you send">Report</button><button type="button" class="btn quiet" data-rvbar="reviews">Reviews</button>';
 }
-$('#vRvBar').addEventListener('click', ev => { if (ev.target.closest('[data-rvbar="reviews"]')) rvFromReader(); });
+$('#vRvBar').addEventListener('click', ev => {
+  const b = ev.target.closest('[data-rvbar]');
+  if (!b) return;
+  if (b.dataset.rvbar === 'reviews') rvFromReader(); else rvShowSide(b.dataset.rvbar);
+});
+/* ---- the report */
+// A draft's report, in the reader's sidebar (its Report tab): what you
+// send, apart from your notes (which are yours alone). Its sections by
+// kind; each written as notes are, its pages "(p. 4)" taking you there.
+// While it's open, Add to notes (a passage, a highlight, a comment) puts
+// the passage here, in the section last written in.
+const RP = { id: null, host: null, eds: {}, timer: 0, last: null };
+function rpSections(kind) {
+  if (kind === 'editorial') return [['letter', 'Decision letter', 'To the author: the decision and what the referees found\u2026']];
+  const j = kind === 'peer';
+  return [
+    ['summary', j ? 'Summary' : 'Overall', j ? 'What the paper argues, and what you make of it\u2026' : 'What works, and what most needs doing\u2026'],
+    ['major', j ? 'Major comments' : 'Main comments', 'A point to a line; a passage added goes here\u2026'],
+    ['minor', j ? 'Minor comments' : 'Smaller points', 'Typos, references, small fixes\u2026'],
+  ].concat(j ? [['editor', 'For the editor only', 'Confidential: not in what the authors see\u2026']] : []);
+}
+const rpShown = () => !!(RP.host && RP.host.isConnected && RP.id && SIDE.tab === 'report' && sideOpen() && !$('#viewer').hidden);
+function rpMount(host) {
+  rpFlush();
+  const e = V.entry && V.entry.review ? rvByKey(V.entry.k) : null, x = e && RV.items[e.review.id];
+  Object.assign(RP, { id: x ? x.id : null, host, eds: {}, last: null });
+  if (!x) { host.innerHTML = '<p class="v-side-note">Only a draft you\u2019re reviewing has a report.</p>'; return; }
+  const r = x.report || {}, j = rvJournal(x.kind);
+  let h = '<div class="rp"><div class="rp-tools">' +
+    '<button type="button" class="btn" data-rp="copy" title="The report, formatted (for email or Word) and as plain text (for a journal\u2019s form)">Copy the report</button>' +
+    (x.kind === 'peer' ? '<button type="button" class="btn quiet" data-rp="copyEd" title="Your recommendation and what\u2019s for the editor only">Copy for the editor</button>' : '') +
+    '<span class="rn-state rp-state" aria-live="polite" data-ok>Saved</span></div>';
+  if (j) h += '<label class="rp-dec"><span>' + (x.kind === 'editorial' ? 'Decision' : 'Recommendation') + '</span><select data-rp-dec>' +
+    [''].concat(rvDecisions(x.kind)).map(d => '<option value="' + d + '"' + ((x.decision || '') === d ? ' selected' : '') + '>' + esc(RV_DEC[d]) + '</option>').join('') + '</select></label>';
+  rpSections(x.kind).forEach(([k, name, hint]) => {
+    h += '<section class="rp-sec' + (k === 'editor' ? ' rp-private' : '') + '"><h4>' + esc(name) + '</h4><div class="rp-edit notes-rich" data-rp-sec="' + k + '" role="textbox" aria-multiline="true" aria-label="' + esc(name) + '" data-placeholder="' + esc(hint) + '"></div></section>';
+  });
+  h += '<p class="rp-hint">With the report open, Add to notes puts a passage or a comment here, with its page.</p></div>';
+  host.innerHTML = h;
+  host.querySelectorAll('[data-rp-sec]').forEach(ed => {
+    const k = ed.dataset.rpSec;
+    RP.eds[k] = ed;
+    noteEditor(ed, r[k] || '', rpEdited);
+    nvTagPages(ed);
+    ed.addEventListener('focus', () => { RP.last = k; });
+    ed.addEventListener('blur', () => { nvTagPages(ed); rpFlush(); });
+  });
+}
+function rpState(text) { const st = RP.host && RP.host.querySelector('.rp-state'); if (st) rnState(st, text); }
+function rpEdited() {
+  rpState('Edited');
+  clearTimeout(RP.timer);
+  RP.timer = setTimeout(rpFlush, 1200);
+}
+// (Kept with the draft in reviews.json: only the sections changed.)
+function rpFlush() {
+  clearTimeout(RP.timer);
+  const x = RP.id && RV.items[RP.id];
+  if (!x || !Object.keys(RP.eds).length) return;
+  const r = Object.assign({}, x.report || {});
+  let changed = false;
+  Object.entries(RP.eds).forEach(([k, ed]) => { if (!ed.isConnected) return; const md = htmlToMd(ed).trim(); if (md !== String(r[k] || '').trim()) { r[k] = md; changed = true; } });
+  if (changed) rvSet(x, { report: r });
+  rpState('Saved');
+}
+// A passage (with its page), a comment, or both: a point in the comments,
+// or a paragraph in the others.
+function rpAddPassage(text, pg, note) {
+  const x = RP.id && RV.items[RP.id];
+  if (!x) return;
+  pg = String(pg || '').trim().replace(/-+/g, '\u2013');
+  note = String(note || '').replace(/\s*\n\s*/g, ' ').trim();
+  text = String(text || '').replace(/\s+/g, ' ').trim();
+  if (!text && !note) return;
+  const secs = rpSections(x.kind).map(s => s[0]);
+  const k = RP.last && secs.includes(RP.last) ? RP.last : secs.includes('major') ? 'major' : secs[0], ed = RP.eds[k];
+  if (!ed) return;
+  const at = pg ? ' (p. ' + pg + ')' : '';
+  const q = text ? '\u201c' + text.replace(/[.,;:]+$/, '') + '\u201d' + at : '';
+  const was = htmlToMd(ed).trim(), point = k === 'major' || k === 'minor';
+  const add = point ? '- ' + (q ? q + (note ? ': ' + note : '') : note + at) : q ? '> ' + q + (note ? '\n\n' + note : '') : note + at;
+  const md = !was ? add : was + (point && /(^|\n)- [^\n]*$/.test(was) ? '\n' : '\n\n') + add;
+  ed.innerHTML = mdToHtml(md);
+  nvEmpty(ed);
+  nvTagPages(ed);
+  rpFlush();
+  const last = ed.lastElementChild && (ed.lastElementChild.lastElementChild || ed.lastElementChild);
+  if (last) { last.scrollIntoView({ block: 'nearest' }); last.classList.add('rn-new'); setTimeout(() => last.classList.remove('rn-new'), 1400); }
+  toast('Added to ' + ((rpSections(x.kind).find(s => s[0] === k) || [])[1] || 'the report') + at, 2200);
+}
+// The report as text: formatted and plain, one copy; the authors' (or the
+// person's), or what's for the editor (peer reviews).
+const rpPlain = md => notesPlain(String(md || '')).replace(/^>\s?/gm, '').replace(/\*\*([^*\n]+)\*\*/g, '$1').replace(/(^|[^\w*])[*_]([^*_\n]+)[*_](?!\w)/g, '$1$2').replace(/\\([\\`*_{}\[\]()#+\-.!>])/g, '$1');
+function rpDoc(x, forEd) {
+  const r = x.report || {}, all = rpSections(x.kind), secs = all.filter(([k]) => forEd ? k === 'editor' : k !== 'editor');
+  const head = forEd ? 'For the editor' : x.kind === 'peer' ? 'Referee report' : x.kind === 'editorial' ? 'Decision' : 'Comments';
+  const plain = [], html = [];
+  const line = (t, tag) => { plain.push(t); html.push('<' + tag + '>' + esc(t) + '</' + tag + '>'); };
+  line(head + (x.title ? ': \u201c' + x.title + '\u201d' : ''), 'h3');
+  const meta = rvJournal(x.kind) ? [x.name, x.ms ? 'manuscript ' + x.ms : '', x.round ? 'round ' + x.round : ''].filter(Boolean).join(', ') : '';
+  if (meta) line(meta.charAt(0).toUpperCase() + meta.slice(1), 'p');
+  // (A referee's recommendation goes to the editor; an editor's decision in the letter.)
+  if (x.decision && (x.kind === 'editorial' ? !forEd : forEd)) line((x.kind === 'editorial' ? 'Decision: ' : 'Recommendation: ') + RV_DEC[x.decision], 'p');
+  secs.forEach(([k, name]) => {
+    const md = String(r[k] || '').trim();
+    if (!md) return;
+    plain.push('');
+    if (!forEd) { plain.push(name); html.push('<h4>' + esc(name) + '</h4>'); }
+    plain.push(rpPlain(md));
+    // (Pages as words, not the reader's links to them.)
+    html.push(mdToHtml(md).replace(/<span class="pl"[^>]*>([^<]*)<\/span>/g, '$1'));
+  });
+  return { plain: plain.join('\n').replace(/\n{3,}/g, '\n\n').trim() + '\n', html: html.join('\n'), empty: !secs.some(([k]) => String(r[k] || '').trim()) };
+}
+function rpCopy(forEd) {
+  rpFlush();
+  const x = RP.id && RV.items[RP.id];
+  if (!x) return;
+  const d = rpDoc(x, forEd);
+  if (d.empty && !(forEd && x.decision)) { toast(forEd ? 'Nothing for the editor yet.' : 'The report is empty so far.', 2500); return; }
+  copy(d.plain, forEd ? 'Copied what\u2019s for the editor' : 'Copied the report (formatted and plain)', d.html);
+}
+document.addEventListener('click', ev => {
+  if (!RP.host || !RP.host.contains(ev.target)) return;
+  const b = ev.target.closest('[data-rp]');
+  if (b) { rpCopy(b.dataset.rp === 'copyEd'); return; }
+  const tag = ev.target.closest('.rp-edit .pl[data-pg]');
+  if (tag) rnGo(tag.dataset.pg);
+});
+document.addEventListener('change', ev => {
+  const s = ev.target.closest && ev.target.closest('[data-rp-dec]'), x = RP.id && RV.items[RP.id];
+  if (s && x) { rvSet(x, { decision: s.value }); rvBar(); }
+});
+// (The report's buttons keep the caret where it was.)
+document.addEventListener('mousedown', ev => { if (RP.host && RP.host.contains(ev.target) && ev.target.closest('[data-rp]')) ev.preventDefault(); });
+// Report or notes, from the draft's bar.
+function rvShowSide(tab) {
+  if (tab === 'notes') { toggleReaderNotes(); return; }
+  if (!sideOpen()) toggleSide(true);
+  showSideTab(tab);
+}
 function rvStore() { store.set('reviews', RV.items); store.set('reviewGroups', RV.groups); store.set('reviewsPending', RV.pending); }
 
 /* ---- kept in Drive */
@@ -302,6 +443,7 @@ function rvRenderDetail() {
     '<p class="rv-file">' + (RV.up.get(x.id) ? esc(RV.up.get(x.id)) : x.fileId ? 'PDF in LibLande \u203a Reviews \u203a ' + esc(rvFolderName(x.kind)) : 'No PDF') + '</p>' +
     (x.fileId ? '<button type="button" class="btn primary" data-rv-act="read">Read</button>' : '') +
     '<button type="button" class="btn" data-rv-act="done">' + (x.done ? 'Not done' : 'Done') + '</button>' +
+    '<button type="button" class="btn quiet" data-rv-act="remove">Remove</button>' +
     '</div>';
   det.innerHTML = h;
   if (keep) {
@@ -353,6 +495,14 @@ async function rvAddFile(file) {
     rvRender();
     toast(((err && err.message) || 'The PDF wasn\u2019t uploaded.') + ' Remove the draft and add it again.', 8000);
   }
+}
+// A draft removed from Reviews (Undo puts it back). Its PDF stays in
+// Linden > Reviews in Drive: never deleted here.
+function rvRemove(x) {
+  rvSet(x, { gone: 1 });
+  RV.sel = null;
+  rvRender();
+  toast('Removed \u201c' + (x.title || 'the draft') + '\u201d. ' + (x.fileId ? 'Its PDF stays in LibLande \u203a Reviews.' : ''), 6000, { label: 'Undo', run: () => { const y = RV.items[x.id]; if (y) { rvSet(y, { gone: undefined }); RV.sel = x.id; rvRender(); } } });
 }
 function rvGroupNew() {
   const side = $('#rvSide'), row = document.createElement('div');
@@ -465,6 +615,7 @@ function rvToGroup(x, gid, on) {
     if (act.dataset.rvAct === 'grename' && g) rvGroupRename(g);
     else if (act.dataset.rvAct === 'gdelete' && g) rvGroupDelete(g);
     else if (act.dataset.rvAct === 'read' && x) rvOpen(x);
+    else if (act.dataset.rvAct === 'remove' && x) rvRemove(x);
     else if (act.dataset.rvAct === 'done' && x) { rvSet(x, { done: x.done ? null : Date.now() }); toast(x.done ? 'Back in your reviews.' : 'Done: kept in Done, with its PDF.'); }
   });
   // (A draft's row double-clicked, or Return on it: read it.)

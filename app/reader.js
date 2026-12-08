@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reader.js'] = '2026-12-08.02';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reader.js'] = '2026-12-08.03';
 /* ------------------------------------------------------------ PDF reader */
 // The reader downloads a paper straight from Google Drive and shows it with
 // PDF.js 5 (the viewer inside Firefox), which draws highlights, pen marks and
@@ -3527,7 +3527,7 @@ function commentWhichClose() { const m = $('#vCommentWhich'); if (m) m.remove();
 // Add to notes: shown for a saved comment being read, on a paper in the library.
 function commentNoteBtn() {
   const box = $('#vComment');
-  $('#vCommentNote').hidden = !(gs && V.entry && BYKEY.get(V.entry.k) && box.dataset.mode === 'view' && box._ed && commentText(box._ed));
+  $('#vCommentNote').hidden = !(gs && V.entry && notesEntry() && box.dataset.mode === 'view' && box._ed && commentText(box._ed));
 }
 // The comment into your notes: a highlight's (or underline's) under a
 // quotation of its words; any other's (a note, a drawing's) with its page.
@@ -3942,7 +3942,7 @@ function showRegionMenu(r, hits) {
   $('#vRegionMarks').hidden = !hits.length;
   $('#vRegionMarks span').textContent = 'Select ' + hits.length + ' mark' + (hits.length === 1 ? '' : 's');
   $('#vRegionShare').hidden = !CAN_SHARE_IMAGE;
-  $('#vRegionNote').hidden = !(gs && V.entry && BYKEY.get(V.entry.k) && V.docOf);
+  $('#vRegionNote').hidden = !(gs && V.entry && notesEntry() && V.docOf);
   // The picture is drawn straight away, so it's ready when Copy image or
   // Share image is tapped (the share sheet opens only at once on a tap).
   const png = regionImage(r);
@@ -4279,7 +4279,7 @@ function markQuoteButtons(tb) {
   const words = { w: null };
   markWords(div.id).then(w => { words.w = w; }, () => {});
   make('ll-mq-quote', 'Quote: copy the words as a quotation, with the citation', QUOTE_SVG, 'Quote', row.firstElementChild).addEventListener('click', ev => { ev.stopPropagation(); markQuote(div.id, 'copy', words.w); });
-  if (gs && V.entry && BYKEY.get(V.entry.k)) make('ll-mq-note', 'Add to notes, as a quotation with its page', NOTE_SVG, 'Add to notes').addEventListener('click', ev => { ev.stopPropagation(); markQuote(div.id, 'notes', words.w); });
+  if (gs && V.entry && notesEntry()) make('ll-mq-note', 'Add to notes, as a quotation with its page', NOTE_SVG, 'Add to notes').addEventListener('click', ev => { ev.stopPropagation(); markQuote(div.id, 'notes', words.w); });
 }
 // A drawing's toolbar: Add to notes, as a picture of it with its page
 // (see inkFigs).
@@ -4305,7 +4305,7 @@ function inkMoveButton(tb, div) {
   });
 }
 function inkNoteButton(tb, div) {
-  if (tb.querySelector('.ll-mq-note') || !gs || !V.entry || !BYKEY.get(V.entry.k)) return;
+  if (tb.querySelector('.ll-mq-note') || !gs || !V.entry || !notesEntry()) return;
   const row = tb.querySelector('.buttons') || tb;
   const at = row.querySelector('button.comment') || row.querySelector('button.delete, .deleteButton');
   const b = document.createElement('button');
@@ -5324,7 +5324,7 @@ async function showQuote() {
     document.body.appendChild(QUOTE.el);
   }
   QUOTE.sel = sel;
-  QUOTE.el.querySelector('.quote-note').hidden = !gs || !BYKEY.get(V.entry.k);
+  QUOTE.el.querySelector('.quote-note').hidden = !gs || !notesEntry();
   QUOTE.el.querySelector('.quote-hl').hidden = !gs || !V.ui;
   QUOTE.el.querySelector('.quote-add').hidden = !gs || $('#addBtn').hidden || !refLike(sel.text, sel.from);
   // (Another passage chosen: the last copy's tidying up is called off.)
@@ -6071,8 +6071,11 @@ function showSideTab(tab) {
     SIDE.token++;
     Object.assign(SIDE, { io: null, far: null, thumbs: [], queue: [], marks: null, outline: null, pp: null, forDoc: V.doc });
   }
-  // (Your notes kept as you leave them.)
+  // (A draft's report only for a draft.)
+  if (tab === 'report' && !(V.entry && V.entry.review)) tab = 'pages';
+  // (Your notes kept as you leave them; a draft's report too.)
   if (SIDE.tab === 'notes' && tab !== 'notes' && RN.where === 'side') { rnFlush(); RN.ed = null; }
+  if (SIDE.tab === 'report' && tab !== 'report') rpFlush();
   relPassageClose();
   if (tab === 'search') tab = 'pages';
   SIDE.tab = tab;
@@ -6083,9 +6086,10 @@ function showSideTab(tab) {
   if (tab === 'notes') {
     // (Below the page already: moved up here instead.)
     if ($('#vPeek').classList.contains('notes') && !$('#vPeek').hidden) { closePeek(); RN.ed = null; }
-    rnMount($('#vSideBody'), V.entry && BYKEY.get(V.entry.k), 'side');
+    rnMount($('#vSideBody'), notesEntry(), 'side');
     return;
   }
+  if (tab === 'report') { rpMount($('#vSideBody')); return; }
   if (tab === 'info') { showInfo(); return; }
   if (tab === 'related') { showRelated(); return; }
   if (!V.doc) { $('#vSideBody').innerHTML = `<p class="v-side-note">Opening\u2026</p>`; return; }
@@ -6159,7 +6163,8 @@ $('#vSideBtn').addEventListener('click', () => toggleSide());
   // (Notes keep a width of their own: wider, to write in.)
   // (Notes and Related wider, each its own width.)
   const wide = () => SIDE.tab === 'related';
-  const key = () => SIDE.tab === 'notes' ? 'notesSideW' : wide() ? 'relSideW' : 'sideW', usual = () => SIDE.tab === 'notes' ? 380 : wide() ? 320 : SIDE_W;
+  const writes = () => SIDE.tab === 'notes' || SIDE.tab === 'report';
+  const key = () => writes() ? 'notesSideW' : wide() ? 'relSideW' : 'sideW', usual = () => writes() ? 380 : wide() ? 320 : SIDE_W;
   const done = w => { store.set(key(), w); refit(); placePalette(); railSoon(); thumbsResized(); };
   set(store.get(key(), usual()));
   SIDE.width = () => {

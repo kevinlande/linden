@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/notes.js'] = '2026-12-08.02';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/notes.js'] = '2026-12-08.03';
 /* ------------------------------------------------------------ notes */
 // The details pane shows Details or Notes (a switch at its top, or Alt-N;
 // the choice kept). Notes has your notes, in a box you type in, formatted
@@ -311,13 +311,22 @@ function nvInsertMark(ed, r, m) {
 // pages/edits.js); shown and edited, it's &.
 const notesOf = e => (NOTES.pendingMd && NOTES.pendingMd[e.k] != null ? NOTES.pendingMd[e.k] : notesRaw(e));
 // (As saved: see notesOf, which has the pop-out's while they're saved.)
-const notesRaw = e => rawOf(e, 'annote').replace(/\\\{&\}|\\&/g, '&');
+const notesRaw = e => e.review ? String((RV.items[e.review.id] || e.review).notes || '') : rawOf(e, 'annote').replace(/\\\{&\}|\\&/g, '&');
+// The paper in the reader whose notes they are: one in the library, or a
+// draft you're reviewing (its notes kept in reviews.json, never the .bib).
+const notesEntry = () => V.entry ? (BYKEY.get(V.entry.k) || rvByKey(V.entry.k)) : null;
 
 /* ---- saving */
 // One save at a time, each from the publication as it is after the last.
 // Unbalanced braces ({ }) would break the .bib, so aren't saved.
 function notesSave(key, md, quiet) {
   md = String(md || '').trim();
+  // (A draft's: kept with it in Reviews.)
+  if (String(key).startsWith(RV_PRE)) {
+    const x = RV.items[String(key).slice(RV_PRE.length)];
+    if (x && md !== String(x.notes || '').trim()) rvSet(x, { notes: md });
+    return (NOTES.saving = NOTES.saving.then(() => !!x));
+  }
   NOTES.saving = NOTES.saving.then(async () => {
     const e = BYKEY.get(key);
     if (!e || md === notesRaw(e).trim()) return true;
@@ -745,7 +754,7 @@ function rnHTML(e, where) {
     (handheld() ? '' : b('move', RN_MOVE[where === 'bottom' ? 'side' : 'bottom'][0], RN_MOVE[where === 'bottom' ? 'side' : 'bottom'][1]) +
       b('pop', 'Pop out (' + keyHint('notesPop') + ')', POP_ICON)) +
     (handheld() ? `<button type="button" class="rn-done" data-rn="done">Done</button>` : '') + `</div>` : '') +
-    `<div class="rn-edit notes-rich" role="textbox" aria-multiline="true" aria-label="Your notes" data-placeholder="${gs ? 'Write your notes\u2026' : 'No notes.'}"></div>` +
+    `<div class="rn-edit notes-rich" role="textbox" aria-multiline="true" aria-label="Your notes" data-placeholder="${!gs ? 'No notes.' : e.review ? 'Your own notes on the draft: never in the report\u2026' : 'Write your notes\u2026'}"></div>` +
     `<div class="rn-marks" hidden></div>` +
     (gs ? `<div class="rn-foot"><button type="button" class="linkish" data-rn-marks aria-expanded="false">Highlights</button></div>` : '') + `</div>`;
 }
@@ -899,7 +908,7 @@ function rnBottom() {
     peekHeight(store.get('peekH', 1 / 3) < 0.4 ? 0.45 : store.get('peekH', 1 / 3));
     panel.hidden = false; panel.classList.add('entering'); void panel.offsetWidth; panel.classList.remove('entering');
   }
-  rnMount($('#vPeekNotes'), V.entry && (BYKEY.get(V.entry.k) || null), 'bottom');
+  rnMount($('#vPeekNotes'), notesEntry(), 'bottom');
   showBack();
   peekRoom();
 }
@@ -922,7 +931,7 @@ function rnBottomOff() {
 // on.
 function rnAddQuote() {
   const s = QUOTE.sel;
-  if (!s || !V.entry || !gs || !BYKEY.get(V.entry.k)) return;
+  if (!s || !V.entry || !gs || !notesEntry()) return;
   const pg = String(QUOTE.el.querySelector('input').value || '');
   rnHighlight(s.range);
   hideQuote();
@@ -931,7 +940,9 @@ function rnAddQuote() {
 // (A highlight's words too: see markQuote; with its comment, under the
 // quotation; or a comment alone, text '', with its page.)
 function rnAddPassage(text, pg, note) {
-  if (!V.entry || !gs || !BYKEY.get(V.entry.k)) return;
+  if (!V.entry || !gs || !notesEntry()) return;
+  // (A draft's report open: there instead.)
+  if (rpShown()) { rpAddPassage(text, pg, note); return; }
   pg = String(pg || '').trim().replace(/-+/g, '\u2013');
   note = String(note || '').replace(/\s*\n\s*/g, ' ').trim();
   if (!text && !note) return;
@@ -942,7 +953,7 @@ function rnAddPassage(text, pg, note) {
     // (After any save still going, so two in a row both stay.)
     const k = V.entry.k;
     NOTES.saving.then(() => {
-      const was = notesOf(BYKEY.get(k)).trim();
+      const was = notesOf(BYKEY.get(k) || rvByKey(k)).trim();
       return notesSave(k, (was ? was + '\n\n' : '') + md, true);
     }).then(ok => { if (ok) toast('Added to your notes' + at, 2200); });
     return;
@@ -1009,11 +1020,11 @@ async function inkPicture(doc, n, rect, pad = 12) {
 // Add to notes, for a drawing: its picture on a line of its own (out of
 // any quotation), as a passage is.
 function rnAddFigure(md, at) {
-  if (!V.entry || !gs || !BYKEY.get(V.entry.k)) return;
+  if (!V.entry || !gs || !notesEntry()) return;
   if (handheld() && !rnShown()) {
     const k = V.entry.k;
     NOTES.saving.then(() => {
-      const was = notesOf(BYKEY.get(k)).trim();
+      const was = notesOf(BYKEY.get(k) || rvByKey(k)).trim();
       return notesSave(k, (was ? was + '\n\n' : '') + md, true);
     }).then(ok => { if (ok) toast('Added to your notes' + at, 2200); });
     return;
