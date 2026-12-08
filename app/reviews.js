@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reviews.js'] = '2026-12-08.01';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reviews.js'] = '2026-12-08.02';
 /* ------------------------------------------------------------ Reviews */
 // See docs/reviews-plan.md. A third side of the switch (Reader | Library
 // | Reviews), there when Settings > Reviews is on. Each draft is kept in
@@ -37,6 +37,51 @@ const rvDueAt = x => { const m = /^(\d{4})-(\d\d)-(\d\d)$/.exec(x.due || ''); re
 // (Due within a week, or overdue, and not done.)
 const rvSoon = x => { const t = rvDueAt(x); return !x.done && t != null && t - rvToday() <= 7 * 86400000; };
 const rvId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+/* ---- read in the reader */
+// Each draft as a publication-like entry (not in the library: its key
+// starts rv:), for the reader's tab. Kept out of Recent, Continue reading,
+// the reading list, search and the highlights index (none of them look
+// past the library), Related and For AI.
+const RV_PRE = 'rv:';
+const RV_CACHE = new Map();
+function rvEntry(x) {
+  const was = RV_CACHE.get(x.id);
+  if (was && was.review === x) return was;
+  const e = {
+    k: RV_PRE + x.id, t: 'unpublished', review: x, a: [], e: [], u: [],
+    f: { title: x.title || 'Untitled draft', year: '', note: rvNameText(x) },
+    files: x.fileId ? [{ id: x.fileId, n: x.fileName || 'Draft.pdf', p: DRIVE_DIR.name + '/Reviews/' + rvFolderName(x.kind) + '/' + (x.fileName || 'Draft.pdf') }] : null,
+  };
+  prep(e);
+  RV_CACHE.set(x.id, e);
+  return e;
+}
+const rvByKey = k => { if (!String(k || '').startsWith(RV_PRE)) return null; const x = RV.items[k.slice(RV_PRE.length)]; return x && !x.gone ? rvEntry(x) : null; };
+const rvTabDot = x => '<span class="v-tab-rv ' + (RV_KINDS[x.kind] || RV_KINDS.colleague).cls + '" aria-hidden="true"></span>';
+// Opened from Reviews: the reader over it, so Library (or Esc) comes back
+// to Reviews.
+function rvOpen(x) {
+  const e = rvEntry(x);
+  if (!e.files) { toast(RV.up.get(x.id) === 'Uploading\u2026' ? 'Its PDF is still uploading.' : 'This draft has no PDF.', 3000); return; }
+  openPaper(e, e.files[0]);
+}
+// (Back from the reader: Reviews stays only if a draft was in front.)
+function rvAfterReader() {
+  if ($('#reviews').hidden) return;
+  if (!(V.entry && V.entry.review)) hideReviews();
+}
+// The bar over a draft: what it is, and that it's kept apart.
+function rvBar() {
+  const bar = $('#vRvBar');
+  if (!bar) return;
+  const x = V.entry && V.entry.review && !$('#viewer').classList.contains('start') ? RV.items[V.entry.review.id] : null;
+  bar.hidden = !x;
+  $('#viewer').classList.toggle('rv-paper', !!x);
+  if (!x) return;
+  bar.innerHTML = rvBadge(x.kind) + '<span class="ib-bar-t">' + esc([rvNameText(x), x.due && !x.done ? 'due ' + rvDueText(x) : ''].filter(Boolean).join(' \u00b7 ') || 'A draft you\u2019re reviewing') +
+    ': kept apart from your library</span><span class="sp"></span><button type="button" class="btn quiet" data-rvbar="reviews">Reviews</button>';
+}
+$('#vRvBar').addEventListener('click', ev => { if (ev.target.closest('[data-rvbar="reviews"]')) rvFromReader(); });
 function rvStore() { store.set('reviews', RV.items); store.set('reviewGroups', RV.groups); store.set('reviewsPending', RV.pending); }
 
 /* ---- kept in Drive */
@@ -92,8 +137,7 @@ function rvLoad(force) {
 function rvSwitch() {
   const on = reviewsOn(), n = rvLive().filter(rvSoon).length;
   ['#reviewsBtn', '#vReviews'].forEach(s => { const b = $(s); if (b) b.hidden = !on; });
-  const ct = $('#reviewsCt');
-  if (ct) ct.textContent = on && n ? String(n) : '';
+  ['#reviewsCt', '#rvReviewsCt'].forEach(s => { const ct = $(s); if (ct) ct.textContent = on && n ? String(n) : ''; });
   const lbl = n ? 'Reviews (' + n + ' due within a week)' : 'Reviews';
   ['#reviewsBtn', '#vReviews'].forEach(s => { const b = $(s); if (b) { b.title = lbl; b.setAttribute('aria-label', lbl); } });
   if (!on && !$('#reviews').hidden) hideReviews();
@@ -101,6 +145,9 @@ function rvSwitch() {
 function showReviews() {
   if (!reviewsOn()) return;
   const v = $('#reviews');
+  // (Its sidebar as wide as the library's.)
+  const w = $('#sidebar').getBoundingClientRect().width;
+  v.style.setProperty('--rv-side-w', (w > 120 ? Math.round(w) : 236) + 'px');
   v.hidden = false;
   document.documentElement.classList.add('rv-open');
   // (On a phone the sidebar covers the list: folded to start with.)
@@ -117,8 +164,31 @@ function hideReviews() {
   document.documentElement.classList.remove('rv-open');
 }
 async function rvFromReader() {
+  await rvSlide($('.v-halves'), $('.v-halves .v-half-r'), $('#vReviews'));
   await closeReader();
   showReviews();
+}
+// The switch's thumb sliding to the side chosen (as between Library and
+// Reader), the words taking its colour as it comes; then that side shown.
+function rvSlide(sw, from, to, ms = 240) {
+  if (!sw || !from || !to || !motionOK() || from.offsetParent === null || to.offsetParent === null) return Promise.resolve();
+  const box = sw.getBoundingClientRect();
+  const at = el => { const r = el.getBoundingClientRect(); return { left: r.left - box.left, top: r.top - box.top, width: r.width, height: r.height }; };
+  const a = at(from), b = at(to), hl = document.createElement('div');
+  hl.className = 'rv-slide';
+  Object.assign(hl.style, { top: a.top + 'px', height: a.height + 'px', left: a.left + 'px', width: a.width + 'px' });
+  sw.classList.add('rv-sliding');
+  from.classList.add('rv-from');
+  to.classList.add('rv-to');
+  sw.prepend(hl);
+  const anim = hl.animate({ left: [a.left + 'px', b.left + 'px'], width: [a.width + 'px', b.width + 'px'] }, { duration: ms, easing: 'cubic-bezier(.45, 0, .25, 1)', fill: 'forwards' });
+  const tidy = () => { hl.remove(); sw.classList.remove('rv-sliding'); from.classList.remove('rv-from'); to.classList.remove('rv-to'); };
+  return new Promise(done => {
+    let over = false;
+    const end = () => { if (over) return; over = true; done(); requestAnimationFrame(tidy); };
+    anim.finished.then(end, end);
+    setTimeout(end, ms + 250);
+  });
 }
 
 /* ---- the list */
@@ -159,7 +229,7 @@ function rvRender() {
 }
 function rvRenderSide() {
   const side = $('#rvSide'), live = rvLive(), open = live.filter(x => !x.done);
-  side.hidden = !RV.side;
+  $('#rvAside').hidden = !RV.side;
   $('#rvSideBtn').setAttribute('aria-pressed', String(RV.side));
   const row = (v, name, n, cls) => '<button type="button" class="rv-g' + (RV.view === v ? ' on' : '') + (cls ? ' ' + cls : '') + '" data-rv-view="' + esc(v) + '"' + (RV.view === v ? ' aria-current="true"' : '') + '><span class="nm">' + esc(name) + '</span><span class="n">' + (n || '') + '</span></button>';
   let h = row('all', 'All reviews', open.length);
@@ -174,6 +244,9 @@ function rvRenderSide() {
 function rvRenderList() {
   const shown = rvShown(), g = RV.view.startsWith('g:') && RV.groups[RV.view.slice(2)];
   if (RV.sel && !shown.some(x => x.id === RV.sel)) RV.sel = null;
+  // (The list's name in the bar, as the library's first tab.)
+  $('#rvTabName').textContent = rvViewName();
+  $('#rvTabCt').textContent = shown.length ? shown.length.toLocaleString() : '';
   let h = '<div class="rv-head"><h2 class="rv-vname">' + esc(rvViewName()) + '</h2>';
   if (g) h += '<button type="button" class="btn" data-rv-act="grename">Rename</button><button type="button" class="btn" data-rv-act="gdelete">Delete group</button>';
   h += '</div>';
@@ -227,6 +300,7 @@ function rvRenderDetail() {
   }).join('') : '<span class="rv-hint">None yet: make one in the sidebar.</span>') + '</span>';
   h += '</div></div><div class="rv-det-r">' +
     '<p class="rv-file">' + (RV.up.get(x.id) ? esc(RV.up.get(x.id)) : x.fileId ? 'PDF in LibLande \u203a Reviews \u203a ' + esc(rvFolderName(x.kind)) : 'No PDF') + '</p>' +
+    (x.fileId ? '<button type="button" class="btn primary" data-rv-act="read">Read</button>' : '') +
     '<button type="button" class="btn" data-rv-act="done">' + (x.done ? 'Not done' : 'Done') + '</button>' +
     '</div>';
   det.innerHTML = h;
@@ -348,10 +422,17 @@ function rvToGroup(x, gid, on) {
 (() => {
   const v = $('#reviews');
   if (!v) return;
-  $('#reviewsBtn').addEventListener('click', () => { if (!$('#viewer').hidden) rvFromReader(); else showReviews(); });
+  $('#reviewsBtn').addEventListener('click', async () => {
+    if (!$('#viewer').hidden) { rvFromReader(); return; }
+    await rvSlide($('#readerPair'), $('#modeLib'), $('#reviewsBtn'));
+    showReviews();
+  });
   $('#vReviews').addEventListener('click', rvFromReader);
-  $('#rvToLib').addEventListener('click', hideReviews);
-  $('#rvToReader').addEventListener('click', () => { hideReviews(); showViewer(); });
+  const here = () => $('.rv-switch .rv-th.on');
+  $('#rvToLib').addEventListener('click', async () => { await rvSlide($('.rv-switch'), here(), $('#rvToLib')); hideReviews(); });
+  $('#rvToReader').addEventListener('click', async () => { await rvSlide($('.rv-switch'), here(), $('#rvToReader')); hideReviews(); showViewer(); });
+  $('#rvSettings').addEventListener('click', () => $('#settingsBtn').click());
+  $('#rvBrand').innerHTML = $('#sidebar .side-head h1').innerHTML;
   $('#rvSideBtn').addEventListener('click', () => { RV.side = !RV.side; store.set('rvSide', RV.side); rvRenderSide(); });
   $('#rvAdd').addEventListener('click', () => $('#rvFile').click());
   $('#rvFile').addEventListener('change', ev => { const f = ev.target.files && ev.target.files[0]; ev.target.value = ''; rvAddFile(f); });
@@ -383,8 +464,11 @@ function rvToGroup(x, gid, on) {
     const g = RV.view.startsWith('g:') && RV.groups[RV.view.slice(2)];
     if (act.dataset.rvAct === 'grename' && g) rvGroupRename(g);
     else if (act.dataset.rvAct === 'gdelete' && g) rvGroupDelete(g);
+    else if (act.dataset.rvAct === 'read' && x) rvOpen(x);
     else if (act.dataset.rvAct === 'done' && x) { rvSet(x, { done: x.done ? null : Date.now() }); toast(x.done ? 'Back in your reviews.' : 'Done: kept in Done, with its PDF.'); }
   });
+  // (A draft's row double-clicked, or Return on it: read it.)
+  v.addEventListener('dblclick', ev => { const r = ev.target.closest('tr[data-rv]'); if (r && RV.items[r.dataset.rv]) rvOpen(RV.items[r.dataset.rv]); });
   // (Typed fields kept as they're left, or on Return.)
   v.addEventListener('change', ev => {
     const f = ev.target.closest('[data-rv-field]'), x = RV.sel && RV.items[RV.sel];

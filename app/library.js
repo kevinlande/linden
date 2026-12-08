@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/library.js'] = '2026-12-08.01';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/library.js'] = '2026-12-08.02';
 const $ = s => document.querySelector(s);
 // The version, as the page gives it (index.html, the loading screen): the
 // one place the app's scripts take it from.
@@ -503,6 +503,7 @@ async function dwellNeed(page) {
   } catch (err) { /* (the usual 10 s) */ }
 }
 function countPage(e, page) {
+  if (e.review) return;
   const end = V.endPage && V.endPage <= DWELL.total ? V.endPage : DWELL.total;
   const old = PROGRESS[e.k], x = old && !old.reset ? Object.assign({}, old) : { p: 0 };
   // (An older count, from before pages were kept: kept as the least.)
@@ -840,7 +841,7 @@ $('#rlBar').addEventListener('click', ev => {
 // list), take it off; or, off the list, add it, and mark it read or unread.
 function syncReaderRL() {
   const m = $('#vRLMenu'), b = $('#vRL');
-  m.hidden = !gs || !V.entry || !!V.entry.inbox;
+  m.hidden = !gs || !V.entry || !!V.entry.inbox || !!V.entry.review;
   if (m.hidden) { m.open = false; return; }
   const e = BYKEY.get(V.entry.k) || V.entry, x = RL.get(e.k), read = e.f.read === '1';
   b.classList.toggle('on', !!x);
@@ -3046,12 +3047,13 @@ function recentSave() {
 }
 const nowSec = () => Math.round(Date.now() / 1000);
 function noteSeen(k) {
+  if (String(k).startsWith(RV_PRE)) return;
   RECENT.seen = [[k, nowSec()], ...RECENT.seen.filter(x => x[0] !== k)].slice(0, RECENT_KEEP);
   recentSave();
   if (ENTRIES.length) renderGroups();
 }
 function noteClosed(k, fileId) {
-  if (!k || !fileId) return;
+  if (!k || !fileId || String(k).startsWith(RV_PRE)) return;
   RECENT.closed = [[k, fileId, nowSec()], ...RECENT.closed.filter(x => x[1] !== fileId)].slice(0, 30);
   recentSave();
 }

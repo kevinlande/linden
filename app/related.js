@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/related.js'] = '2026-12-08.01';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/related.js'] = '2026-12-08.02';
 /* ------------------------------------------------------------ a reference selected */
 // Words selected in a paper that look like a reference (a year, or a DOI,
 // with a name as "Fodor, J." or the like, pages or a journal's volume;
@@ -175,6 +175,8 @@ function relState(e) {
 function showRelated() {
   const body = $('#vSideBody'), e = infoEntry();
   if (!e) { body.innerHTML = `<p class="v-side-note">This paper has no entry in the library.</p>`; return; }
+  // (A draft you're reviewing: nothing of it is looked up online.)
+  if (e.review) { body.innerHTML = `<p class="v-side-note">Related isn\u2019t looked up for a draft you\u2019re reviewing: nothing in it is sent online.</p>`; return; }
   const st = relState(e);
   REL.token++;
   const nRefs = st.refs ? ' <span class="rel-n">' + st.refs.length + '</span>' : '';
@@ -421,6 +423,7 @@ function relTerms(m, idx) {
 // selection's card, put away, stays away while it's the same passage,
 // though the Quote bar comes back after a scroll.)
 async function relPassage(text, colour, again) {
+  if (V.entry && V.entry.review) return;
   const e = infoEntry();
   text = String(text || '').replace(/\s+/g, ' ').trim();
   if (!e || !sideOpen() || SIDE.tab !== 'related') return;

@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reader.js'] = '2026-12-08.01';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reader.js'] = '2026-12-08.02';
 /* ------------------------------------------------------------ PDF reader */
 // The reader downloads a paper straight from Google Drive and shows it with
 // PDF.js 5 (the viewer inside Firefox), which draws highlights, pen marks and
@@ -761,6 +761,7 @@ async function openReader(entry, file, pos) {
   $('#vDrive').href = driveUrl(file);
   syncReaderRL();
   ibBar();
+  rvBar();
   $('#vPage').textContent = '';
   $('#vFind').hidden = true;
   // (Search, for the paper before: put away; the sidebar it stood in for,
@@ -1056,6 +1057,7 @@ async function closeReader() {
   const r = await saveNow();
   if (!r) toast('Your marks on this paper aren\u2019t saved yet. Open it again to save them.', 6000);
   else keptNote(r);
+  rvAfterReader();
 }
 // Close the paper in the front tab (already saved, or given up).
 function shutReader() {
@@ -1107,7 +1109,7 @@ const PTABS = { list: store.get('readerTabs', []), active: store.get('readerActi
 if (PTABS.list.some(t => t.blank)) { const front = PTABS.list[PTABS.active]; PTABS.list = PTABS.list.filter(t => !t.blank); PTABS.active = front && !front.blank ? PTABS.list.indexOf(front) : (PTABS.list.length ? 0 : -1); }
 function tabEntry(t) {
   // (A paper from the Inbox: see inbox.js.)
-  const e = BYKEY.get(t.key) || ibByKey(t.key);
+  const e = BYKEY.get(t.key) || ibByKey(t.key) || rvByKey(t.key);
   const f = e && (e.files || []).find(x => x.id === t.fileId);
   return e && f ? { e, f } : null;
 }
@@ -1123,7 +1125,7 @@ function renderPaperTabs() {
   closeTabsMenu();
   nav.innerHTML = PTABS.list.map((t, i) => {
     const x = !t.blank && tabEntry(t), title = t.blank ? 'New tab' : x ? x.e.f.title || x.f.n : t.key;
-    return `<div class="v-tab" role="tab" aria-selected="${i === PTABS.active}"><button type="button" class="v-tab-go" data-ptab="${i}" title="${esc(title)}">${esc(title)}</button>` +
+    return `<div class="v-tab" role="tab" aria-selected="${i === PTABS.active}"><button type="button" class="v-tab-go" data-ptab="${i}" title="${esc(title)}">${x && x.e.review ? rvTabDot(x.e.review) : ''}${esc(title)}</button>` +
       `<button type="button" class="v-tab-x" data-ptab-x="${i}" aria-label="Close ${esc(title)}" title="Close"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>`;
   }).join('');
   const n = PTABS.list.length;
@@ -1342,6 +1344,7 @@ function showStart() {
   renderPaperTabs();
   renderStart();
   ibBar();
+  rvBar();
 }
 function renderStart() {
   const box = $('#vStart');
@@ -6561,7 +6564,8 @@ function aiCopy(make) {
 // From the reader (the paper open, its marks as listed); or from a
 // publication's details (its first PDF read here).
 function aiCopyOpen() {
-  if (!V.doc || !V.entry) return;
+  // (Never a draft you're reviewing: it's confidential.)
+  if (!V.doc || !V.entry || V.entry.review) return;
   const entry = V.entry, doc = V.doc;
   aiCopy(async () => aiPrompt(entry, doc, SIDE.marks || await collectMarks(doc, null), SIDE.pp));
 }
