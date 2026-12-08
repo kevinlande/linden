@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reviews.js'] = '2026-12-08.03';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reviews.js'] = '2026-12-08.04';
 /* ------------------------------------------------------------ Reviews */
 // See docs/reviews-plan.md. A third side of the switch (Reader | Library
 // | Reviews), there when Settings > Reviews is on. Each draft is kept in
@@ -442,6 +442,7 @@ function rvRenderDetail() {
   h += '</div></div><div class="rv-det-r">' +
     '<p class="rv-file">' + (RV.up.get(x.id) ? esc(RV.up.get(x.id)) : x.fileId ? 'PDF in LibLande \u203a Reviews \u203a ' + esc(rvFolderName(x.kind)) : 'No PDF') + '</p>' +
     (x.fileId ? '<button type="button" class="btn primary" data-rv-act="read">Read</button>' : '') +
+    rvWritten(x) +
     '<button type="button" class="btn" data-rv-act="done">' + (x.done ? 'Not done' : 'Done') + '</button>' +
     '<button type="button" class="btn quiet" data-rv-act="remove">Remove</button>' +
     '</div>';
@@ -450,6 +451,12 @@ function rvRenderDetail() {
     const f = document.getElementById(keep.id);
     if (f) { f.value = keep.v; f.focus({ preventScroll: true }); try { f.setSelectionRange(keep.s, keep.e); } catch (err) { /* (a date) */ } }
   }
+}
+// (What's written so far: notes, and the report's sections.)
+function rvWritten(x) {
+  const r = x.report || {}, secs = rpSections(x.kind).filter(([k]) => String(r[k] || '').trim()).map(s => s[1]);
+  const bits = [String(x.notes || '').trim() ? 'Notes' : '', secs.length ? 'Report: ' + secs.join(', ') : 'No report yet'].filter(Boolean);
+  return '<p class="rv-file rv-written">' + esc(bits.join(' \u00b7 ')) + '</p>';
 }
 const rvFolderName = kind => ({ peer: 'Peer reviews', editorial: 'Editorial' }[kind] || 'Drafts');
 
