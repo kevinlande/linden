@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reviews.js'] = '2026-12-09.03';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reviews.js'] = '2026-12-09.04';
 /* ------------------------------------------------------------ Reviews */
 // See docs/reviews-plan.md. A third side of the switch (Reader | Library
 // | Reviews), there when Settings > Reviews is on. Each draft is kept in
@@ -18,11 +18,11 @@ const RV = {
   items: store.get('reviews', {}), groups: store.get('reviewGroups', {}),
   pending: store.get('reviewsPending', { items: {}, groups: {} }),
   busy: null, timer: 0, loadedAt: 0, view: store.get('rvView', 'all'), sel: null,
-  sort: store.get('rvSort', { k: 'due', d: 1 }), up: new Map(),
+  sort: store.get('rvSort', { k: 'due', d: 1 }), up: new Map(), tabs: store.get('rvTabs', []), edit: null, dtab: store.get('rvDetTab', 'details'),
 };
 const RV_KINDS = {
   peer: { name: 'Peer review', cls: 'pr' }, editorial: { name: 'Editorial', cls: 'ed' },
-  colleague: { name: 'Colleague', cls: 'co' }, student: { name: 'Student', cls: 'st' },
+  colleague: { name: 'Feedback', cls: 'co' }, student: { name: 'Supervision', cls: 'st' },
 };
 const RV_DEC = { '': 'Not decided', accept: 'Accept', minor: 'Minor revisions', major: 'Major revisions', reject: 'Reject', rr: 'Revise and resubmit', desk: 'Desk reject' };
 const rvDecisions = kind => kind === 'peer' ? ['accept', 'minor', 'major', 'reject'] : kind === 'editorial' ? ['accept', 'minor', 'major', 'rr', 'reject', 'desk'] : [];
@@ -61,6 +61,7 @@ const rvTabDot = x => '<span class="v-tab-rv ' + (RV_KINDS[x.kind] || RV_KINDS.c
 // Opened from Reviews: the reader over it, so Library (or Esc) comes back
 // to Reviews.
 function rvOpen(x) {
+  rvReaderFresh();
   const e = rvEntry(x);
   if (!e.files) { toast(RV.up.get(x.id) === 'Uploading\u2026' ? 'Its PDF is still uploading.' : 'This draft has no PDF.', 3000); return; }
   openPaper(e, e.files[0]);
@@ -101,57 +102,90 @@ async function rvSweep(opening) {
   await rvSlide(sw, rd, on);
   if (hold) { hold.cancel(); rv.animate({ gridTemplateColumns: [none, full] }, { duration: 200, easing: EASE }); }
 }
-// The bar over a draft: what it is, and that it's kept apart.
+// A draft in the reader: marked so (no reading list, AI or Related); the
+// first time it's opened here, its Report tab shown, and the first draft
+// of all says once that drafts are kept apart from the library.
 function rvBar() {
-  const bar = $('#vRvBar');
-  if (!bar) return;
   const x = V.entry && V.entry.review && !$('#viewer').classList.contains('start') ? RV.items[V.entry.review.id] : null;
-  bar.hidden = !x;
   $('#viewer').classList.toggle('rv-paper', !!x);
   if (!x) return;
-  bar.innerHTML = rvBadge(x.kind) + '<span class="ib-bar-t">' + esc([rvNameText(x), x.due && !x.done ? 'due ' + rvDueText(x) : ''].filter(Boolean).join(' \u00b7 ') || 'A draft you\u2019re reviewing') +
-    ': kept apart from your library</span><span class="sp"></span>' +
-    '<button type="button" class="btn quiet" data-rvbar="notes" title="Your own notes on it (\u2325N)">Notes</button><button type="button" class="btn quiet" data-rvbar="report" title="What you send">Report</button><button type="button" class="btn quiet" data-rvbar="reviews">Reviews</button>';
+  const seen = store.get('rvSeen', []);
+  if (seen.includes(x.id)) return;
+  store.set('rvSeen', seen.concat(x.id).slice(-300));
+  setTimeout(() => { if (V.entry && V.entry.review && V.entry.review.id === x.id) rvShowSide('report'); }, 0);
+  if (!store.get('rvApartSaid', false)) {
+    store.set('rvApartSaid', true);
+    toast('Drafts you review stay out of your library: their notes and report are kept in Reviews.', 6000);
+  }
 }
-$('#vRvBar').addEventListener('click', ev => {
-  const b = ev.target.closest('[data-rvbar]');
-  if (!b) return;
-  if (b.dataset.rvbar === 'reviews') rvFromReader(); else rvShowSide(b.dataset.rvbar);
-});
 /* ---- the report */
 // A draft's report, in the reader's sidebar (its Report tab): what you
 // send, apart from your notes (which are yours alone). Its sections by
 // kind; each written as notes are, its pages "(p. 4)" taking you there.
 // While it's open, Add to notes (a passage, a highlight, a comment) puts
-// the passage here, in the section last written in.
-const RP = { id: null, host: null, eds: {}, timer: 0, last: null, range: null };
+// the passage here, under the heading last written under.
+const RP = { id: null, host: null, eds: {}, timer: 0, last: null, range: null, pop: null };
+// (The boxes: the report, and for a referee, what's for the editor only.)
 function rpSections(kind) {
-  if (kind === 'editorial') return [['letter', 'Decision letter', 'To the author: the decision and what the referees found\u2026']];
+  const name = kind === 'editorial' ? 'Decision letter' : kind === 'peer' ? 'To the authors' : 'Your comments';
+  return [['body', name, kind === 'editorial' ? 'To the author: the decision and what the referees found\u2026' : 'Your report\u2026']]
+    .concat(kind === 'peer' ? [['editor', 'For the editor only', 'Confidential: not in what the authors see\u2026']] : []);
+}
+// (The headings a new report starts with, each with what goes under it.)
+function rpHeads(kind) {
+  if (kind === 'editorial') return [];
   const j = kind === 'peer';
   return [
-    ['summary', j ? 'Summary' : 'Overall', j ? 'What the paper argues, and what you make of it\u2026' : 'What works, and what most needs doing\u2026'],
-    ['major', j ? 'Major comments' : 'Main comments', 'A point to a line; a passage added goes here\u2026'],
-    ['minor', j ? 'Minor comments' : 'Smaller points', 'Typos, references, small fixes\u2026'],
-  ].concat(j ? [['editor', 'For the editor only', 'Confidential: not in what the authors see\u2026']] : []);
+    [j ? 'Summary' : 'Overall', j ? 'What the paper argues, and what you make of it\u2026' : 'What works, and what most needs doing\u2026'],
+    [j ? 'Major comments' : 'Main comments', 'A point to a line; a passage added goes here\u2026'],
+    [j ? 'Minor comments' : 'Smaller points', 'Typos, references, small fixes\u2026'],
+  ];
 }
-const rpShown = () => !!(RP.host && RP.host.isConnected && RP.id && SIDE.tab === 'report' && sideOpen() && !$('#viewer').hidden);
-function rpMount(host) {
+// The report's text: one Markdown body. (One written before, in sections,
+// is joined, each under its heading.)
+const RP_OLD = { summary: ['Summary', 'Overall'], major: ['Major comments', 'Main comments'], minor: ['Minor comments', 'Smaller points'], letter: ['Decision letter', 'Decision letter'] };
+function rpBody(x) {
+  const r = x.report || {};
+  if (typeof r.body === 'string') return r.body;
+  return Object.keys(RP_OLD).filter(k => rpHasText(r[k])).map(k => (x.kind === 'editorial' && k === 'letter' ? '' : '## ' + RP_OLD[k][x.kind === 'peer' ? 0 : 1] + '\n\n') + String(r[k]).trim()).join('\n\n');
+}
+const rpText = (x, k) => k === 'body' ? rpBody(x) : String((x.report || {})[k] || '');
+// (The body's parts: each heading, and what's under it.)
+function rpChunks(md) {
+  const out = [{ head: '', md: [] }];
+  String(md || '').split('\n').forEach(line => {
+    const m = /^#{1,6}\s+(.*)$/.exec(line);
+    if (m) out.push({ head: m[1].trim(), md: [] }); else out[out.length - 1].md.push(line);
+  });
+  return out.map(c => ({ head: c.head, md: c.md.join('\n').trim() }));
+}
+const rpShown = () => !!(RP.host && RP.host.isConnected && RP.id && !RP.pop && SIDE.tab === 'report' && sideOpen() && !$('#viewer').hidden);
+function rpMount(host, x0) {
   rpFlush();
-  const e = V.entry && V.entry.review ? rvByKey(V.entry.k) : null, x = e && RV.items[e.review.id];
+  // (Popped out: the sidebar says so, the report stays in the window.)
+  if (RP.pop && host !== RP.pop.body) { host.innerHTML = '<p class="v-side-note">The report is popped out. <button type="button" class="linkish" data-rp-back>Put it back</button></p>'; return; }
+  const e = V.entry && V.entry.review ? rvByKey(V.entry.k) : null, x = x0 || (host.closest && host.closest('#rvDet') ? null : e && RV.items[e.review.id]);
   Object.assign(RP, { id: x ? x.id : null, host, eds: {}, last: null, range: null });
   if (!x) { host.innerHTML = '<p class="v-side-note">Only a draft you\u2019re reviewing has a report.</p>'; return; }
   const r = x.report || {}, j = rvJournal(x.kind);
-  let h = '<div class="rp"><div class="rp-tools">' +
-    '<button type="button" class="btn" data-rp="copy" title="The report, formatted (for email or Word) and as plain text (for a journal\u2019s form)">Copy the report</button>' +
-    (x.kind === 'peer' ? '<button type="button" class="btn quiet" data-rp="copyEd" title="Your recommendation and what\u2019s for the editor only">Copy for the editor</button>' : '') +
-    '<button type="button" class="btn quiet" data-rp="pdf" title="The report as a PDF, to send or upload (never what\u2019s for the editor)">PDF</button>' +
-    '<button type="button" class="btn quiet" data-rp="cite" title="Cite a work: its citation where you\u2019re writing, and the work in the References">Cite\u2026</button>' +
+  // (The notes' toolbar, for the section written in.)
+  const fb = (k, title, icon) => '<button type="button" data-rp-fmt="' + k + '" title="' + esc(title) + '" aria-label="' + esc(title) + '">' + icon + '</button>';
+  const fi = d => '<svg class="i" viewBox="0 0 24 24" aria-hidden="true">' + d + '</svg>';
+  const popped = RP.pop && host === RP.pop.body;
+  const tb = (k, cls, icon, label, title) => '<button type="button" class="btn ' + cls + '" data-rp="' + k + '" title="' + esc(title) + '">' + icon + '<span>' + label + '</span></button>';
+  let h = '<div class="rn-tools rp-fmt">' + NV_TOP(fb, '<span class="rn-sep"></span>') + NV_LISTS(fb, fi) +
+    (popped || handheld() ? '' : '<span class="rp-sp"></span>' + fb('pop', 'Pop out', POP_ICON)) + '</div><div class="rp"><div class="rp-tools">' +
+    tb('copy', '', ICON.copy, 'Copy', 'Copy the report: formatted (for email or Word) and as plain text (for a journal\u2019s form)') +
+    tb('pdf', 'quiet', ICON.download, 'PDF', 'The report as a PDF, to send or upload (never what\u2019s for the editor)') +
+    tb('cite', 'quiet', RP_CITE_ICON, 'Cite', 'Cite a work: its citation where you\u2019re writing, and the work in the References') +
     '<span class="rn-state rp-state" aria-live="polite" data-ok>Saved</span></div>' +
     '<div class="rp-cite" hidden><input type="search" placeholder="A title or author: your library, or online" aria-label="Find a work to cite" autocomplete="off" spellcheck="false"><div class="rp-cite-list"></div></div>';
   if (j) h += '<label class="rp-dec"><span>' + (x.kind === 'editorial' ? 'Decision' : 'Recommendation') + '</span><select data-rp-dec>' +
     [''].concat(rvDecisions(x.kind)).map(d => '<option value="' + d + '"' + ((x.decision || '') === d ? ' selected' : '') + '>' + esc(RV_DEC[d]) + '</option>').join('') + '</select></label>';
   rpSections(x.kind).forEach(([k, name, hint]) => {
-    h += '<section class="rp-sec' + (k === 'editor' ? ' rp-private' : '') + '"><h4>' + esc(name) + '</h4><div class="rp-edit notes-rich" data-rp-sec="' + k + '" role="textbox" aria-multiline="true" aria-label="' + esc(name) + '" data-placeholder="' + esc(hint) + '"></div></section>';
+    // (What's for the editor: copied from beside it, with the recommendation.)
+    const own = k === 'editor' ? '<button type="button" class="btn quiet rp-h-btn" data-rp="copyEd" title="Copy what\u2019s for the editor: your recommendation and this">' + ICON.copy + '<span>Copy</span></button>' : '';
+    h += '<section class="rp-sec rp-' + k + (k === 'editor' ? ' rp-private' : '') + '"><h4><span>' + esc(name) + '</span>' + own + '</h4><div class="rp-edit notes-rich" data-rp-sec="' + k + '" role="textbox" aria-multiline="true" aria-label="' + esc(name) + '" data-placeholder="' + esc(hint) + '"></div></section>';
   });
   h += '<section class="rp-sec rp-refs"></section>';
   h += '<p class="rp-hint">With the report open, Add to notes puts a passage or a comment here, with its page; a page after a quotation goes to its highlight.</p></div>';
@@ -159,7 +193,14 @@ function rpMount(host) {
   host.querySelectorAll('[data-rp-sec]').forEach(ed => {
     const k = ed.dataset.rpSec;
     RP.eds[k] = ed;
-    noteEditor(ed, r[k] || '', rpEdited);
+    const md = rpText(x, k);
+    noteEditor(ed, md, rpEdited);
+    // (A new report: the kind's headings, a line under each to write on.)
+    if (k === 'body' && !rpHasText(md) && rpHeads(x.kind).length) {
+      ed.innerHTML = rpHeads(x.kind).map(([n, hint]) => '<h4>' + esc(n) + '</h4><p data-ph="' + esc(hint) + '"><br></p>').join('');
+      nvEmpty(ed);
+    }
+    ed.addEventListener('input', () => ed.querySelectorAll('p[data-ph]').forEach(p => { if (p.textContent.trim()) p.removeAttribute('data-ph'); }));
     nvTagPages(ed);
     ed.addEventListener('focus', () => { RP.last = k; });
     ed.addEventListener('blur', () => { nvTagPages(ed); rpFlush(); });
@@ -168,6 +209,44 @@ function rpMount(host) {
   // (The style's formatter, if it isn't APA, fetched the first time.)
   citeLoad(rpStyle(x)).then(() => { if (RP.id === x.id) rpRenderRefs(); }, () => {});
 }
+const RP_CITE_ICON = '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h10M4 18h6"/></svg>';
+// Pop out: the report large, in a window over the reader; the sidebar's
+// Report tab says where it is. Closed (x or Esc), it's back in the sidebar.
+function rpPopOut() {
+  const x = RP.id && RV.items[RP.id];
+  if (!x || RP.pop) return;
+  rpFlush();
+  const wrap = document.createElement('div');
+  wrap.className = 'np-wrap rp-pop';
+  wrap.innerHTML = '<div class="np-scrim" data-rp-popx></div><div class="np" role="dialog" aria-modal="true" aria-label="Report on ' + esc(x.title || 'the draft') + '">' +
+    '<div class="np-head"><button type="button" class="tb-btn np-x" data-rp-popx aria-label="Close" title="Close (Esc)">' + ICON.x + '</button><h2>Report<small>' + esc(x.title || '') + '</small></h2></div>' +
+    '<div class="rp-popbody"></div></div>';
+  document.body.appendChild(wrap);
+  const side = RP.host;
+  RP.pop = { wrap, body: wrap.querySelector('.rp-popbody'), side, id: x.id };
+  rpMount(RP.pop.body, x);
+  if (side && side.isConnected && side !== RP.pop.body) rpMount(side, x);
+  const ed = RP.eds.summary || Object.values(RP.eds)[0];
+  if (ed) ed.focus();
+}
+function rpPopClose() {
+  if (!RP.pop) return;
+  rpFlush();
+  const { wrap, side, id } = RP.pop;
+  RP.pop = null;
+  wrap.remove();
+  RP.host = null;
+  RP.eds = {};
+  if (side && side.isConnected && side.closest('#rvDet')) rpMount(side, RV.items[id]);
+  else if (side && side.isConnected && SIDE.tab === 'report') rpMount(side);
+}
+document.addEventListener('keydown', ev => {
+  if (RP.pop && ev.key === 'Escape' && !RP.pop.wrap.querySelector('.rp-cite:not([hidden])') && !document.querySelector('.nv-linkbox')) { ev.preventDefault(); ev.stopPropagation(); rpPopClose(); }
+}, true);
+document.addEventListener('click', ev => {
+  if (RP.pop && ev.target.closest('[data-rp-popx]')) { rpPopClose(); return; }
+  if (ev.target.closest('[data-rp-back]')) rpPopClose();
+});
 function rpState(text) { const st = RP.host && RP.host.querySelector('.rp-state'); if (st) rnState(st, text); }
 function rpEdited() {
   rpState('Edited');
@@ -181,7 +260,16 @@ function rpFlush() {
   if (!x || !Object.keys(RP.eds).length) return;
   const r = Object.assign({}, x.report || {});
   let changed = false;
-  Object.entries(RP.eds).forEach(([k, ed]) => { if (!ed.isConnected) return; const md = htmlToMd(ed).trim(); if (md !== String(r[k] || '').trim()) { r[k] = md; changed = true; } });
+  Object.entries(RP.eds).forEach(([k, ed]) => {
+    if (!ed.isConnected) return;
+    const md = htmlToMd(ed).trim();
+    // (Only the headings it started with: nothing written yet.)
+    if (k === 'body' && typeof r.body !== 'string' && !rpHasText(md) && !rpHasText(rpBody(x))) return;
+    if (md !== rpText(x, k).trim() || (k === 'body' && typeof r.body !== 'string')) {
+      r[k] = md; changed = true;
+      if (k === 'body') Object.keys(RP_OLD).forEach(o => delete r[o]);
+    }
+  });
   if (changed) rvSet(x, { report: r });
   rpState('Saved');
 }
@@ -194,27 +282,50 @@ function rpAddPassage(text, pg, note) {
   note = String(note || '').replace(/\s*\n\s*/g, ' ').trim();
   text = String(text || '').replace(/\s+/g, ' ').trim();
   if (!text && !note) return;
-  const secs = rpSections(x.kind).map(s => s[0]);
-  const k = RP.last && secs.includes(RP.last) ? RP.last : secs.includes('major') ? 'major' : secs[0], ed = RP.eds[k];
+  const k = RP.last === 'editor' && RP.eds.editor ? 'editor' : 'body', ed = RP.eds[k];
   if (!ed) return;
   const at = pg ? ' (p. ' + pg + ')' : '';
   const q = text ? '\u201c' + text.replace(/[.,;:]+$/, '') + '\u201d' + at : '';
-  const was = htmlToMd(ed).trim(), point = k === 'major' || k === 'minor';
-  const add = point ? '- ' + (q ? q + (note ? ': ' + note : '') : note + at) : q ? '> ' + q + (note ? '\n\n' + note : '') : note + at;
-  const md = !was ? add : was + (point && /(^|\n)- [^\n]*$/.test(was) ? '\n' : '\n\n') + add;
-  ed.innerHTML = mdToHtml(md);
+  // (Under a heading: the one written under last, or Major comments, or
+  // the last; a point under a heading of comments or points.)
+  const kids = [...ed.children], heads = kids.filter(n => /^H[1-6]$/.test(n.nodeName));
+  let head = null;
+  if (k === 'body' && heads.length) {
+    const r0 = RP.range && ed.contains(RP.range.startContainer) ? RP.range.startContainer : null;
+    const blk = r0 && kids.find(n => n === r0 || n.contains(r0));
+    if (blk) head = heads.filter(h => kids.indexOf(h) <= kids.indexOf(blk)).pop() || null;
+    if (!head) head = heads.find(h => /^(major|main)\b/i.test(h.textContent.trim())) || heads[heads.length - 1];
+  }
+  const end = head ? (kids.slice(kids.indexOf(head) + 1).find(n => /^H[1-6]$/.test(n.nodeName)) || null) : null;
+  const point = head ? /comment|point/i.test(head.textContent) : k === 'body';
+  const add = point ? '1. ' + (q ? q + (note ? ': ' + note : '') : note + at) : q ? '> ' + q + (note ? '\n\n' + note : '') : note + at;
+  const tmp = document.createElement('div');
+  tmp.innerHTML = mdToHtml(add);
+  // (Put after what's under the heading: an empty line taken, a list added to.)
+  let prev = end ? end.previousElementSibling : ed.lastElementChild;
+  if (prev && prev !== head && prev.nodeName === 'P' && !prev.textContent.trim()) { const p2 = prev.previousElementSibling; prev.remove(); prev = p2; }
+  let last;
+  if (point && prev && prev !== head && /^(UL|OL)$/.test(prev.nodeName) && tmp.firstElementChild && tmp.firstElementChild.nodeName === 'OL') {
+    last = tmp.firstElementChild.firstElementChild;
+    prev.appendChild(last);
+  } else {
+    const nodes = [...tmp.childNodes];
+    nodes.forEach(n => ed.insertBefore(n, end));
+    last = nodes.filter(n => n.nodeType === 1).pop();
+  }
   nvEmpty(ed);
   nvTagPages(ed);
   rpFlush();
-  const last = ed.lastElementChild && (ed.lastElementChild.lastElementChild || ed.lastElementChild);
-  if (last) { last.scrollIntoView({ block: 'nearest' }); last.classList.add('rn-new'); setTimeout(() => last.classList.remove('rn-new'), 1400); }
-  toast('Added to ' + ((rpSections(x.kind).find(s => s[0] === k) || [])[1] || 'the report') + at, 2200);
+  if (last) { last = last.lastElementChild && last.nodeName !== 'LI' ? last.lastElementChild : last; last.scrollIntoView({ block: 'nearest' }); last.classList.add('rn-new'); setTimeout(() => last.classList.remove('rn-new'), 1400); }
+  toast('Added to ' + (head ? head.textContent.trim() : k === 'editor' ? 'what\u2019s for the editor' : 'the report') + at, 2200);
 }
 // The report as text: formatted and plain, one copy; the authors' (or the
 // person's), or what's for the editor (peer reviews).
-const rpPlain = md => notesPlain(String(md || '')).replace(/^>\s?/gm, '').replace(/\*\*([^*\n]+)\*\*/g, '$1').replace(/(^|[^\w*])[*_]([^*_\n]+)[*_](?!\w)/g, '$1$2').replace(/\\([\\`*_{}\[\]()#+\-.!>])/g, '$1');
+const rpPlain = md => mdListLabels(notesPlain(String(md || ''))).replace(/^>\s?/gm, '').replace(/\*\*([^*\n]+)\*\*/g, '$1').replace(/(^|[^\w*])[*_]([^*_\n]+)[*_](?!\w)/g, '$1$2').replace(/\\([\\`*_{}\[\]()#+\-.!>])/g, '$1');
+// (A section with no words in it, an empty point, say, isn't in it.)
+const rpHasText = md => /[\p{L}\p{N}]/u.test(rpPlain(String(md || '').replace(/^#{1,6}\s.*$/gm, '')));
 function rpDoc(x, forEd) {
-  const r = x.report || {}, all = rpSections(x.kind), secs = all.filter(([k]) => forEd ? k === 'editor' : k !== 'editor');
+  const r = x.report || {};
   const head = forEd ? 'For the editor' : x.kind === 'peer' ? 'Referee report' : x.kind === 'editorial' ? 'Decision' : 'Comments';
   const plain = [], html = [];
   const line = (t, tag) => { plain.push(t); html.push('<' + tag + '>' + esc(t) + '</' + tag + '>'); };
@@ -223,14 +334,15 @@ function rpDoc(x, forEd) {
   if (meta) line(meta.charAt(0).toUpperCase() + meta.slice(1), 'p');
   // (A referee's recommendation goes to the editor; an editor's decision in the letter.)
   if (x.decision && (x.kind === 'editorial' ? !forEd : forEd)) line((x.kind === 'editorial' ? 'Decision: ' : 'Recommendation: ') + RV_DEC[x.decision], 'p');
-  secs.forEach(([k, name]) => {
-    const md = String(r[k] || '').trim();
-    if (!md) return;
+  // (A heading with nothing under it isn't in it.)
+  const parts = forEd ? [{ head: '', md: String(r.editor || '').trim() }] : rpChunks(rpBody(x));
+  const kept = parts.filter(c => rpHasText(c.md));
+  kept.forEach(c => {
     plain.push('');
-    if (!forEd) { plain.push(name); html.push('<h4>' + esc(name) + '</h4>'); }
-    plain.push(rpPlain(md));
+    if (c.head) { plain.push(rpPlain(c.head)); html.push(mdToHtml('## ' + c.head)); }
+    plain.push(rpPlain(c.md));
     // (Pages as words, not the reader's links to them.)
-    html.push(mdToHtml(md).replace(/<span class="pl"[^>]*>([^<]*)<\/span>/g, '$1'));
+    html.push(htmlListTypes(mdToHtml(c.md)).replace(/<span class="pl"[^>]*>([^<]*)<\/span>/g, '$1'));
   });
   // (The works cited, in the report's style, hanging-indented.)
   const refs = forEd ? [] : rpRefs(x);
@@ -239,7 +351,7 @@ function rpDoc(x, forEd) {
     html.push('<h4>References</h4>');
     refs.forEach(f => { plain.push(f.text); html.push('<p style="padding-left:2em;text-indent:-2em">' + f.html + '</p>'); });
   }
-  return { plain: plain.join('\n').replace(/\n{3,}/g, '\n\n').trim() + '\n', html: html.join('\n'), empty: !secs.some(([k]) => String(r[k] || '').trim()) };
+  return { plain: plain.join('\n').replace(/\n{3,}/g, '\n\n').trim() + '\n', html: html.join('\n'), empty: !kept.length };
 }
 function rpCopy(forEd, x) {
   rpFlush();
@@ -251,6 +363,21 @@ function rpCopy(forEd, x) {
 }
 document.addEventListener('click', ev => {
   if (!RP.host || !RP.host.contains(ev.target)) return;
+  const fm = ev.target.closest('[data-rp-fmt]');
+  if (fm && fm.dataset.rpFmt === 'pop') { rpPopOut(); return; }
+  if (fm) {
+    const ed = RP.eds[RP.last] || Object.values(RP.eds)[0];
+    if (!ed) return;
+    if (document.activeElement !== ed) {
+      ed.focus();
+      const s = getSelection();
+      s.removeAllRanges();
+      if (RP.range && ed.contains(RP.range.startContainer)) s.addRange(RP.range);
+      else { const rg = document.createRange(); rg.selectNodeContents(ed); rg.collapse(false); s.addRange(rg); }
+    }
+    nvCommand(ed, fm.dataset.rpFmt);
+    return;
+  }
   const b = ev.target.closest('[data-rp]');
   if (b) { const w = b.dataset.rp; if (w === 'cite') rpCiteOpen(); else if (w === 'pdf') rpPdf(); else rpCopy(w === 'copyEd'); return; }
   const un = ev.target.closest('[data-rp-unref]'), x = RP.id && RV.items[RP.id];
@@ -281,7 +408,7 @@ document.addEventListener('keydown', ev => {
 });
 document.addEventListener('change', ev => {
   const s = ev.target.closest && ev.target.closest('[data-rp-dec]'), x = RP.id && RV.items[RP.id];
-  if (s && x) { rvSet(x, { decision: s.value }); rvBar(); return; }
+  if (s && x) { rvSet(x, { decision: s.value }); return; }
   const st = ev.target.closest && ev.target.closest('[data-rp-style]');
   if (st && x) {
     rpSetReport(x, { style: st.value });
@@ -290,7 +417,7 @@ document.addEventListener('change', ev => {
   }
 });
 // (The report's buttons keep the caret where it was.)
-document.addEventListener('mousedown', ev => { if (RP.host && RP.host.contains(ev.target) && ev.target.closest('[data-rp], [data-rp-cite], [data-rp-found], [data-rp-online], [data-rp-unref]')) ev.preventDefault(); });
+document.addEventListener('mousedown', ev => { if (RP.host && RP.host.contains(ev.target) && ev.target.closest('[data-rp], [data-rp-fmt], [data-rp-cite], [data-rp-found], [data-rp-online], [data-rp-unref]')) ev.preventDefault(); });
 /* ---- works cited */
 // Cite, as the notes' Cite does: a work in your library, or one found
 // online by the words typed (only those are sent, and only when you ask);
@@ -355,8 +482,7 @@ function rpInsertCite(snap) {
   const x0 = RP.id && RV.items[RP.id];
   if (!x0 || !snap) return;
   const x = rpSetReport(x0, { cites: Object.assign({}, (x0.report && x0.report.cites) || {}, { [snap.k]: snap }) });
-  const secs = rpSections(x.kind).map(s => s[0]);
-  const k = RP.last && RP.eds[RP.last] ? RP.last : secs.includes('major') ? 'major' : secs[0], ed = RP.eds[k];
+  const k = RP.last && RP.eds[RP.last] ? RP.last : 'body', ed = RP.eds[k];
   rpCiteClose();
   if (ed) {
     ed.focus();
@@ -444,6 +570,8 @@ const rpWin = s => [...String(s)].map(ch => {
   return b && b.charCodeAt(0) < 256 ? b : '?';
 }).join('');
 // Blocks from the report's HTML: { runs: [{ t, b, i }], size, indent, hang, bullet, before }.
+// (How many lists a list is in.)
+const rpDepth = n => { let d = 0; for (let p = n.parentElement; p; p = p.parentElement) if (/^(OL|UL)$/.test(p.nodeName)) d++; return d; };
 function rpBlocks(html) {
   const body = new DOMParser().parseFromString('<body>' + html + '</body>', 'text/html').body, out = [];
   const runs = (n, b, i, acc) => {
@@ -460,7 +588,7 @@ function rpBlocks(html) {
     if (nm === 'H3' || nm === 'H1' || nm === 'H2') out.push({ runs: runs(c, true, false, []), size: 15, before: out.length ? 14 : 0, indent });
     else if (/^H[4-6]$/.test(nm)) out.push({ runs: runs(c, true, false, []), size: 12, before: 14, indent });
     else if (nm === 'UL' || nm === 'OL') [...c.children].forEach((li, j) => {
-      out.push({ runs: runs(li, false, quote, []), indent: indent + 18, bullet: nm === 'OL' ? (j + 1) + '.' : '\u2022', before: 4 });
+      out.push({ runs: runs(li, false, quote, []), indent: indent + 18, bullet: nm === 'OL' ? listLabel((parseInt(c.getAttribute('start'), 10) || 1) + j, rpDepth(c)) : '\u2022', before: 4 });
       [...li.children].filter(k => /^(UL|OL)$/.test(k.nodeName)).forEach(k => walk({ children: [k] }, indent + 18, quote));
     });
     else if (nm === 'BLOCKQUOTE') walk(c, indent + 18, quote);
@@ -528,8 +656,7 @@ const RP_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 4.5H6.
 function rpPointFor(text) {
   const x = V.entry && V.entry.review && RV.items[V.entry.review.id];
   if (!x || !text) return null;
-  const r = x.report || {};
-  return rpSections(x.kind).map(s => s[0]).find(k => rpHas(r[k] || '', text)) || null;
+  return rpSections(x.kind).map(s => s[0]).find(k => rpHas(rpText(x, k), text)) || null;
 }
 function rpShowPoint(text) {
   const k = rpPointFor(text);
@@ -588,7 +715,7 @@ async function rpGoMark(pg, quote) {
   }
 }
 
-// Report or notes, from the draft's bar.
+// Report or notes, for a draft.
 function rvShowSide(tab) {
   if (tab === 'notes') { toggleReaderNotes(); return; }
   if (!sideOpen()) toggleSide(true);
@@ -659,6 +786,8 @@ function showReviews() {
   const v = $('#reviews');
   v.hidden = false;
   document.documentElement.classList.add('rv-open');
+  // (Notes or a report written in the reader meanwhile: drawn again.)
+  $('#rvDet').dataset.tab = '';
   // (Its sidebar as the library's left it; the list first on a phone.)
   v.dataset.view = 'list';
   v.classList.remove('side-open');
@@ -671,6 +800,7 @@ function showReviews() {
   if (add) add.focus({ preventScroll: true });
 }
 function hideReviews() {
+  rvReaderFresh();
   $('#reviews').hidden = true;
   document.documentElement.classList.remove('rv-open');
 }
@@ -709,8 +839,8 @@ const RV_COLS = [
   { k: 'title', name: 'Draft' }, { k: 'kind', name: 'Kind' }, { k: 'name', name: 'Name' },
   { k: 'due', name: 'Due' }, { k: 'decision', name: 'Decision' },
 ];
-function rvShown() {
-  const v = RV.view;
+const rvShown = () => rvShownIn(RV.view);
+function rvShownIn(v) {
   let list = rvLive().filter(x => v === 'done' ? !!x.done : !x.done);
   if (RV_KINDS[v]) list = list.filter(x => x.kind === v);
   else if (v.startsWith('g:')) list = list.filter(x => (x.groups || []).includes(v.slice(2)));
@@ -729,8 +859,7 @@ function rvDueText(x) {
 }
 const rvNameText = x => [x.name, rvJournal(x.kind) && x.round ? 'round ' + x.round : ''].filter(Boolean).join(', ');
 function rvViewName() {
-  const v = RV.view;
-  return v === 'done' ? 'Done' : RV_KINDS[v] ? RV_KINDS[v].name : v.startsWith('g:') ? ((RV.groups[v.slice(2)] || {}).name || 'Group') : 'All reviews';
+  return rvViewNameOf(RV.view);
 }
 function rvRender() {
   rvSwitch();
@@ -770,7 +899,7 @@ function rvSideAway() {
 function rvRenderSide() {
   const side = $('#rvSide'), live = rvLive(), open = live.filter(x => !x.done);
   rvSyncSide();
-  const row = (v, name, n, cls) => '<button type="button" class="rv-g' + (RV.view === v ? ' on' : '') + (cls ? ' ' + cls : '') + '" data-rv-view="' + esc(v) + '"' + (RV.view === v ? ' aria-current="true"' : '') + '><span class="nm">' + esc(name) + '</span><span class="n">' + (n || '') + '</span></button>';
+  const row = (v, name, n, cls) => '<button type="button" class="rv-g' + (RV.view === v ? ' on' : '') + (cls ? ' ' + cls : '') + '" data-rv-view="' + esc(v) + '"' + (RV.view === v ? ' aria-current="true"' : '') + '>' + rvViewIcon(v) + '<span class="nm">' + esc(name) + '</span><span class="n">' + (n || '') + '</span></button>';
   let h = row('all', 'All reviews', open.length);
   h += '<div class="rv-h">Kinds</div>';
   Object.entries(RV_KINDS).forEach(([k, d]) => { h += row(k, d.name, open.filter(x => x.kind === k).length, 'k-' + d.cls); });
@@ -784,14 +913,13 @@ function rvRenderList() {
   const shown = rvShown(), g = RV.view.startsWith('g:') && RV.groups[RV.view.slice(2)];
   if (RV.sel && !shown.some(x => x.id === RV.sel)) RV.sel = null;
   // (The list's name in the bar, as the library's first tab.)
-  $('#rvTabName').textContent = rvViewName();
-  $('#rvTabCt').textContent = shown.length ? shown.length.toLocaleString() : '';
+  rvRenderTabs();
   let h = '<div class="rv-head"><h2 class="rv-vname">' + esc(rvViewName()) + '</h2>';
   if (g) h += '<button type="button" class="btn" data-rv-act="grename">Rename</button><button type="button" class="btn" data-rv-act="gdelete">Delete group</button>';
   h += '</div>';
   if (!shown.length) {
     const any = rvLive().length;
-    h += '<div class="rv-empty"><p>' + (RV.view === 'done' ? 'Reviews you mark Done are kept here, with their PDFs.' : g ? 'No drafts in this group yet. Drag one here, or add it in its details.' : any ? 'No drafts here.' : 'Drafts you\u2019re asked to comment on: manuscripts you referee or handle as editor, and your students\u2019 and colleagues\u2019 work.') + '</p>' +
+    h += '<div class="rv-empty"><p>' + (RV.view === 'done' ? 'Reviews you mark Done are kept here, with their PDFs.' : g ? 'No drafts in this group yet. Drag one here, or add it in its details.' : any ? 'No drafts here.' : 'Drafts you\u2019re asked to comment on: manuscripts you referee or handle as editor, drafts you give feedback on, and those you supervise.') + '</p>' +
       (RV.view === 'done' ? '' : '<p class="rv-drop-hint">Add a draft (a PDF), or drop one here.</p>') + '</div>';
     $('#rvList').innerHTML = h;
     return;
@@ -813,47 +941,203 @@ function rvRenderList() {
 }
 // The details of the one picked, below the list: everything about it
 // changed here, at once.
+// A draft's details, as a publication's are in the library: what's
+// written reads as text, and a tap on it opens it to change (Return or
+// leaving it keeps it; Esc doesn't). Kind and decision are menus that
+// read as words; groups are chips, as keywords are, with + Group.
+const RV_ICON = '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8.5L19 7.5V21H6z"/><path d="M14.5 3v4.5H19"/><path d="M9 14l2.2 2.2L16 11.5"/></svg>';
+// The details pane: Details, Notes or Report, as its switch says. Notes
+// and the report open there are left as they are while written in (only
+// another draft, or the switch, draws them again).
+const RVN = { ed: null, id: null, t: 0 };
+const RV_DTABS = [['details', 'Details'], ['notes', 'Notes'], ['report', 'Report']];
+function rvDetFlush() {
+  if (RP.host && RP.host.closest && RP.host.closest('#rvDet')) rpFlush();
+  rvNotesFlush();
+}
 function rvRenderDetail() {
-  const det = $('#rvDet'), x = RV.sel && RV.items[RV.sel];
+  const det = $('#rvDet'), x = RV.sel && RV.items[RV.sel], tab = RV.dtab;
+  if (x && det.dataset.id === x.id && tab !== 'details' && det.dataset.tab === tab && det.querySelector('.rv-dbody')) return;
+  rvDetFlush();
+  if (x && tab !== 'details') {
+    det.hidden = false;
+    det.dataset.id = x.id;
+    det.dataset.tab = tab;
+    det.innerHTML = rvDetHead() + '<div class="rv-dbody rv-d' + tab + '"></div>';
+    const body = det.querySelector('.rv-dbody');
+    if (tab === 'notes') rvNotesMount(body, x); else rpMount(body, x);
+    return;
+  }
+  det.dataset.tab = 'details';
   // (A field being typed in keeps its place and what's typed: put back
   // after.)
   const a = document.activeElement, keep = x && det.dataset.id === x.id && det.contains(a) && a.id && a.tagName === 'INPUT' ? { id: a.id, v: a.value, s: a.selectionStart, e: a.selectionEnd } : null;
+  if (!x || det.dataset.id !== x.id) RV.edit = null;
   det.hidden = !x;
   det.dataset.id = x ? x.id : '';
   if (!x) { det.innerHTML = ''; return; }
-  const choice = (name, opts, cur) => '<span class="rv-choice" role="radiogroup" aria-label="' + esc(name) + '">' + opts.map(([v, label]) =>
-    '<button type="button" role="radio" aria-checked="' + (v === cur) + '" data-rv-set="' + esc(name.toLowerCase()) + '" data-v="' + esc(v) + '"' + (v === cur ? ' class="on"' : '') + '>' + esc(label) + '</button>').join('') + '</span>';
-  const names = [...new Set(rvLive().filter(y => y.name && rvJournal(y.kind) === rvJournal(x.kind)).map(y => y.name))].sort();
-  const j = rvJournal(x.kind), grps = rvGroups();
-  let h = '<div class="rv-det-l">' + rvBadge(x.kind) +
-    '<input class="rv-title-in" id="rvTitleIn" data-rv-field="title" value="' + esc(x.title || '') + '" placeholder="Title" aria-label="Title">' +
-    '<div class="rv-fields">' +
-    '<span class="rv-lab">Kind</span>' + choice('Kind', Object.entries(RV_KINDS).map(([k, d]) => [k, d.name]), x.kind) +
-    '<label class="rv-lab" for="rvNameIn">' + (j ? 'Journal' : 'Name') + '</label><span><input id="rvNameIn" data-rv-field="name" list="rvNames" value="' + esc(x.name || '') + '" placeholder="' + (j ? 'Ergo, No\u00fbs\u2026' : 'Whose draft') + '"><datalist id="rvNames">' + names.map(n => '<option value="' + esc(n) + '">').join('') + '</datalist></span>';
-  if (j) h += '<label class="rv-lab" for="rvMsIn">Manuscript</label><span class="rv-pair"><input id="rvMsIn" data-rv-field="ms" value="' + esc(x.ms || '') + '" placeholder="Number"><label for="rvRoundIn">Round</label><input id="rvRoundIn" class="rv-round" data-rv-field="round" inputmode="numeric" value="' + esc(x.round || '') + '" placeholder="1"></span>';
-  h += '<label class="rv-lab" for="rvDueIn">Due</label><span><input type="date" id="rvDueIn" data-rv-field="due" value="' + esc(x.due || '') + '"></span>';
-  if (j) h += '<span class="rv-lab">' + (x.kind === 'editorial' ? 'Decision' : 'Recommend') + '</span>' + choice('Decision', [['', 'Not decided']].concat(rvDecisions(x.kind).map(d => [d, RV_DEC[d]])), x.decision || '');
-  h += '<span class="rv-lab">Groups</span><span class="rv-chips">' + (grps.length ? grps.map(g => {
-    const on = (x.groups || []).includes(g.id);
-    return '<button type="button" class="rv-chip' + (on ? ' on' : '') + '" aria-pressed="' + on + '" data-rv-group="' + esc(g.id) + '">' + esc(g.name) + '</button>';
-  }).join('') : '<span class="rv-hint">None yet: make one in the sidebar.</span>') + '</span>';
-  h += '</div></div><div class="rv-det-r">' +
-    '<p class="rv-file">' + (RV.up.get(x.id) ? esc(RV.up.get(x.id)) : x.fileId ? 'PDF in LibLande \u203a Reviews \u203a ' + esc(rvFolderName(x.kind)) : 'No PDF') + '</p>' +
-    (x.fileId ? '<button type="button" class="btn primary" data-rv-act="read">Read</button>' : '') +
+  const j = rvJournal(x.kind), ed = RV.edit;
+  const val = (k, text, empty, label) => '<button type="button" class="rv-val' + (text ? '' : ' empty') + '" data-rv-edit="' + k + '" aria-label="' + esc(label + (text ? ': ' + text : '')) + '" title="' + esc('Change the ' + label.toLowerCase()) + '">' + esc(text || empty) + '</button>';
+  const pick = (k, label, opts, cur, cls) => '<span class="rv-pick' + (cls ? ' ' + cls : '') + '"><select data-rv-pick="' + k + '" aria-label="' + esc(label) + '">' +
+    opts.map(([v, n]) => '<option value="' + esc(v) + '"' + (v === cur ? ' selected' : '') + '>' + esc(n) + '</option>').join('') + '</select>' + ICON.chev + '</span>';
+  const names = [...new Set(rvLive().filter(y => y.name && rvJournal(y.kind) === j).map(y => y.name))].sort();
+  // (Its PDF's first page, as the library's details have; Read on a tap.)
+  let h = rvDetHead() + '<div class="rv-dbody rv-dmain">' + (x.fileId ? '<button type="button" class="thumb rv-thumb" data-rv-act="read" title="Read it">' + thumbBox(x.fileId) + '</button>' : '') +
+    '<div class="rv-det-l"><div class="rv-kind">' + pick('kind', 'Kind', Object.entries(RV_KINDS).map(([k, d]) => [k, d.name]), x.kind, 'rv-badge ' + (RV_KINDS[x.kind] || RV_KINDS.colleague).cls) + '</div>';
+  h += ed === 'title' ? '<input class="rv-title-in" id="rvTitleIn" data-rv-field="title" value="' + esc(x.title || '') + '" placeholder="Title" aria-label="Title">'
+    : '<h2 class="rv-title">' + val('title', x.title, 'Untitled draft', 'Title') + '</h2>';
+  h += '<div class="rv-fields">';
+  h += '<span class="rv-lab">' + (j ? 'Journal' : 'Name') + '</span><span>' + (ed === 'name'
+    ? '<input id="rvNameIn" data-rv-field="name" list="rvNames" value="' + esc(x.name || '') + '" placeholder="' + (j ? 'Ergo, No\u00fbs\u2026' : 'Whose draft') + '"><datalist id="rvNames">' + names.map(n => '<option value="' + esc(n) + '">').join('') + '</datalist>'
+    : val('name', x.name, j ? 'Add the journal' : 'Add whose it is', j ? 'Journal' : 'Name')) + '</span>';
+  if (j) h += '<span class="rv-lab">Manuscript</span><span class="rv-pair">' + (ed === 'ms'
+    ? '<input id="rvMsIn" data-rv-field="ms" value="' + esc(x.ms || '') + '" placeholder="Number" aria-label="Manuscript number"><label for="rvRoundIn">Round</label><input id="rvRoundIn" class="rv-round" data-rv-field="round" inputmode="numeric" value="' + esc(x.round || '') + '" placeholder="1">'
+    : val('ms', [x.ms, x.round ? 'round ' + x.round : ''].filter(Boolean).join(', '), 'Add its number and round', 'Manuscript')) + '</span>';
+  h += '<span class="rv-lab">Due</span><span>' + (ed === 'due'
+    ? '<input type="date" id="rvDueIn" data-rv-field="due" value="' + esc(x.due || '') + '" aria-label="Due">'
+    : val('due', x.due ? rvDueText(x) : '', 'Add when it\u2019s due', 'Due')) + '</span>';
+  if (j) h += '<span class="rv-lab">' + (x.kind === 'editorial' ? 'Decision' : 'Recommend') + '</span><span>' + pick('decision', x.kind === 'editorial' ? 'Decision' : 'Recommendation', [['', 'Not decided']].concat(rvDecisions(x.kind).map(d => [d, RV_DEC[d]])), x.decision || '') + '</span>';
+  h += '</div>';
+  // (Groups: as keywords are, each to its list; + Group to put it in one, or make one.)
+  const mine = rvGroups().filter(g => (x.groups || []).includes(g.id));
+  h += '<div class="chips rv-gchips">' + mine.map(g => '<span class="chip grp-chip rv-gchip"><button type="button" data-rv-goto="g:' + esc(g.id) + '" title="Open the group">' + esc(g.name) + '</button><button type="button" class="rv-gx" data-rv-ungroup="' + esc(g.id) + '" aria-label="Take it out of ' + esc(g.name) + '" title="Take it out of the group">\u00d7</button></span>').join('') +
+    (ed === 'group' ? '<span class="kw-add-wrap"><input class="kw-add-input" id="rvGroupIn" list="rvGroupList" placeholder="A group, or a new one" aria-label="Put it in a group" autocomplete="off"><datalist id="rvGroupList">' + rvGroups().filter(g => !mine.includes(g)).map(g => '<option value="' + esc(g.name) + '">').join('') + '</datalist></span>'
+      : '<button type="button" class="chip kw-add" data-rv-edit="group" title="Put it in a group (a class, your supervisees, a journal)">+ Group</button>') + '</div>';
+  h += '</div><div class="rv-det-r">' +
+    (x.fileId ? '<button type="button" class="btn primary" data-rv-act="read">' + ICON.read + '<span>Read</span></button>' : '') +
+    (rpDoc(x, false).empty ? '' : '<button type="button" class="btn" data-rv-act="copyrep">' + ICON.copy + '<span>Copy the report</span></button><button type="button" class="btn" data-rv-act="pdfrep">' + ICON.download + '<span>PDF of the report</span></button>') +
+    '<button type="button" class="btn" data-rv-act="done">' + ICON.check + '<span>' + (x.done ? 'Not done' : 'Done') + '</span></button>' +
+    '<button type="button" class="btn quiet" data-rv-act="remove">' + ICON.x + '<span>Remove</span></button>' +
     rvWritten(x) +
-    (rpDoc(x, false).empty ? '' : '<button type="button" class="btn" data-rv-act="copyrep">Copy the report</button><button type="button" class="btn" data-rv-act="pdfrep">PDF of the report</button>') +
-    '<button type="button" class="btn" data-rv-act="done">' + (x.done ? 'Not done' : 'Done') + '</button>' +
-    '<button type="button" class="btn quiet" data-rv-act="remove">Remove</button>' +
-    '</div>';
+    '<p class="rv-file">' + (RV.up.get(x.id) ? esc(RV.up.get(x.id)) : x.fileId ? 'PDF in LibLande \u203a Reviews \u203a ' + esc(rvFolderName(x.kind)) : 'No PDF') + '</p>' +
+    '</div></div>';
   det.innerHTML = h;
-  if (keep) {
-    const f = document.getElementById(keep.id);
-    if (f) { f.value = keep.v; f.focus({ preventScroll: true }); try { f.setSelectionRange(keep.s, keep.e); } catch (err) { /* (a date) */ } }
+  rvThumbs(det);
+  const f = keep && document.getElementById(keep.id);
+  if (f) { f.value = keep.v; f.focus({ preventScroll: true }); try { f.setSelectionRange(keep.s, keep.e); } catch (err) { /* (a date) */ } }
+  else if (ed) { const i = det.querySelector('input'); if (i) { i.focus({ preventScroll: true }); try { i.select(); } catch (err) { /* (a date) */ } } }
+}
+function rvDetHead() {
+  return '<div class="rv-dhead"><div class="seg rv-dseg" role="radiogroup" aria-label="Show">' +
+    RV_DTABS.map(([k, n]) => '<button type="button" role="radio" aria-checked="' + (RV.dtab === k) + '" data-rv-dtab="' + k + '">' + n + '</button>').join('') + '</div></div>';
+}
+function rvDetTab(k) {
+  if (!RV_DTABS.some(t => t[0] === k) || RV.dtab === k) return;
+  rvDetFlush();
+  RV.dtab = k;
+  store.set('rvDetTab', k);
+  RV.edit = null;
+  $('#rvDet').dataset.tab = '';
+  rvRenderDetail();
+}
+// (The thumbnail, from Drive, as the library's.)
+function rvThumbs(det) {
+  const el = det.querySelector('[data-thumb]');
+  const id = el && el.dataset.thumb;
+  if (!id || THUMBS.has(id) || !gs) return;
+  callServer('getThumbnails', [id]).catch(() => ({})).then(map => {
+    THUMBS.set(id, (map && map[id]) || null);
+    const now = det.querySelector('[data-thumb="' + CSS.escape(id) + '"]');
+    if (now) now.outerHTML = thumbBox(id);
+  });
+}
+// A draft's own notes, in the details pane: as in the reader, kept with it.
+function rvNotesMount(host, x) {
+  const fb = (k, title, icon) => '<button type="button" data-rvn-fmt="' + k + '" title="' + esc(title) + '" aria-label="' + esc(title) + '">' + icon + '</button>';
+  const fi = d => '<svg class="i" viewBox="0 0 24 24" aria-hidden="true">' + d + '</svg>';
+  host.innerHTML = '<div class="rn-tools rp-fmt">' + NV_TOP(fb, '<span class="rn-sep"></span>') + NV_LISTS(fb, fi) + '<span class="rn-state rv-nstate" aria-live="polite" data-ok>Saved</span></div>' +
+    '<div class="rp-edit notes-rich rv-nedit" role="textbox" aria-multiline="true" aria-label="Your notes on the draft" data-placeholder="Your own notes on the draft: never in the report\u2026"></div>';
+  const ed = host.querySelector('.rv-nedit'), st = host.querySelector('.rv-nstate');
+  Object.assign(RVN, { ed, id: x.id });
+  noteEditor(ed, x.notes || '', () => { rnState(st, 'Edited'); clearTimeout(RVN.t); RVN.t = setTimeout(rvNotesFlush, 1200); });
+  nvTagPages(ed);
+  ed.addEventListener('blur', rvNotesFlush);
+}
+function rvNotesFlush() {
+  clearTimeout(RVN.t);
+  const ed = RVN.ed, x = RVN.id && RV.items[RVN.id];
+  if (!ed || !ed.isConnected || !x) return;
+  const md = htmlToMd(ed).trim();
+  if (md !== String(x.notes || '').trim()) rvSet(x, { notes: md });
+  const st = ed.parentElement && ed.parentElement.querySelector('.rv-nstate');
+  if (st) rnState(st, 'Saved');
+}
+// (Back in the reader: its notes and report drawn again from what the
+// details pane kept, so neither is left showing what was there before.)
+function rvReaderFresh() {
+  rvDetFlush();
+  const e = V.entry && V.entry.review ? rvByKey(V.entry.k) : null;
+  if (!e) return;
+  if (rnFor(e) && RN.host) { RN.ed = null; rnMount(RN.host, e, RN.where); }
+  if (RP.host && (!RP.host.isConnected || RP.host.closest('#rvDet')) && !RP.pop) { RP.host = null; if (SIDE.tab === 'report' && sideOpen()) rpMount($('#vSideBody')); }
+}
+// (Open to change: one field at a time.)
+function rvEdit(k) {
+  RV.edit = k;
+  rvRenderDetail();
+}
+function rvEditDone() {
+  if (!RV.edit) return;
+  RV.edit = null;
+  rvRenderDetail();
+  const b = $('#rvDet .rv-val, #rvDet [data-rv-edit]');
+  if (b && document.activeElement === document.body) b.focus({ preventScroll: true });
+}
+// + Group: an existing group by its name, or a new one made.
+function rvGroupByName(x, name) {
+  name = String(name || '').trim();
+  if (!name || !x) return;
+  let g = rvGroups().find(y => y.name.toLowerCase() === name.toLowerCase());
+  if (!g) { g = { id: rvId(), name, order: rvGroups().length }; rvPut(g, 'groups'); }
+  rvToGroup(RV.items[x.id] || x, g.id, true);
+}
+
+/* ---- tabs */
+// The sidebar's lists open as tabs, as the library's groups do: All
+// reviews first, always there; the others closed with their x.
+function rvTabOk(v) {
+  return v === 'done' || !!RV_KINDS[v] || (v.startsWith('g:') && rvGroups().some(g => 'g:' + g.id === v));
+}
+function rvOpenView(v) {
+  RV.view = v;
+  store.set('rvView', v);
+  if (v !== 'all' && !RV.tabs.includes(v)) { RV.tabs.push(v); store.set('rvTabs', RV.tabs); }
+  rvRender();
+}
+function rvCloseTab(v) {
+  RV.tabs = RV.tabs.filter(t => t !== v);
+  store.set('rvTabs', RV.tabs);
+  if (RV.view === v) { RV.view = 'all'; store.set('rvView', 'all'); }
+  rvRender();
+}
+const rvViewIcon = v => v === 'all' ? RV_ICON : v === 'done' ? ICON.check : RV_KINDS[v] ? '<span class="rv-dot ' + RV_KINDS[v].cls + '" aria-hidden="true"></span>' : ICON.folder;
+function rvViewNameOf(v) {
+  return v === 'done' ? 'Done' : RV_KINDS[v] ? RV_KINDS[v].name : v.startsWith('g:') ? ((RV.groups[v.slice(2)] || {}).name || 'Group') : 'All reviews';
+}
+function rvRenderTabs() {
+  const box = $('#reviews .rv-tabs');
+  if (!box) return;
+  RV.tabs = RV.tabs.filter(rvTabOk);
+  if (RV.view !== 'all' && !RV.tabs.includes(RV.view) && rvTabOk(RV.view)) RV.tabs.push(RV.view);
+  store.set('rvTabs', RV.tabs);
+  const n = v => rvShownIn(v).length;
+  const tab = (v, x) => '<button type="button" class="tab rv-tab" role="tab" data-rv-tab="' + esc(v) + '" aria-selected="' + (RV.view === v) + '" title="' + esc(rvViewNameOf(v)) + '">' + rvViewIcon(v) +
+    '<span class="nm">' + esc(rvViewNameOf(v)) + '</span><span class="ct">' + (n(v) ? n(v).toLocaleString() : '') + '</span>' +
+    (x ? '<span class="tab-x" data-rv-close="' + esc(v) + '" role="button" aria-label="Close ' + esc(rvViewNameOf(v)) + '" title="Close">' + ICON.x + '</span>' : '') + '</button>';
+  const was = box.scrollLeft;
+  box.innerHTML = tab('all', false) + RV.tabs.map(v => tab(v, true)).join('');
+  box.scrollLeft = was;
+  const cur = box.querySelector('[aria-selected="true"]');
+  // (The chosen tab brought into view, as the library's are: only if it's out.)
+  if (cur) {
+    const b = box.getBoundingClientRect(), r = cur.getBoundingClientRect();
+    if (r.left < b.left) box.scrollLeft -= b.left - r.left + 8;
+    else if (r.right > b.right) box.scrollLeft += r.right - b.right + 8;
   }
 }
 // (What's written so far: notes, and the report's sections.)
 function rvWritten(x) {
-  const r = x.report || {}, secs = rpSections(x.kind).filter(([k]) => String(r[k] || '').trim()).map(s => s[1]);
+  const r = x.report || {}, secs = rpChunks(rpBody(x)).filter(c => rpHasText(c.md)).map(c => c.head || 'written').concat(rpHasText(r.editor) ? ['for the editor'] : []);
   const n = Object.keys(r.cites || {}).length;
   const bits = [String(x.notes || '').trim() ? 'Notes' : '', secs.length ? 'Report: ' + secs.join(', ') : 'No report yet', n ? n + (n === 1 ? ' work cited' : ' works cited') : ''].filter(Boolean);
   return '<p class="rv-file rv-written">' + esc(bits.join(' \u00b7 ')) + '</p>';
@@ -877,18 +1161,101 @@ async function rvSetKind(x, kind) {
 }
 // A PDF added as a draft: kept at once, its PDF uploaded to its kind's
 // folder meanwhile.
-async function rvAddFile(file) {
-  if (!file) return;
-  if (!/\.pdf$/i.test(file.name || '') && file.type !== 'application/pdf') { toast('Only PDFs can be added as drafts.', 4000); return; }
+// Add: a sheet with the draft's details, its PDF chosen (or dropped on it,
+// or on the list), or none yet. Added, its PDF goes to its kind's folder.
+const RVA = { file: null, wrap: null, auto: '' };
+function rvAddFile(file) {
+  if (file && !/\.pdf$/i.test(file.name || '') && file.type !== 'application/pdf') { toast('Only PDFs can be added as drafts.', 4000); return; }
+  if (RVA.wrap && RVA.wrap.isConnected) { rvAddSetFile(file); return; }
+  rvAddSheet(file);
+}
+const rvTitleOf = name => String(name || '').replace(/\.pdf$/i, '').replace(/[_]+/g, ' ').trim();
+function rvAddSheet(file) {
+  rvAddClose();
   const v = RV.view, kind = RV_KINDS[v] ? v : store.get('rvLastKind', 'peer');
-  const g = v.startsWith('g:') ? [v.slice(2)] : [];
-  const x = { id: rvId(), kind, title: String(file.name || 'Draft').replace(/\.pdf$/i, '').replace(/[_]+/g, ' ').trim(), name: '', ms: '', round: '', due: '', added: Date.now(), done: null, decision: '', groups: g, fileId: null, fileName: file.name || 'Draft.pdf' };
-  if (v === 'done') RV.view = 'all';
+  const g0 = v.startsWith('g:') ? v.slice(2) : '';
+  const wrap = document.createElement('div');
+  wrap.className = 'rv-add-wrap';
+  wrap.innerHTML = '<div class="np-scrim" data-rva-x></div><form class="rv-add" role="dialog" aria-modal="true" aria-labelledby="rvAddH" novalidate>' +
+    '<div class="rv-add-head"><h2 id="rvAddH">Add a draft</h2><button type="button" class="tb-btn" data-rva-x aria-label="Close" title="Close (Esc)">' + ICON.x + '</button></div>' +
+    '<div class="rv-add-file"></div>' +
+    '<label class="rv-add-row"><span>Kind</span><select name="kind">' + Object.entries(RV_KINDS).map(([k, d]) => '<option value="' + k + '"' + (k === kind ? ' selected' : '') + '>' + esc(d.name) + '</option>').join('') + '</select></label>' +
+    '<label class="rv-add-row"><span>Title</span><input name="title" autocomplete="off" placeholder="The draft\u2019s title"></label>' +
+    '<label class="rv-add-row"><span class="rv-add-nl"></span><input name="name" list="rvAddNames" autocomplete="off"><datalist id="rvAddNames"></datalist></label>' +
+    '<div class="rv-add-row rv-add-j"><span>Manuscript</span><span class="rv-pair"><input name="ms" placeholder="Number" aria-label="Manuscript number" autocomplete="off"><label for="rvAddRound">Round</label><input id="rvAddRound" class="rv-round" name="round" inputmode="numeric" placeholder="1"></span></div>' +
+    '<label class="rv-add-row"><span>Due</span><input type="date" name="due"></label>' +
+    '<label class="rv-add-row"><span>Group</span><select name="group"><option value="">None</option>' + rvGroups().map(g => '<option value="' + esc(g.id) + '"' + (g.id === g0 ? ' selected' : '') + '>' + esc(g.name) + '</option>').join('') + '</select></label>' +
+    '<div class="rv-add-foot"><button type="button" class="btn quiet" data-rva-x>Cancel</button><button type="submit" class="btn primary">Add</button></div></form>';
+  document.body.appendChild(wrap);
+  RVA.wrap = wrap;
+  RVA.file = null;
+  RVA.auto = '';
+  const form = wrap.querySelector('form');
+  const kindNow = () => {
+    const k = form.kind.value, j = rvJournal(k);
+    form.querySelector('.rv-add-nl').textContent = j ? 'Journal' : 'Name';
+    form.name.placeholder = j ? 'Ergo, No\u00fbs\u2026' : 'Whose draft';
+    form.querySelector('.rv-add-j').hidden = !j;
+    form.querySelector('#rvAddNames').innerHTML = [...new Set(rvLive().filter(y => y.name && rvJournal(y.kind) === j).map(y => y.name))].sort().map(n => '<option value="' + esc(n) + '">').join('');
+  };
+  kindNow();
+  form.kind.addEventListener('change', kindNow);
+  rvAddSetFile(file);
+  form.addEventListener('submit', ev => {
+    ev.preventDefault();
+    const title = form.title.value.trim();
+    if (!title) { form.title.focus(); toast('Add its title.', 2500); return; }
+    store.set('rvLastKind', form.kind.value);
+    const f = RVA.file;
+    rvAddClose();
+    rvAddMake({ kind: form.kind.value, title, name: form.name.value.trim(), ms: form.ms.value.trim(), round: form.round.value.trim(), due: form.due.value, groups: form.group.value ? [form.group.value] : [] }, f);
+  });
+  wrap.addEventListener('click', ev => {
+    if (ev.target.closest('[data-rva-x]')) { rvAddClose(); return; }
+    if (ev.target.closest('[data-rva-pick]')) $('#rvFile').click();
+  });
+  wrap.addEventListener('keydown', ev => { if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); rvAddClose(); } });
+  form.addEventListener('dragover', ev => { if (hasFiles(ev)) { ev.preventDefault(); form.classList.add('rv-drop'); } });
+  form.addEventListener('dragleave', ev => { if (!form.contains(ev.relatedTarget)) form.classList.remove('rv-drop'); });
+  form.addEventListener('drop', ev => {
+    ev.preventDefault();
+    form.classList.remove('rv-drop');
+    const f = ev.dataTransfer.files && ev.dataTransfer.files[0];
+    if (f) rvAddFile(f);
+  });
+  (form.title.value ? form.name : form.title).focus();
+}
+// (The PDF chosen: its name, and its title from the file, or from the PDF
+// itself if it has one, unless one's been typed.)
+function rvAddSetFile(file) {
+  const wrap = RVA.wrap;
+  if (!wrap) return;
+  RVA.file = file || null;
+  const form = wrap.querySelector('form'), box = wrap.querySelector('.rv-add-file');
+  box.innerHTML = file
+    ? ICON.doc + '<span class="rv-add-fn">' + esc(file.name || 'Draft.pdf') + '</span><button type="button" class="btn quiet" data-rva-pick>Change\u2026</button>'
+    : '<button type="button" class="btn" data-rva-pick>' + ICON.doc + '<span>Choose a PDF\u2026</span></button><span class="rv-add-or">or drop one here; or add it without one</span>';
+  if (!file) return;
+  if (!form.title.value.trim() || form.title.value === RVA.auto) form.title.value = RVA.auto = rvTitleOf(file.name);
+  loadPdfLib().then(P => file.arrayBuffer().then(b => P.PDFDocument.load(b, { ignoreEncryption: true, updateMetadata: false }))).then(doc => {
+    const t = String(doc.getTitle() || '').trim();
+    if (t && t.length > 3 && RVA.file === file && form.title.value === RVA.auto) form.title.value = RVA.auto = t;
+  }).catch(() => {});
+}
+function rvAddClose() {
+  if (RVA.wrap) RVA.wrap.remove();
+  RVA.wrap = null;
+  RVA.file = null;
+}
+async function rvAddMake(d, file) {
+  const x = { id: rvId(), kind: d.kind, title: d.title, name: d.name || '', ms: d.ms || '', round: d.round || '', due: d.due || '', added: Date.now(), done: null, decision: '', groups: d.groups || [], fileId: null, fileName: file ? file.name || 'Draft.pdf' : '' };
+  if (!rvJournal(x.kind)) { x.ms = ''; x.round = ''; }
+  if (RV.view === 'done') RV.view = 'all';
   RV.sel = x.id;
-  RV.up.set(x.id, 'Uploading\u2026');
+  if (file) RV.up.set(x.id, 'Uploading\u2026');
   rvPut(x);
-  const t = $('#rvTitleIn');
-  if (t) { t.focus(); t.select(); }
+  if (!file) return;
+  const kind = x.kind;
   try {
     const info = await callServer('getReviewUploadInfo', { kind });
     const up = await uploadPdf(file, x.fileName, info);
@@ -903,6 +1270,61 @@ async function rvAddFile(file) {
     toast(((err && err.message) || 'The PDF wasn\u2019t uploaded.') + ' Remove the draft and add it again.', 8000);
   }
 }
+// + 's menu: From a file (a PDF, then Add), or without one.
+function rvAddMenu(btn) {
+  const was = $('#rvAddMenu');
+  if (was) { was.remove(); $('#rvAddMore').setAttribute('aria-expanded', 'false'); return; }
+  const m = document.createElement('div');
+  m.className = 'menu-list pdf-menu link-menu recent-menu add-menu';
+  m.id = 'rvAddMenu';
+  m.setAttribute('role', 'menu');
+  m.setAttribute('aria-label', 'Add a draft');
+  m.innerHTML = '<div class="menu-head">Add a draft</div>' +
+    '<button type="button" role="menuitem" class="mi" data-rva="file">' + ICON.doc + '<span class="op-text"><span class="rc-title">From a file\u2026</span><span class="rc-sub">A PDF on this device, then its details</span></span></button>' +
+    '<button type="button" role="menuitem" class="mi" data-rva="none">' + ICON.x.replace('class="i"', 'class="i" style="transform:rotate(45deg)"') + '<span class="op-text"><span class="rc-title">Without a PDF</span><span class="rc-sub">Its details only, to keep track of it</span></span></button>';
+  document.body.appendChild(m);
+  $('#rvAddMore').setAttribute('aria-expanded', 'true');
+  const r = btn.getBoundingClientRect();
+  m.style.left = Math.max(8, Math.min(innerWidth - m.offsetWidth - 8, r.right - m.offsetWidth)) + 'px';
+  m.style.top = (r.bottom + 6) + 'px';
+  m.addEventListener('click', ev => {
+    const b = ev.target.closest('[data-rva]');
+    if (!b) return;
+    m.remove();
+    $('#rvAddMore').setAttribute('aria-expanded', 'false');
+    if (b.dataset.rva === 'file') { RVA.fromMenu = true; $('#rvFile').click(); } else rvAddSheet(null);
+  });
+  const first = m.querySelector('[data-rva]');
+  if (first) first.focus();
+}
+document.addEventListener('pointerdown', ev => {
+  const m = $('#rvAddMenu');
+  if (m && !m.contains(ev.target) && !ev.target.closest('#rvAddMore')) { m.remove(); $('#rvAddMore').setAttribute('aria-expanded', 'false'); }
+});
+// The handle above the details pane: dragged (or Up and Down on it), the
+// pane taller or shorter, kept as left.
+(() => {
+  const sp = $('#rvSplit'), rv = $('#reviews');
+  const h0 = store.get('rvDetH', 0);
+  if (h0) rv.style.setProperty('--rv-det-h', h0 + 'px');
+  const set = h => {
+    const max = $('#reviews .rv-main').getBoundingClientRect().height - 120;
+    h = Math.round(Math.max(150, Math.min(max, h)));
+    rv.style.setProperty('--rv-det-h', h + 'px');
+    return h;
+  };
+  let y0 = null, start = 0;
+  sp.addEventListener('pointerdown', ev => { y0 = ev.clientY; start = $('#rvDet').getBoundingClientRect().height; sp.setPointerCapture(ev.pointerId); });
+  sp.addEventListener('pointermove', ev => { if (y0 != null) set(start - (ev.clientY - y0)); });
+  const end = () => { if (y0 == null) return; y0 = null; store.set('rvDetH', Math.round($('#rvDet').getBoundingClientRect().height)); };
+  sp.addEventListener('pointerup', end);
+  sp.addEventListener('pointercancel', end);
+  sp.addEventListener('keydown', ev => {
+    if (ev.key !== 'ArrowUp' && ev.key !== 'ArrowDown') return;
+    ev.preventDefault();
+    store.set('rvDetH', set($('#rvDet').getBoundingClientRect().height + (ev.key === 'ArrowUp' ? 24 : -24)));
+  });
+})();
 // A draft removed from Reviews (Undo puts it back). Its PDF stays in
 // Linden > Reviews in Drive: never deleted here.
 function rvRemove(x) {
@@ -930,8 +1352,8 @@ function rvGroupNew() {
     if (keep && name) {
       const g = { id: rvId(), name, order: rvGroups().length };
       rvPut(g, 'groups');
-      RV.view = 'g:' + g.id;
-      store.set('rvView', RV.view);
+      rvOpenView('g:' + g.id);
+      return;
     }
     rvRender();
   };
@@ -1003,8 +1425,9 @@ function rvToGroup(x, gid, on) {
   const relayout = () => { v.dataset.view = 'list'; v.classList.remove('side-open'); rvSyncSide(); };
   phoneMQ.addEventListener('change', relayout);
   tabletMQ.addEventListener('change', relayout);
-  $('#rvAdd').addEventListener('click', () => $('#rvFile').click());
-  $('#rvFile').addEventListener('change', ev => { const f = ev.target.files && ev.target.files[0]; ev.target.value = ''; rvAddFile(f); });
+  $('#rvAdd').addEventListener('click', () => rvAddSheet(null));
+  $('#rvAddMore').addEventListener('click', ev => rvAddMenu(ev.currentTarget));
+  $('#rvFile').addEventListener('change', ev => { const f = ev.target.files && ev.target.files[0]; ev.target.value = ''; if (f) rvAddFile(f); });
   $('#reviewsBox').addEventListener('change', ev => {
     store.set('reviewsOn', ev.target.checked);
     rvSwitch();
@@ -1013,21 +1436,31 @@ function rvToGroup(x, gid, on) {
   v.addEventListener('click', ev => {
     const t = ev.target;
     const view = t.closest('[data-rv-view]');
-    if (view) { RV.view = view.dataset.rvView; store.set('rvView', RV.view); rvSideAway(); rvRender(); return; }
+    if (view) { rvSideAway(); rvOpenView(view.dataset.rvView); return; }
+    const close = t.closest('[data-rv-close]');
+    if (close) { ev.stopPropagation(); rvCloseTab(close.dataset.rvClose); return; }
+    const tb = t.closest('[data-rv-tab]');
+    if (tb) { RV.view = tb.dataset.rvTab; store.set('rvView', RV.view); rvRender(); return; }
+    const go = t.closest('[data-rv-goto]');
+    if (go) { rvOpenView(go.dataset.rvGoto); return; }
     if (t.closest('#rvGroupAdd')) { rvGroupNew(); return; }
     const sort = t.closest('[data-rv-sort]');
     if (sort) { const k = sort.dataset.rvSort; RV.sort = { k, d: RV.sort.k === k ? -RV.sort.d : 1 }; store.set('rvSort', RV.sort); rvRenderList(); return; }
     const row = t.closest('tr[data-rv]');
     if (row) { RV.sel = RV.sel === row.dataset.rv && ev.metaKey ? null : row.dataset.rv; rvRenderList(); rvRenderDetail(); return; }
     const x = RV.sel && RV.items[RV.sel];
-    const set = t.closest('[data-rv-set]');
-    if (set && x) {
-      if (set.dataset.rvSet === 'kind') { store.set('rvLastKind', set.dataset.v); rvSetKind(x, set.dataset.v); }
-      else rvSet(x, { decision: set.dataset.v });
+    const dt = t.closest('[data-rv-dtab]');
+    if (dt) { rvDetTab(dt.dataset.rvDtab); return; }
+    const nf = t.closest('[data-rvn-fmt]');
+    if (nf && RVN.ed && RVN.ed.isConnected) {
+      if (document.activeElement !== RVN.ed) { RVN.ed.focus(); const sl = getSelection(), rg = document.createRange(); rg.selectNodeContents(RVN.ed); rg.collapse(false); sl.removeAllRanges(); sl.addRange(rg); }
+      nvCommand(RVN.ed, nf.dataset.rvnFmt);
       return;
     }
-    const chip = t.closest('[data-rv-group]');
-    if (chip && x) { rvToGroup(x, chip.dataset.rvGroup, !(x.groups || []).includes(chip.dataset.rvGroup)); return; }
+    const edit = t.closest('[data-rv-edit]');
+    if (edit && x) { rvEdit(edit.dataset.rvEdit); return; }
+    const un = t.closest('[data-rv-ungroup]');
+    if (un && x) { rvToGroup(x, un.dataset.rvUngroup, false); return; }
     const act = t.closest('[data-rv-act]');
     if (!act) return;
     const g = RV.view.startsWith('g:') && RV.groups[RV.view.slice(2)];
@@ -1043,12 +1476,36 @@ function rvToGroup(x, gid, on) {
   v.addEventListener('dblclick', ev => { const r = ev.target.closest('tr[data-rv]'); if (r && RV.items[r.dataset.rv]) rvOpen(RV.items[r.dataset.rv]); });
   // (Typed fields kept as they're left, or on Return.)
   v.addEventListener('change', ev => {
-    const f = ev.target.closest('[data-rv-field]'), x = RV.sel && RV.items[RV.sel];
+    const x = RV.sel && RV.items[RV.sel], pk = ev.target.closest('[data-rv-pick]');
+    if (pk && x) {
+      if (pk.dataset.rvPick === 'kind') { store.set('rvLastKind', pk.value); rvSetKind(x, pk.value); }
+      else rvSet(x, { decision: pk.value });
+      return;
+    }
+    const f = ev.target.closest('[data-rv-field]');
     if (!f || !x) return;
     const k = f.dataset.rvField, val = f.value.trim();
     if ((x[k] || '') !== val) rvSet(x, { [k]: val });
   });
+  // (Left, the field reads as text again; Esc puts back what was there.)
+  $('#rvDet').addEventListener('mousedown', ev => { if (ev.target.closest('[data-rvn-fmt]')) ev.preventDefault(); });
+  $('#rvDet').addEventListener('focusout', ev => {
+    if (!RV.edit || !ev.target.matches('input')) return;
+    const to = ev.relatedTarget;
+    if (to && to.closest && to.closest('#rvDet') && to.matches('input')) return;
+    if (ev.target.id === 'rvGroupIn' && ev.target.value.trim()) rvGroupByName(RV.items[RV.sel], ev.target.value);
+    setTimeout(rvEditDone, 0);
+  });
   v.addEventListener('keydown', ev => {
+    if (ev.target.id === 'rvGroupIn' && ev.key === 'Enter') { ev.preventDefault(); const val = ev.target.value; ev.target.value = ''; RV.edit = null; rvGroupByName(RV.items[RV.sel], val); rvRenderDetail(); return; }
+    if (ev.key === 'Escape' && RV.edit && ev.target.matches('#rvDet input')) {
+      ev.preventDefault(); ev.stopPropagation();
+      const x = RV.sel && RV.items[RV.sel];
+      if (x && ev.target.dataset.rvField) ev.target.value = x[ev.target.dataset.rvField] || '';
+      RV.edit = null;
+      rvRenderDetail();
+      return;
+    }
     if (ev.key === 'Enter' && ev.target.matches('[data-rv-field]')) { ev.preventDefault(); ev.target.blur(); }
     if (ev.key === 'Escape' && !ev.target.matches('input')) { ev.preventDefault(); hideReviews(); }
   });

@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/inbox.js'] = '2026-12-09.03';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/inbox.js'] = '2026-12-09.04';
 /* ------------------------------------------------------------ the Inbox */
 // Works you came across (cited in a paper you're reading, say) and want to
 // look at before deciding to keep them: their details, where you found
@@ -163,6 +163,8 @@ const ibFromText = x => !x.from ? '' : x.from.src ? x.from.src : (x.from.title |
 
 /* ---- the switch: Reading list or Inbox */
 const rlWhich = () => (store.get('rlWhich', 'toread') === 'inbox' ? 'inbox' : 'toread');
+// (The blank tab's third column: the reading list, the Inbox, or Reviews.)
+const vsWhich = () => (reviewsOn() && store.get('vsReviews', false) ? 'reviews' : rlWhich());
 function rlSwitchMenu(btn, onPick) {
   const was = $('#tabsMenu');
   closeTabsMenu();
@@ -172,10 +174,12 @@ function rlSwitchMenu(btn, onPick) {
   m.id = 'tabsMenu';
   m.dataset.side = 'rlswitch';
   m.setAttribute('role', 'menu');
-  const n = id => (groupItems(id) || []).length.toLocaleString();
-  const item = (id, icon, name, sub) => `<button type="button" role="menuitemradio" aria-checked="${rlWhich() === id}" data-rlw="${id}">${icon}` +
+  const n = id => (id === 'reviews' ? rvLive().filter(x => !x.done) : groupItems(id) || []).length.toLocaleString();
+  const cur = vsWhich();
+  const item = (id, icon, name, sub) => `<button type="button" role="menuitemradio" aria-checked="${cur === id}" data-rlw="${id}">${icon}` +
     `<span class="op-text"><span class="rc-title">${name}</span><span class="rc-sub">${sub}</span></span><span class="lm-ct">${n(id)}</span></button>`;
-  m.innerHTML = item('toread', ICON.bookmark, 'Reading list', 'In your library, to read') + item('inbox', ICON.inbox, 'Inbox', 'Not in your library yet, to decide on');
+  m.innerHTML = item('toread', ICON.bookmark, 'Reading list', 'In your library, to read') + item('inbox', ICON.inbox, 'Inbox', 'Not in your library yet, to decide on') +
+    (reviewsOn() ? item('reviews', RV_ICON, 'Reviews', 'Drafts you\u2019re reviewing, latest added') : '');
   m.querySelectorAll('[aria-checked="true"] .lm-ct').forEach(c => c.insertAdjacentHTML('beforebegin', '<span class="rlw-tick" aria-hidden="true">\u2713</span>'));
   document.body.appendChild(m);
   const r = btn.getBoundingClientRect();
@@ -188,7 +192,9 @@ function rlSwitchMenu(btn, onPick) {
     const b = ev.target.closest('[data-rlw]');
     if (!b) return;
     closeTabsMenu();
-    store.set('rlWhich', b.dataset.rlw);
+    // (Reviews is only the blank tab's: the reading list's own choice kept.)
+    store.set('vsReviews', b.dataset.rlw === 'reviews');
+    if (b.dataset.rlw !== 'reviews') store.set('rlWhich', b.dataset.rlw);
     onPick(b.dataset.rlw);
   });
 }

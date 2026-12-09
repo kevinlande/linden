@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reader.js'] = '2026-12-09.03';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reader.js'] = '2026-12-09.04';
 /* ------------------------------------------------------------ PDF reader */
 // The reader downloads a paper straight from Google Drive and shows it with
 // PDF.js 5 (the viewer inside Firefox), which draws highlights, pen marks and
@@ -1374,15 +1374,25 @@ function renderStart() {
   const rl = inbox ? ibEntries().slice(0, 6).map(e => e.files ? card(e, e.files[0], ibFromText(e.inbox)) : `<button type="button" class="vs-card vs-nopdf" data-vs-ib="${esc(e.inbox.id)}"><span class="vs-tx"><span class="vs-t">${esc(e.f.title)}</span><span class="vs-m">${esc([e.authorsShort, e.f.year].filter(Boolean).join(' \u00b7 '))}</span><span class="vs-w">${esc(ibFromText(e.inbox))}${e.inbox.from ? ' \u00b7 ' : ''}No PDF yet</span></span></button>`)
     : readingOrder().map(x => ({ x, e: BYKEY.get(x.key) })).filter(({ e }) => e && readablePdfs(e).length).slice(0, 6)
       .map(({ x, e }) => card(e, readablePdfs(e)[0], '', `<span class="vs-tag">${x.list === 'next' ? 'Up next' : 'Later'}</span>`));
+  // Or Reviews: the drafts you're reviewing, the latest added first.
+  const which = vsWhich();
+  const drafts = which === 'reviews' ? rvLive().filter(x => !x.done && x.fileId).sort((a, b) => (b.added || 0) - (a.added || 0)).slice(0, 6)
+    .map(x => `<button type="button" class="vs-card" data-vs-rv="${esc(x.id)}">` + opThumb(x.fileId) +
+      `<span class="vs-tx"><span class="vs-t">${esc(x.title || x.fileName || 'Draft')}</span><span class="vs-m">${esc(rvNameText(x))}</span>` +
+      `<span class="vs-w">${rvBadge(x.kind)}${esc([rvDueText(x) && 'due ' + rvDueText(x), 'added ' + ago(Math.round((x.added || 0) / 1000))].filter(Boolean).join(' \u00b7 '))}</span></span></button>`) : null;
   const col = (title, items, more) => `<section class="vs-col"><h3>${title}${more || ''}</h3>${items.length ? items.join('') : '<p class="vs-none">None yet.</p>'}</section>`;
   // (Below the reader's bar, which lies over the page.)
   box.style.paddingTop = ($('#vTop').getBoundingClientRect().height + 24) + 'px';
   box.innerHTML = col('Recently opened', recent) + col('On your other devices', others) +
-    col(`<button type="button" class="vs-switch" data-vs-switch aria-haspopup="menu">${inbox ? 'Inbox' : 'Reading list'}${ICON.chev}</button>`, rl, `<button type="button" class="linkish" data-vs-rl>Open ${inbox ? 'the Inbox' : 'the list'}</button>`);
+    (drafts ? col(`<button type="button" class="vs-switch" data-vs-switch aria-haspopup="menu">Reviews${ICON.chev}</button>`, drafts, `<button type="button" class="linkish" data-vs-rvall>Open Reviews</button>`)
+      : col(`<button type="button" class="vs-switch" data-vs-switch aria-haspopup="menu">${inbox ? 'Inbox' : 'Reading list'}${ICON.chev}</button>`, rl, `<button type="button" class="linkish" data-vs-rl>Open ${inbox ? 'the Inbox' : 'the list'}</button>`));
   opThumbs(box);
 }
 $('#vStart').addEventListener('click', async ev => {
   if (ev.target.closest('[data-vs-rl]')) { await closeReader(); setGroup(rlWhich()); return; }
+  if (ev.target.closest('[data-vs-rvall]')) { rvFromReader(); return; }
+  const dr = ev.target.closest('[data-vs-rv]');
+  if (dr) { const x = RV.items[dr.dataset.vsRv]; if (x) rvOpen(x); return; }
   const sw = ev.target.closest('[data-vs-switch]');
   if (sw) { rlSwitchMenu(sw, () => renderStart()); return; }
   const nb = ev.target.closest('[data-vs-ib]');

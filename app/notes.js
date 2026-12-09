@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/notes.js'] = '2026-12-09.03';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/notes.js'] = '2026-12-09.04';
 /* ------------------------------------------------------------ notes */
 // The details pane shows Details or Notes (a switch at its top, or Alt-N;
 // the choice kept). Notes has your notes, in a box you type in, formatted
@@ -89,6 +89,21 @@ function htmlToMd(root) {
   }).join('');
   const inl = n => inlList([...n.childNodes]);
   const tidy = s => s.replace(/[ \t]+\n/g, '\n').replace(/\n{2,}/g, '\n').trim();
+  const isList = k => k.nodeType === 1 && /^(UL|OL)$/.test(k.nodeName);
+  const listMd = (n, depth) => {
+    const out = [], ord = n.nodeName === 'OL';
+    let i = ord ? (parseInt(n.getAttribute('start'), 10) || 1) - 1 : 0;
+    [...n.children].forEach(c => {
+      if (isList(c)) { const m = listMd(c, depth + 1); if (m) out.push(m); return; }
+      if (c.nodeName !== 'LI') return;
+      const own = tidy(inlList([...c.childNodes].filter(k => !isList(k)))).replace(/\n/g, ' ');
+      const kids = [...c.children].filter(isList).map(k => listMd(k, depth + 1)).filter(Boolean);
+      if (!own && !kids.length) return;
+      out.push('    '.repeat(depth) + (ord ? ++i + '. ' : '- ') + own);
+      out.push(...kids);
+    });
+    return out.join('\n');
+  };
   const blocks = [];
   // (Words and inline marks side by side, outside a paragraph, as a
   // quotation's "(p. 331)" with its tag: one block, not one each.)
@@ -101,11 +116,7 @@ function htmlToMd(root) {
     flush();
     const t = n.nodeName;
     if (/^H\d$/.test(t)) { const s = tidy(inl(n)); if (s) blocks.push((t === 'H1' || t === 'H2' || t === 'H3' ? '# ' : '## ') + s.replace(/\n/g, ' ')); }
-    else if (t === 'UL' || t === 'OL') {
-      let i = 0;
-      const items = [...n.querySelectorAll('li')].map(li => tidy(inl(li)).replace(/\n/g, ' ')).filter(Boolean);
-      if (items.length) blocks.push(items.map(x => (t === 'OL' ? ++i + '. ' : '- ') + x).join('\n'));
-    }
+    else if (t === 'UL' || t === 'OL') { const s = listMd(n, 0); if (s) blocks.push(s); }
     else if (t === 'BLOCKQUOTE') { const s = htmlToMd(n); if (s) blocks.push(s.split('\n').map(l => '> ' + l).join('\n')); }
     else if ((t === 'DIV' || t === 'P') && n.querySelector('ul,ol,blockquote,h1,h2,h3,h4,p,div')) walk(n);
     else { const s = tidy(inl(n)); if (s) blocks.push(s); }
@@ -188,11 +199,25 @@ function noteEditor(el, md, changed, key) {
         return;
       }
     }
+    // (Tab in a list: the item in a level; Shift-Tab: out. Elsewhere Tab
+    // moves on, as it does in a page.)
+    if (ev.key === 'Tab' && !mod && !ev.altKey) {
+      const s = getSelection(), at = s.anchorNode && (s.anchorNode.nodeType === 1 ? s.anchorNode : s.anchorNode.parentElement);
+      const li = at && at.closest && at.closest('li');
+      if (li && el.contains(li)) {
+        ev.preventDefault(); ev.stopPropagation();
+        nvExec(ev.shiftKey ? 'outdent' : 'indent');
+        nvListTidy(el);
+        el.dispatchEvent(new Event('input'));
+        return;
+      }
+    }
     if (mod && /^b$/i.test(ev.key)) { ev.preventDefault(); nvExec('bold'); }
     else if (mod && /^i$/i.test(ev.key)) { ev.preventDefault(); nvExec('italic'); }
     else if (mod && /^k$/i.test(ev.key)) { ev.preventDefault(); nvLink(el); }
     ev.stopPropagation();
   });
+  nvListNumbers(el);
   el.addEventListener('paste', ev => {
     ev.preventDefault();
     nvExec('insertText', (ev.clipboardData || window.clipboardData).getData('text/plain'));
@@ -202,6 +227,70 @@ function noteEditor(el, md, changed, key) {
     const a = ev.target.closest('a[href]');
     if (a && (ev.metaKey || ev.ctrlKey)) { ev.preventDefault(); window.open(a.href, '_blank', 'noopener'); }
   });
+}
+// (Indented, a browser may put the new list beside the item rather than in
+// it: put in the item above.)
+function nvListTidy(el) {
+  el.querySelectorAll('ul > ul, ul > ol, ol > ul, ol > ol').forEach(l => {
+    const prev = l.previousElementSibling;
+    if (prev && prev.nodeName === 'LI') prev.appendChild(l);
+  });
+}
+// A numbered list's number: resting the pointer on it (or a long press)
+// offers to continue the list before it, or to start again at 1.
+function nvListNumbers(el) {
+  let hold = 0, hide = 0;
+  const olAt = ev => {
+    const ol = ev.target.closest && ev.target.closest('ol');
+    if (!ol || !el.contains(ol)) return null;
+    const li = [...ol.children].find(c => { if (c.nodeName !== 'LI') return false; const r = c.getBoundingClientRect(); return ev.clientY >= r.top && ev.clientY <= r.bottom; });
+    return li && ev.clientX < li.getBoundingClientRect().left ? { ol, li } : null;
+  };
+  // (The list it would continue: the last numbered one before it, at its level.)
+  const before = ol => { let p = ol.previousElementSibling; while (p && p.nodeName !== 'OL') p = p.previousElementSibling; return p; };
+  const count = ol => [...ol.children].filter(c => c.nodeName === 'LI').length;
+  const startOf = ol => parseInt(ol.getAttribute('start'), 10) || 1;
+  const close = () => { clearTimeout(hide); document.querySelectorAll('.nv-num').forEach(m => m.remove()); };
+  const show = ({ ol, li }) => {
+    const prev = before(ol), cont = prev ? startOf(prev) + count(prev) : 0, now = startOf(ol);
+    if (!prev && now === 1) return;
+    close();
+    const m = document.createElement('div');
+    m.className = 'nv-num menu-list';
+    m.setAttribute('role', 'menu');
+    const item = (n, label) => `<button type="button" role="menuitemradio" aria-checked="${now === n}" data-nv-num="${n}">${label}</button>`;
+    m.innerHTML = (prev ? item(cont, 'Continue numbering (from ' + cont + ')') : '') + item(1, 'Start again at 1');
+    document.body.appendChild(m);
+    const r = li.getBoundingClientRect();
+    m.style.left = Math.max(8, Math.min(innerWidth - m.offsetWidth - 8, r.left - 28)) + 'px';
+    m.style.top = Math.min(innerHeight - m.offsetHeight - 8, r.bottom + 4) + 'px';
+    m.addEventListener('mousedown', ev => ev.preventDefault());
+    m.addEventListener('pointerenter', () => clearTimeout(hide));
+    m.addEventListener('pointerleave', () => { hide = setTimeout(close, 300); });
+    m.addEventListener('click', ev => {
+      const b = ev.target.closest('[data-nv-num]');
+      if (!b) return;
+      const n = +b.dataset.nvNum;
+      if (n === 1) ol.removeAttribute('start'); else ol.setAttribute('start', n);
+      close();
+      el.dispatchEvent(new Event('input'));
+    });
+  };
+  el.addEventListener('pointermove', ev => {
+    if (ev.pointerType !== 'mouse') return;
+    const at = olAt(ev);
+    if (at) { clearTimeout(hide); if (!document.querySelector('.nv-num')) show(at); }
+    else if (document.querySelector('.nv-num')) { clearTimeout(hide); hide = setTimeout(close, 300); }
+  });
+  el.addEventListener('pointerleave', () => { if (document.querySelector('.nv-num')) hide = setTimeout(close, 300); });
+  el.addEventListener('pointerdown', ev => {
+    clearTimeout(hold);
+    if (ev.pointerType === 'mouse') return;
+    const at = olAt(ev);
+    if (at) hold = setTimeout(() => show(at), 500);
+  });
+  ['pointerup', 'pointercancel'].forEach(t => el.addEventListener(t, () => clearTimeout(hold)));
+  document.addEventListener('pointerdown', ev => { if (!ev.target.closest('.nv-num') && !el.contains(ev.target)) close(); });
 }
 // A link, its address typed in a little box at the selection (not the
 // browser's prompt, which some don't allow): the words selected become

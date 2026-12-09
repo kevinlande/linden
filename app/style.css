@@ -1368,11 +1368,9 @@ button.fileicon { border: 0; background: none; cursor: pointer; }
 .rp-mark-flash { animation: rpMarkFlash 1.8s ease; }
 @keyframes rpMarkFlash { 0%, 55% { box-shadow: 0 0 0 3px var(--accent); } 100% { box-shadow: 0 0 0 3px transparent; } }
 @media (prefers-reduced-motion: reduce) { .rp-mark-flash { animation: none; outline: 3px solid var(--accent); } }
-.v-rvbar .btn { min-height: 28px; }
 .v-tab-rv { display: inline-block; flex: none; width: 7px; height: 7px; border-radius: 50%; margin-right: 6px; vertical-align: 1px; background: var(--muted); }
 .v-tab-rv.pr { background: var(--accent); }
 .v-tab-rv.ed { background: var(--editorial); }
-.v-rvbar .rv-badge { flex: none; }
 .vs-switch { display: inline-flex; align-items: center; gap: 4px; margin: -3px -6px; padding: 3px 6px; border: 0; border-radius: 6px; background: none; font: inherit; color: inherit; letter-spacing: inherit; text-transform: inherit; cursor: pointer; }
 .vs-switch .i { width: 12px; height: 12px; }
 @media (hover: hover) { .vs-switch:hover { background: var(--side-hover); color: var(--text); } }
@@ -3505,7 +3503,49 @@ button.rel-title, a.rel-title { cursor: pointer; }
 .rv-switch .rv-th.on { background: var(--bg); color: var(--text); box-shadow: 0 1px 2px rgba(0, 0, 0, .16), 0 0 0 .5px var(--line); }
 .rv-switch .rv-th .i { width: 16px; height: 16px; }
 .rv-tabs { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; }
-.rv-tab { height: 30px; box-sizing: border-box; padding: 0 9px 0 10px; margin: 0 4px 0 2px; cursor: default; }
+.rv-tabs { gap: 2px; overflow-x: auto; scrollbar-width: none; }
+.rv-tabs::-webkit-scrollbar { display: none; }
+.rv-tab { height: 30px; box-sizing: border-box; padding: 0 9px 0 10px; margin: 0 2px; cursor: pointer; }
+.rv-dot { flex: none; width: 8px; height: 8px; margin: 0 4px; border-radius: 50%; background: var(--muted); }
+.rv-dot.pr { background: var(--accent); }
+.rv-dot.ed { background: var(--editorial); }
+.rv-g > .i { width: 16px; height: 16px; flex: none; color: var(--muted); }
+.rv-g.on > .i { color: var(--accent); }
+@media (max-width: 699px) { .rv-tab:not([aria-selected="true"]) { display: none; } }
+/* (The report: the notes' toolbar over it, kept in view.) */
+.rp-fmt { position: sticky; top: 0; z-index: 2; }
+.rp-fmt .rp-sp { flex: 1; }
+.rp-tools .btn { display: inline-flex; align-items: center; gap: 5px; }
+.rp-tools .btn .i { width: 15px; height: 15px; flex: none; }
+/* (Popped out: the report large, its column kept to a reading width.) */
+.rp-pop .np { grid-template-rows: auto minmax(0, 1fr); }
+.rp-popbody { min-height: 0; overflow: auto; }
+.rp-popbody .rp { max-width: 760px; margin: 0 auto; width: 100%; box-sizing: border-box; padding: 14px 20px 28px; }
+.rp-popbody .rp-fmt { justify-content: center; }
+.rp-popbody .rp-edit { min-height: 110px; }
+/* A draft's details: written things read as text, a tap opens them. */
+.rv-kind { margin-bottom: 4px; }
+.rv-title { margin: 4px 0 10px; font: 600 19px/1.3 var(--serif, Georgia, serif); }
+.rv-val { all: unset; box-sizing: border-box; cursor: text; border-radius: 5px; padding: 1px 4px; margin: -1px -4px; font: inherit; color: var(--text); overflow-wrap: anywhere; }
+.rv-fields .rv-val { font: 13.5px var(--ui); }
+.rv-val.empty { color: var(--muted); }
+@media (hover: hover) { .rv-val:hover { background: var(--side-hover); } }
+.rv-val:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.rv-pick { position: relative; display: inline-flex; align-items: center; border-radius: 6px; }
+.rv-pick select { -webkit-appearance: none; appearance: none; border: 0; background: none; color: inherit; font: 13.5px var(--ui); padding: 2px 20px 2px 4px; margin-left: -4px; border-radius: 6px; cursor: pointer; }
+.rv-pick.rv-badge { padding: 0; margin: 0; }
+.rv-pick.rv-badge select { font: 600 11.5px var(--ui); padding: 2px 22px 2px 9px; margin: 0; }
+.rv-pick > .i { position: absolute; right: 5px; width: 11px; height: 11px; pointer-events: none; opacity: .7; }
+@media (hover: hover) { .rv-pick:not(.rv-badge):hover { background: var(--side-hover); } }
+.rv-pick select:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.rv-gchips { margin-top: 12px; }
+.rv-gchip { display: inline-flex; align-items: center; padding: 0; }
+.rv-gchip button { all: unset; cursor: pointer; padding: 2px 3px 2px 10px; border-radius: 999px; }
+.rv-gchip .rv-gx { padding: 2px 9px 2px 3px; color: var(--muted); }
+@media (hover: hover) { .rv-gchip .rv-gx:hover { color: var(--text); } }
+.rv-gchip button:focus-visible { outline: 2px solid var(--accent); }
+.rv-det-r .btn { justify-content: flex-start; gap: 7px; }
+@media (pointer: coarse) { .rv-val { padding: 6px 4px; margin: -6px -4px; } .rv-pick select { min-height: 34px; } .rv-gchip button { padding-top: 6px; padding-bottom: 6px; } }
 .rv-side { flex: 1; min-height: 0; overflow-y: auto; padding: 4px 8px calc(10px + env(safe-area-inset-bottom, 0px)); font: 13px var(--ui); }
 .rv-h { display: flex; align-items: center; min-height: 22px; margin: 12px 6px 2px; font: 600 11px var(--ui); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
 .rv-h .rv-gadd { margin-left: auto; width: 26px; height: 26px; min-height: 26px; }
@@ -3515,9 +3555,6 @@ button.rel-title, a.rel-title { cursor: pointer; }
 .rv-g.on { background: var(--accent-soft); }
 .rv-g .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rv-g .n { color: var(--muted); font-size: 11.5px; font-variant-numeric: tabular-nums; }
-.rv-g.k-pr .nm::before, .rv-g.k-ed .nm::before, .rv-g.k-co .nm::before, .rv-g.k-st .nm::before { content: ''; display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 8px; background: var(--muted); vertical-align: 1px; }
-.rv-g.k-pr .nm::before { background: var(--accent); }
-.rv-g.k-ed .nm::before { background: var(--editorial); }
 .rv-g.rv-drop, .rv-list.rv-drop { box-shadow: inset 0 0 0 2px var(--accent); }
 .rv-g-new input { width: 100%; box-sizing: border-box; font: inherit; padding: 3px 6px; border: 1px solid var(--accent); border-radius: 6px; background: var(--bg); color: var(--text); }
 .rv-hint { margin: 2px 8px 6px; color: var(--muted); font-size: 12px; line-height: 1.4; }
@@ -3550,7 +3587,7 @@ button.rel-title, a.rel-title { cursor: pointer; }
 .rv-badge.ed { background: var(--editorial-soft); color: var(--editorial); }
 .rv-dec { display: inline-flex; align-items: center; font: 500 11.5px var(--ui); padding: 1px 8px; border-radius: 9px; border: 1px solid var(--line); white-space: nowrap; }
 .rv-dec.none { color: var(--muted); border-style: dashed; }
-.rv-det { display: flex; gap: 22px; padding: 14px 18px calc(14px + env(safe-area-inset-bottom, 0px)); border-top: 1px solid var(--line); background: var(--panel); max-height: 55%; overflow-y: auto; }
+.rv-det { display: flex; flex-direction: column; gap: 10px; padding: 10px 18px calc(12px + env(safe-area-inset-bottom, 0px)); background: var(--panel); flex: none; height: var(--rv-det-h, 42%); min-height: 150px; box-sizing: border-box; overflow: hidden; }
 .rv-det[hidden] { display: none; }
 .rv-det-l { flex: 1; min-width: 0; }
 .rv-title-in { display: block; width: 100%; box-sizing: border-box; margin: 8px 0 12px; padding: 2px 4px; border: 1px solid transparent; border-radius: 6px; background: none; color: var(--text); font: 600 19px/1.3 var(--serif, Georgia, serif); }
@@ -3585,3 +3622,61 @@ button.rel-title, a.rel-title { cursor: pointer; }
   .rv-det-r { width: auto; }
   .rv-fields { grid-template-columns: 1fr; gap: 4px; }
 }
+.vs-card .vs-w .rv-badge { margin-right: 6px; font-size: 10.5px; padding: 0 6px; }
+/* (The report's box: its headings as the sections', a line under a new one saying what goes there.) */
+.rp-edit h4 { margin: 14px 0 4px; font: 600 11.5px var(--ui); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.rp-edit h4:first-child { margin-top: 2px; }
+.rp-edit p[data-ph] { position: relative; }
+.rp-edit p[data-ph]::before { content: attr(data-ph); position: absolute; left: 0; top: 0; color: var(--muted); opacity: .75; pointer-events: none; }
+.rp-sec > h4 { display: flex; align-items: center; gap: 8px; }
+.rp-sec > h4 > span { flex: 1; }
+.rp-h-btn { display: inline-flex; align-items: center; gap: 4px; min-height: 24px; padding: 1px 8px; font: 500 12px var(--ui); letter-spacing: 0; text-transform: none; }
+.rp-h-btn .i { width: 13px; height: 13px; }
+.rp-body .rp-edit { min-height: 220px; }
+/* (A numbered list's number: continue, or start again.) */
+.nv-num { position: fixed; z-index: 120; display: flex; flex-direction: column; padding: 4px; min-width: 0; }
+.nv-num button { text-align: left; padding: 6px 10px 6px 26px; position: relative; white-space: nowrap; }
+.nv-num button[aria-checked="true"]::before { content: "\2713"; position: absolute; left: 9px; color: var(--accent); }
+@media (pointer: coarse) { .nv-num button { min-height: 44px; } }
+/* A numbered list's labels by depth: 1. then a) then i), then again. */
+@counter-style ll-alpha-paren { system: extends lower-alpha; suffix: ") "; }
+@counter-style ll-roman-paren { system: extends lower-roman; suffix: ") "; }
+:is(ol, ul) ol { list-style-type: ll-alpha-paren; }
+:is(ol, ul) :is(ol, ul) ol { list-style-type: ll-roman-paren; }
+:is(ol, ul) :is(ol, ul) :is(ol, ul) ol { list-style-type: decimal; }
+/* The details pane: its handle, its switch, its thumbnail. */
+.rv-split[hidden], .rv-main:has(> .rv-det[hidden]) > .rv-split { display: none; }
+.rv-split:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.rv-dhead { flex: none; display: flex; justify-content: center; }
+.seg.rv-dseg { width: 270px; max-width: 100%; }
+.rv-dbody { flex: 1; min-height: 0; overflow-y: auto; }
+.rv-dmain { display: flex; gap: 22px; }
+.rv-thumb { width: 92px; }
+.rv-thumb .thumb-img { width: 92px; height: 119px; }
+.rv-dnotes, .rv-dreport { display: flex; flex-direction: column; margin: 0 -18px; }
+.rv-dnotes .rv-nedit { flex: 1; margin: 10px 12px 4px; min-height: 120px; }
+@media (max-width: 699px) { .rv-thumb { display: none; } .rv-dmain { flex-direction: column; } }
+/* + and its menu, as the library's. */
+.rv-bar .tb-btn.tb-add-more { width: 18px; min-width: 18px; padding: 0; margin-left: -4px; color: var(--muted); }
+.rv-bar .tb-btn.tb-add-more .i { width: 14px; height: 14px; }
+/* Add a draft: a sheet. */
+.rv-add-wrap .np-scrim { z-index: 90; }
+.rv-add { position: fixed; z-index: 91; left: 50%; top: max(8vh, env(safe-area-inset-top, 0px)); transform: translateX(-50%); width: min(520px, calc(100vw - 24px)); max-height: 84vh; overflow-y: auto; box-sizing: border-box; display: flex; flex-direction: column; gap: 10px; padding: 14px 18px 16px; background: var(--raise); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow); }
+.rv-add.rv-drop { outline: 2px dashed var(--accent); outline-offset: -6px; }
+.rv-add-head { display: flex; align-items: center; justify-content: space-between; }
+.rv-add-head h2 { margin: 0; font: 600 17px var(--serif); }
+.rv-add-file { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 12px; border: 1px dashed var(--line); border-radius: 8px; color: var(--muted); font-size: 13px; }
+.rv-add-file > .i { width: 18px; height: 18px; flex: none; }
+.rv-add-file .btn { display: inline-flex; align-items: center; gap: 6px; }
+.rv-add-file .btn .i { width: 15px; height: 15px; }
+.rv-add-fn { flex: 1; min-width: 0; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rv-add-row { display: grid; grid-template-columns: 96px minmax(0, 1fr); align-items: center; gap: 10px; font-size: 13.5px; }
+.rv-add-row > span:first-child { color: var(--muted); font: 600 11.5px var(--ui); letter-spacing: .06em; text-transform: uppercase; }
+.rv-add-row[hidden] { display: none; }
+.rv-add-row input, .rv-add-row select { min-height: 34px; box-sizing: border-box; width: 100%; }
+.rv-add .rv-pair { display: flex; flex-wrap: nowrap; align-items: center; gap: 8px; }
+.rv-add .rv-pair input:first-child { flex: 1; width: auto; min-width: 0; }
+.rv-add .rv-pair label { color: var(--muted); font-size: 12.5px; }
+.rv-add .rv-pair .rv-round { width: 64px; flex: none; }
+.rv-add-foot { display: flex; justify-content: flex-end; gap: 8px; margin-top: 6px; }
+@media (pointer: coarse) { .rv-add-row input, .rv-add-row select { min-height: 44px; } }
