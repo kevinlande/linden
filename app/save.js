@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/save.js'] = '2026-12-09.06';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/save.js'] = '2026-12-09.07';
 /* ---- saving markup */
 // A new mark isn't in the PDF's annotations until PDF.js commits it (on a
 // change of tool), so anything done with a tool counts as possibly
@@ -152,7 +152,7 @@ async function saveMarkup(force, auto, now) {
         AUTO.backedUp = file.id + ' ' + day;
       }
       const saved = await doc.saveDocument();
-      const bytes = await realLines(withBm ? await withBookmarks(saved, bmSnap) : saved);
+      const bytes = await realLines(withBm ? await withBookmarks(saved, bmSnap) : saved, file.id);
       V.md5 = await uploadMarked(file, bytes, doc.numPages);
       V.bytes = bytes;
       recentPdfs.delete(file.id); recentPdfs.set(file.id, bytes); trimRecentPdfs();
@@ -277,7 +277,7 @@ async function uploadKept(back) {
       if (!md5 || md5 !== j.base) continue;
       try {
         await callServer('backupPdf', id);
-        const bytes = await realLines(j.bm ? await withBookmarks(j.bytes, new Set(j.bm), true).catch(() => j.bytes) : j.bytes);
+        const bytes = await realLines(j.bm ? await withBookmarks(j.bytes, new Set(j.bm), true).catch(() => j.bytes) : j.bytes, id);
         await uploadMarked(file, bytes);
       } catch (err) {
         if (netError(err)) break;
@@ -489,7 +489,7 @@ async function combineMarks() {
         out = await withBookmarks(out, want, true);
       }
     } finally { await closePdf(tmp); }
-    out = await realLines(out);
+    out = await realLines(out, file.id);
     const now = await pdfMd5(file).catch(() => null);
     if (md5 && now && now !== md5) throw new Error('The PDF changed on Google Drive again meanwhile.');
     const newMd5 = await uploadMarked(file, out, tmpPages);

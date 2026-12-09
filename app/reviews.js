@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reviews.js'] = '2026-12-09.06';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reviews.js'] = '2026-12-09.07';
 /* ------------------------------------------------------------ Reviews */
 // See docs/reviews-plan.md. A third side of the switch (Reader | Library
 // | Reviews), there when Settings > Reviews is on. Each draft is kept in
@@ -29,6 +29,9 @@ const rvDecisions = kind => kind === 'peer' ? ['accept', 'minor', 'major', 'reje
 const rvJournal = kind => kind === 'peer' || kind === 'editorial';
 // (Students' and colleagues' drafts share a folder.)
 const rvFolderOf = kind => rvJournal(kind) ? kind : 'drafts';
+// (Who a draft's marks are by, saved in its PDF: a referee or editor stays
+// anonymous; marks on a student's or colleague's draft are left unsigned.)
+const rvMarkAuthor = fileId => Object.values(RV.items).some(x => x && !x.gone && x.fileId === fileId && rvJournal(x.kind)) ? 'Reviewer' : '';
 const reviewsOn = () => !!store.get('reviewsOn', false);
 const rvLive = () => Object.values(RV.items).filter(x => !x.gone);
 const rvGroups = () => Object.values(RV.groups).filter(g => !g.gone).sort((a, b) => (a.order || 0) - (b.order || 0) || String(a.name).localeCompare(String(b.name)));
@@ -177,6 +180,7 @@ function rpMount(host, x0) {
     (popped || handheld() ? '' : '<span class="rp-sp"></span>' + fb('pop', 'Pop out', POP_ICON)) + '</div><div class="rp"><div class="rp-tools">' +
     tb('copy', '', ICON.copy, 'Copy', 'Copy the report: formatted (for email or Word) and as plain text (for a journal\u2019s form)') +
     tb('pdf', 'quiet', ICON.download, 'PDF', 'The report as a PDF, to send or upload (never what\u2019s for the editor)') +
+    (!j && x.fileId ? tb('annot', 'quiet', ICON.download, 'Annotated', 'The draft with your marks, and the report as its first page') : '') +
     tb('cite', 'quiet', RP_CITE_ICON, 'Cite', 'Cite a work: its citation where you\u2019re writing, and the work in the References') +
     '<span class="rn-state rp-state" aria-live="polite" data-ok>Saved</span></div>' +
     '<div class="rp-cite" hidden><input type="search" placeholder="A title or author: your library, or online" aria-label="Find a work to cite" autocomplete="off" spellcheck="false"><div class="rp-cite-list"></div></div>';
@@ -379,7 +383,7 @@ document.addEventListener('click', ev => {
     return;
   }
   const b = ev.target.closest('[data-rp]');
-  if (b) { const w = b.dataset.rp; if (w === 'cite') rpCiteOpen(); else if (w === 'pdf') rpPdf(); else rpCopy(w === 'copyEd'); return; }
+  if (b) { const w = b.dataset.rp; if (w === 'cite') rpCiteOpen(); else if (w === 'pdf') rpPdf(); else if (w === 'annot') rpAnnotated(null, b); else rpCopy(w === 'copyEd'); return; }
   const un = ev.target.closest('[data-rp-unref]'), x = RP.id && RV.items[RP.id];
   if (un && x) {
     const cites = Object.assign({}, (x.report && x.report.cites) || {});
@@ -555,6 +559,29 @@ async function rpPdf(x) {
   let bytes;
   try { bytes = await rpPdfBytes(x); } catch (err) { toast('Couldn\u2019t make the PDF: ' + errText(err), 5000); return; }
   openIn(bytes, rpPdfName(x), 'application/pdf');
+}
+// A student's or colleague's draft to send back: the PDF with your marks
+// (as now, saved or not), the report as its first page (if there's one).
+const rpAnnotName = x => ('Comments on ' + (x.title ? String(x.title).slice(0, 60) : 'the draft')).replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim() + '.pdf';
+async function rvDraftBytes(x) {
+  if (V.file && V.file.id === x.fileId && V.bytes) {
+    if (V.drawing) { await commitDrawing(); V.drawing = false; if (V.tool !== 'read') setTool(V.tool); }
+    return (V.dirty || V.bmDirty) && V.doc ? realLines(await withBookmarks(await V.doc.saveDocument()), x.fileId) : V.bytes;
+  }
+  return getPdfBytes({ id: x.fileId, n: x.fileName || '' });
+}
+async function rpAnnotated(x, btn) {
+  rpFlush();
+  x = x ? RV.items[x.id] || x : RP.id && RV.items[RP.id];
+  if (!x) return;
+  if (!x.fileId) { toast('This draft has no PDF.', 2500); return; }
+  if (btn) btn.disabled = true;
+  try {
+    const bytes = await rvDraftBytes(x);
+    const out = rpDoc(x, false).empty ? bytes : await frontPagesPdf(await rpPdfBytes(x), bytes, x.title || '');
+    openIn(out, rpAnnotName(x), 'application/pdf');
+  } catch (err) { toast('Couldn\u2019t make the annotated PDF: ' + errText(err), 5000); }
+  finally { if (btn) btn.disabled = false; }
 }
 // (The PDF's own fonts write Western European letters, and the quotation
 // marks and dashes: others lose their accents, or become "?".)
@@ -1009,6 +1036,7 @@ function rvRenderDetail() {
     (x.fileId ? '<button type="button" class="thumb rv-thumb" data-rv-act="read" title="Read it">' + thumbBox(x.fileId) + '</button>' : '') +
     (x.fileId ? '<button type="button" class="btn primary" data-rv-act="read">' + ICON.read + '<span>Read</span></button>' : '') +
     (rpDoc(x, false).empty ? '' : '<button type="button" class="btn" data-rv-act="copyrep">' + ICON.copy + '<span>Copy the report</span></button><button type="button" class="btn" data-rv-act="pdfrep">' + ICON.download + '<span>PDF of the report</span></button>') +
+    (x.fileId && !rvJournal(x.kind) ? '<button type="button" class="btn" data-rv-act="annot" title="The draft with your marks, and the report as its first page">' + ICON.download + '<span>Annotated PDF</span></button>' : '') +
     '<button type="button" class="btn" data-rv-act="done">' + ICON.check + '<span>' + (x.done ? 'Not done' : 'Done') + '</span></button>' +
     '<button type="button" class="btn quiet" data-rv-act="remove">' + ICON.x + '<span>Remove</span></button>' +
     rvWritten(x) +
@@ -1475,6 +1503,7 @@ function rvToGroup(x, gid, on) {
     else if (act.dataset.rvAct === 'read' && x) rvOpen(x);
     else if (act.dataset.rvAct === 'copyrep' && x) rpCopy(false, x);
     else if (act.dataset.rvAct === 'pdfrep' && x) rpPdf(x);
+    else if (act.dataset.rvAct === 'annot' && x) rpAnnotated(x, act);
     else if (act.dataset.rvAct === 'remove' && x) rvRemove(x);
     else if (act.dataset.rvAct === 'done' && x) { rvSet(x, { done: x.done ? null : Date.now() }); toast(x.done ? 'Back in your reviews.' : 'Done: kept in Done, with its PDF.'); }
   });

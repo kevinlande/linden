@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/pdflib.js'] = '2026-12-09.06';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/pdflib.js'] = '2026-12-09.07';
 // Clean copies: the same PDF with markup annotations (highlights, pen
 // marks, notes, shapes) removed, using pdf-lib. Links and form fields stay.
 // Marks that an app has flattened into the page itself can't be removed.
@@ -112,6 +112,24 @@ async function pagesPdf(bytes, from, to) {
   (await out.copyPages(src, idx)).forEach(p => out.addPage(p));
   const title = src.getTitle && src.getTitle();
   if (title) out.setTitle(title);
+  return await out.save();
+}
+// Pages put before a PDF (a report before the draft it's about): the
+// PDF's pages whole, with their marks; its title kept, or the one given.
+async function frontPagesPdf(front, bytes, title) {
+  const { PDFDocument } = await loadPdfLib();
+  const open = data => PDFDocument.load(data, { updateMetadata: false, throwOnInvalidObject: false });
+  let src;
+  try {
+    src = await open(bytes);
+  } catch (err) {
+    if (/encrypt/i.test(String(err && err.message))) throw new Error('This PDF is password-protected, so Linden can\u2019t add pages to it.');
+    try { src = await open(rebuildPdf(bytes)); } catch (err2) { throw new Error('Linden couldn\u2019t read this PDF. Its file structure may be damaged.'); }
+  }
+  const out = await open(front);
+  (await out.copyPages(src, src.getPageIndices())).forEach(p => out.addPage(p));
+  const t = title || (src.getTitle && src.getTitle());
+  if (t) out.setTitle(t);
   return await out.save();
 }
 // A fresh copy of a PDF whose structure is damaged, rebuilt from its

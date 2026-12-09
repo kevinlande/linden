@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reader.js'] = '2026-12-09.06';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reader.js'] = '2026-12-09.07';
 /* ------------------------------------------------------------ PDF reader */
 // The reader downloads a paper straight from Google Drive and shows it with
 // PDF.js 5 (the viewer inside Firefox), which draws highlights, pen marks and
@@ -3472,10 +3472,13 @@ const OLD_LINES_SEEN = new Set(store.get('oldLinesSeen', []));
 
 // For Google Drive (and sharing): Linden's underlines and strike-throughs
 // as real Underline and StrikeOut marks, each with an appearance any PDF
-// reader can draw. A file without any comes back as it was.
-async function realLines(bytes) {
-  if (!bytesHave(bytes, '/CA', /^\/CA 0\.0[123]\b/, 12)) return bytes;
-  const { PDFDocument, PDFName, PDFDict, PDFArray, PDFNumber } = await loadPdfLib();
+// reader can draw. A file without any comes back as it was. A journal
+// draft's marks (fileId, a draft under review) are signed "Reviewer":
+// PDF.js leaves a new mark's author empty, and others' readers fill it in.
+async function realLines(bytes, fileId) {
+  const who = fileId ? rvMarkAuthor(fileId) : '';
+  if (!who && !bytesHave(bytes, '/CA', /^\/CA 0\.0[123]\b/, 12)) return bytes;
+  const { PDFDocument, PDFName, PDFDict, PDFArray, PDFNumber, PDFHexString } = await loadPdfLib();
   let pdf;
   try { pdf = await PDFDocument.load(bytes, { updateMetadata: false, throwOnInvalidObject: false }); } catch (err) { return bytes; }
   const N = PDFName.of, ctx = pdf.context;
@@ -3486,6 +3489,7 @@ async function realLines(bytes) {
     if (!annots) continue;
     for (let i = 0; i < annots.size(); i++) {
       const d = annots.lookupMaybe(i, PDFDict);
+      if (d && who && signMark(N, PDFHexString, d, who)) n++;
       if (!d || d.get(N('Subtype')) !== N('Highlight')) continue;
       const ca = d.lookupMaybe(N('CA'), PDFNumber), kind = lineKindOf(ca && ca.asNumber());
       if (ca && isNoteOpacity(ca.asNumber())) { makeNoteMark(N, d); n++; continue; }
@@ -3497,6 +3501,17 @@ async function realLines(bytes) {
     }
   }
   return n ? pdf.save({ useObjectStreams: false }) : bytes;
+}
+// (A mark with no author given one; links, form fields and popups aren't
+// marks, and a mark someone else signed keeps their name.)
+const UNSIGNED = new Set(['/Link', '/Widget', '/Popup']);
+function signMark(N, Hex, d, who) {
+  const sub = d.get(N('Subtype'));
+  if (!sub || UNSIGNED.has(String(sub))) return false;
+  const t = d.get(N('T'));
+  if (t && String(t.decodeText ? t.decodeText() : t).trim()) return false;
+  d.set(N('T'), Hex.fromText(who));
+  return true;
 }
 
 // The comment box, for PDF.js's comment button on a selected mark too.
@@ -7988,7 +8003,7 @@ $('#vShare').addEventListener('click', async ev => {
   if (!V.bytes) { toast('The paper is still downloading.', 2000); return; }
   if (V.drawing) { await commitDrawing(); V.drawing = false; if (V.tool !== 'read') setTool(V.tool); }
   try {
-    openIn((V.dirty || V.bmDirty) && V.doc ? await realLines(await withBookmarks(await V.doc.saveDocument())) : V.bytes, V.file.n, null, null, mail);
+    openIn((V.dirty || V.bmDirty) && V.doc ? await realLines(await withBookmarks(await V.doc.saveDocument()), V.file.id) : V.bytes, V.file.n, null, null, mail);
   } catch (err) { toast(errText(err), 5000); }
 });
 window.addEventListener('resize', () => {
@@ -8447,7 +8462,7 @@ async function spGo(download) {
     let src;
     if (SP.here && V.file && V.file.id === file.id && V.bytes) {
       if (!clean && V.drawing) { await commitDrawing(); V.drawing = false; if (V.tool !== 'read') setTool(V.tool); }
-      src = !clean && (V.dirty || V.bmDirty) && V.doc ? await realLines(await V.doc.saveDocument()) : V.bytes;
+      src = !clean && (V.dirty || V.bmDirty) && V.doc ? await realLines(await V.doc.saveDocument(), file.id) : V.bytes;
     } else src = SP.bytes || await getPdfBytes(file);
     let bytes = await pagesPdf(src, r.from, r.to);
     if (clean) bytes = (await cleanPdf(bytes)).bytes;
