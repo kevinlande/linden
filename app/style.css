@@ -3449,10 +3449,29 @@ button.rel-title, a.rel-title { cursor: pointer; }
 /* ------------------------------------------------------------ Reviews */
 /* (Drafts you review: see reviews.js. Over the library, under the reader.) */
 .toolbar .tb-btn.tb-reviews { position: relative; }
-.reviews { position: fixed; inset: 0; z-index: 55; display: flex; background: var(--bg); color: var(--text); padding-inline: env(safe-area-inset-left, 0px) env(safe-area-inset-right, 0px); }
-.rv-aside { width: var(--rv-side-w, 236px); flex: none; display: flex; flex-direction: column; min-height: 0; background: var(--side); border-right: 1px solid var(--line); }
-.rv-aside[hidden] { display: none; }
-.rv-col { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.reviews { position: fixed; inset: 0; z-index: 55; display: grid; grid-template-columns: var(--side-w, 236px) minmax(0, 1fr); background: var(--bg); color: var(--text); padding-inline: env(safe-area-inset-left, 0px) env(safe-area-inset-right, 0px); }
+.reviews.side-collapsed { grid-template-columns: 0 minmax(0, 1fr); }
+/* (As wide as the library's: the same setting.) */
+/* (Its sidebar as the library's: folded on a computer, a drawer on a
+   tablet, a screen of its own on a phone.) */
+.rv-aside { display: flex; flex-direction: column; min-height: 0; min-width: 0; overflow: hidden; background: var(--side); border-right: 1px solid var(--line); }
+.rv-col { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+@media (max-width: 1099px) {
+  .reviews, .reviews.side-collapsed { grid-template-columns: minmax(0, 1fr); }
+  .rv-aside {
+    position: fixed; z-index: 3; top: 0; bottom: 0; left: 0; width: min(300px, 84vw);
+    padding-top: env(safe-area-inset-top, 0px); padding-bottom: env(safe-area-inset-bottom, 0px);
+    transform: translateX(-102%); transition: transform .22s ease; box-shadow: var(--shadow);
+  }
+  .reviews.side-open .rv-aside { transform: none; }
+  .reviews.side-open .rv-scrim { display: block; position: fixed; inset: 0; z-index: 2; background: var(--scrim); }
+}
+@media (max-width: 1099px) and (prefers-reduced-motion: reduce) { .rv-aside { transition: none; } }
+@media (max-width: 699px) {
+  .rv-aside { position: static; transform: none; width: auto; box-shadow: none; border-right: 0; padding: 0; transition: none; }
+  .reviews[data-view="groups"] .rv-col { display: none; }
+  .reviews:not([data-view="groups"]) .rv-aside { display: none; }
+}
 /* (The switches' thumb sliding: see rvSlide.) */
 .rv-sliding { position: relative; }
 .rv-sliding > :not(.rv-slide) { position: relative; z-index: 1; transition: color .24s; }
@@ -3541,7 +3560,6 @@ button.rel-title, a.rel-title { cursor: pointer; }
 }
 @media (max-width: 699px) {
   .rv-switch .lbl, .rv-switch .ct { display: none; }
-  .rv-aside { position: absolute; z-index: 2; top: 0; bottom: 0; left: 0; width: min(300px, 85vw); box-shadow: 4px 0 16px rgba(0, 0, 0, .15); }
   .rv-table .c-kind, .rv-table .c-decision { display: none; }
   .rv-table .c-name { width: 110px; }
   .rv-table .c-due { width: 90px; }

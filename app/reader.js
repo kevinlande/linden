@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reader.js'] = '2026-12-09.01';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reader.js'] = '2026-12-09.02';
 /* ------------------------------------------------------------ PDF reader */
 // The reader downloads a paper straight from Google Drive and shows it with
 // PDF.js 5 (the viewer inside Firefox), which draws highlights, pen marks and
@@ -1017,8 +1017,10 @@ function switchSlide(toReader, ms) {
 // Going to the reader: the switch first, then the column folds, then the
 // reader is there. Back: the library is there with its column folded,
 // the switch slides back, then the column opens.
-async function sideSweep(opening) {
+async function sideSweep(opening, toReviews) {
   if (!motionOK()) return;
+  // (Over Reviews, or back to it: its own switch and sidebar.)
+  if (opening ? !$('#reviews').hidden : toReviews) return rvSweep(opening);
   const v = $('#viewer'), w = sideColumnWidth();
   const full = w + 'px minmax(0, 1fr)', none = '0px minmax(0, 1fr)';
   if (opening) {
@@ -1050,14 +1052,13 @@ async function closeReader() {
   rememberTab();
   hidePanel();
   $('#viewer').hidden = true;
-  sideSweep(false);
+  sideSweep(false, rvAfterReader());
   // (Where you were, kept now: the reading list's Continue card shows it.)
   if (notePosition.t) savePositions();
   renderPaperTabs();
   const r = await saveNow();
   if (!r) toast('Your marks on this paper aren\u2019t saved yet. Open it again to save them.', 6000);
   else keptNote(r);
-  rvAfterReader();
 }
 // Close the paper in the front tab (already saved, or given up).
 function shutReader() {

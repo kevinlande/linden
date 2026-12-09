@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reviews.js'] = '2026-12-09.01';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reviews.js'] = '2026-12-09.02';
 /* ------------------------------------------------------------ Reviews */
 // See docs/reviews-plan.md. A third side of the switch (Reader | Library
 // | Reviews), there when Settings > Reviews is on. Each draft is kept in
@@ -18,7 +18,7 @@ const RV = {
   items: store.get('reviews', {}), groups: store.get('reviewGroups', {}),
   pending: store.get('reviewsPending', { items: {}, groups: {} }),
   busy: null, timer: 0, loadedAt: 0, view: store.get('rvView', 'all'), sel: null,
-  sort: store.get('rvSort', { k: 'due', d: 1 }), side: store.get('rvSide', true), up: new Map(),
+  sort: store.get('rvSort', { k: 'due', d: 1 }), up: new Map(),
 };
 const RV_KINDS = {
   peer: { name: 'Peer review', cls: 'pr' }, editorial: { name: 'Editorial', cls: 'ed' },
@@ -65,10 +65,41 @@ function rvOpen(x) {
   if (!e.files) { toast(RV.up.get(x.id) === 'Uploading\u2026' ? 'Its PDF is still uploading.' : 'This draft has no PDF.', 3000); return; }
   openPaper(e, e.files[0]);
 }
-// (Back from the reader: Reviews stays only if a draft was in front.)
+// (Back from the reader: Reviews stays only if a draft was in front, or
+// Reviews was asked for. Says whether it's there.)
 function rvAfterReader() {
-  if ($('#reviews').hidden) return;
-  if (!(V.entry && V.entry.review)) hideReviews();
+  if ($('#reviews').hidden) return false;
+  if (RV.back || (V.entry && V.entry.review)) return true;
+  hideReviews();
+  return false;
+}
+// To the reader from Reviews and back, as from the library: its switch
+// slides, then its sidebar folds; back, the switch slides, then it opens.
+function rvSideWidth() {
+  const a = $('#rvAside');
+  if (!motionOK() || tabletMQ.matches || app.classList.contains('side-collapsed') || !a) return 0;
+  const r = a.getBoundingClientRect();
+  return r.width > 40 ? Math.round(r.width) : 0;
+}
+async function rvSweep(opening) {
+  const v = $('#viewer'), rv = $('#reviews'), w = rvSideWidth(), sw = $('.rv-switch');
+  const on = $('.rv-switch .rv-th.on'), rd = $('#rvToReader');
+  const full = w + 'px minmax(0, 1fr)', none = '0px minmax(0, 1fr)';
+  if (opening) {
+    v.style.visibility = 'hidden';
+    let fold = null;
+    try {
+      await rvSlide(sw, on, rd);
+      if (w) { fold = rv.animate({ gridTemplateColumns: [full, none] }, { duration: 200, easing: EASE, fill: 'forwards' }); await Promise.race([fold.finished.catch(() => {}), new Promise(r => setTimeout(r, 450))]); }
+    } finally {
+      v.style.visibility = '';
+      requestAnimationFrame(() => { if (fold) fold.cancel(); });
+    }
+    return;
+  }
+  const hold = w ? rv.animate({ gridTemplateColumns: [none, none] }, { duration: 1, fill: 'forwards' }) : null;
+  await rvSlide(sw, rd, on);
+  if (hold) { hold.cancel(); rv.animate({ gridTemplateColumns: [none, full] }, { duration: 200, easing: EASE }); }
 }
 // The bar over a draft: what it is, and that it's kept apart.
 function rvBar() {
@@ -286,13 +317,12 @@ function rvSwitch() {
 function showReviews() {
   if (!reviewsOn()) return;
   const v = $('#reviews');
-  // (Its sidebar as wide as the library's.)
-  const w = $('#sidebar').getBoundingClientRect().width;
-  v.style.setProperty('--rv-side-w', (w > 120 ? Math.round(w) : 236) + 'px');
   v.hidden = false;
   document.documentElement.classList.add('rv-open');
-  // (On a phone the sidebar covers the list: folded to start with.)
-  if (phoneMQ.matches) RV.side = false;
+  // (Its sidebar as the library's left it; the list first on a phone.)
+  v.dataset.view = 'list';
+  v.classList.remove('side-open');
+  rvSyncSide();
   // (The reader's count beside its thumb, as in the library.)
   $('#rvReaderCt').textContent = $('#readerCt').textContent;
   rvRender();
@@ -306,8 +336,10 @@ function hideReviews() {
 }
 async function rvFromReader() {
   await rvSlide($('.v-halves'), $('.v-halves .v-half-r'), $('#vReviews'));
-  await closeReader();
-  showReviews();
+  // (Reviews under the reader as it goes, its sidebar sweeping open.)
+  RV.back = true;
+  if ($('#reviews').hidden) showReviews();
+  try { await closeReader(); } finally { RV.back = false; }
 }
 // The switch's thumb sliding to the side chosen (as between Library and
 // Reader), the words taking its colour as it comes; then that side shown.
@@ -368,10 +400,36 @@ function rvRender() {
   rvRenderList();
   rvRenderDetail();
 }
+// The sidebar works as the library's, and folds with it: folding one
+// folds the other.
+function rvSideShown() {
+  const v = $('#reviews');
+  return phoneMQ.matches ? v.dataset.view === 'groups' : tabletMQ.matches ? v.classList.contains('side-open') : !app.classList.contains('side-collapsed');
+}
+function rvSyncSide() {
+  const v = $('#reviews');
+  v.classList.toggle('side-collapsed', app.classList.contains('side-collapsed'));
+  const b = $('#rvSideBtn');
+  if (b) b.setAttribute('aria-pressed', String(rvSideShown()));
+}
+function rvFold(collapsed) {
+  const v = $('#reviews'), from = getComputedStyle(v).gridTemplateColumns;
+  foldSide(collapsed);
+  rvSyncSide();
+  if (!motionOK()) return;
+  const to = getComputedStyle(v).gridTemplateColumns;
+  if (from !== to) v.animate({ gridTemplateColumns: [from, to] }, { duration: 200, easing: EASE });
+}
+// (A list chosen, or the drawer closed: back to the list.)
+function rvSideAway() {
+  const v = $('#reviews');
+  v.classList.remove('side-open');
+  v.dataset.view = 'list';
+  rvSyncSide();
+}
 function rvRenderSide() {
   const side = $('#rvSide'), live = rvLive(), open = live.filter(x => !x.done);
-  $('#rvAside').hidden = !RV.side;
-  $('#rvSideBtn').setAttribute('aria-pressed', String(RV.side));
+  rvSyncSide();
   const row = (v, name, n, cls) => '<button type="button" class="rv-g' + (RV.view === v ? ' on' : '') + (cls ? ' ' + cls : '') + '" data-rv-view="' + esc(v) + '"' + (RV.view === v ? ' aria-current="true"' : '') + '><span class="nm">' + esc(name) + '</span><span class="n">' + (n || '') + '</span></button>';
   let h = row('all', 'All reviews', open.length);
   h += '<div class="rv-h">Kinds</div>';
@@ -590,7 +648,19 @@ function rvToGroup(x, gid, on) {
   $('#rvToReader').addEventListener('click', async () => { await rvSlide($('.rv-switch'), here(), $('#rvToReader')); hideReviews(); showViewer(); });
   $('#rvSettings').addEventListener('click', () => $('#settingsBtn').click());
   $('#rvBrand').innerHTML = $('#sidebar .side-head h1').innerHTML;
-  $('#rvSideBtn').addEventListener('click', () => { RV.side = !RV.side; store.set('rvSide', RV.side); rvRenderSide(); });
+  $('#rvSideBtn').addEventListener('click', () => {
+    if (phoneMQ.matches) { v.dataset.view = 'groups'; rvSyncSide(); }
+    else if (tabletMQ.matches) { v.classList.toggle('side-open'); rvSyncSide(); }
+    else rvFold(!app.classList.contains('side-collapsed'));
+  });
+  $('#rvSideClose').addEventListener('click', rvSideAway);
+  $('#rvScrim').addEventListener('click', rvSideAway);
+  // (The icon at its top closes it, as the library's does.)
+  const icon = $('#rvBrand .app-icon');
+  if (icon) icon.addEventListener('click', () => { if (phoneMQ.matches || tabletMQ.matches) rvSideAway(); else rvFold(true); });
+  const relayout = () => { v.dataset.view = 'list'; v.classList.remove('side-open'); rvSyncSide(); };
+  phoneMQ.addEventListener('change', relayout);
+  tabletMQ.addEventListener('change', relayout);
   $('#rvAdd').addEventListener('click', () => $('#rvFile').click());
   $('#rvFile').addEventListener('change', ev => { const f = ev.target.files && ev.target.files[0]; ev.target.value = ''; rvAddFile(f); });
   $('#reviewsBox').addEventListener('change', ev => {
@@ -601,7 +671,7 @@ function rvToGroup(x, gid, on) {
   v.addEventListener('click', ev => {
     const t = ev.target;
     const view = t.closest('[data-rv-view]');
-    if (view) { RV.view = view.dataset.rvView; store.set('rvView', RV.view); if (phoneMQ.matches) RV.side = false; rvRender(); return; }
+    if (view) { RV.view = view.dataset.rvView; store.set('rvView', RV.view); rvSideAway(); rvRender(); return; }
     if (t.closest('#rvGroupAdd')) { rvGroupNew(); return; }
     const sort = t.closest('[data-rv-sort]');
     if (sort) { const k = sort.dataset.rvSort; RV.sort = { k, d: RV.sort.k === k ? -RV.sort.d : 1 }; store.set('rvSort', RV.sort); rvRenderList(); return; }
