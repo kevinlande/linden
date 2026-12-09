@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/tour.js'] = '2026-12-08.04';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/tour.js'] = '2026-12-09.01';
 /* -------------------------------------------------------------- features */
 // What Linden does, by area: each feature, what it's for, where to find
 // it, its icon (see featIcon), and other words it's found by (as "tag"
@@ -91,7 +91,7 @@ const FEATURES = [
   ] },
   { area: 'Citing and writing', items: [
     ['Copy a citation', 'APA, APA in text, BibTeX or the cite key, for one publication or several.', 'Copy, in the details; \u2325A for APA, \u21e7\u2325A in text', 'ICON:quote', 'reference bibtex cite key'],
-    ['Quote a passage', 'Select a passage and copy it as a quotation with its printed page and citation; a long one as a block quotation.', 'Quote, beside the text you select; or \u2325C', 'ICON:quote', 'quotation'],
+    ['Quote a passage', 'Select a passage and copy it as a quotation with its printed page and citation; a long one as a block quotation. Comment, beside it, highlights the passage and opens a comment on it.', 'Quote, beside the text you select; or \u2325C', 'ICON:quote', 'quotation'],
     ['Citation styles', 'Any of Zotero\u2019s 10,000 styles for Copy, Quote, the QR code, Share and Cite Check; APA by default. Kept for offline use, and with your account. The Copy menu\u2019s Style row changes it for one copy.', 'Settings \u203a Citing', 'ICON:quote', 'csl chicago mla harvard style'],
     ['Linden in Word', 'A panel in Word for Mac: search your library, the document\u2019s works or a group; insert and edit citations; find a work that isn\u2019t in your library online, and add and cite it in one go; keep a References list in APA, Chicago, MLA or Harvard; quote your notes and highlights; and link typed or Zotero citations.', 'Install once: Settings \u203a Extensions \u203a Word', '#settingsBtn', 'microsoft word add-in plugin cite while you write zotero online add book'],
     ['Cite Check', 'Checks a manuscript (a Google Doc or a file) against your library: citations without references, references never cited, details that differ. Fixes the References in a Google Doc.', 'Tools \u203a Cite Check', 'ICON:citecheck', 'manuscript references bibliography check'],
@@ -208,7 +208,7 @@ const TOUR_STEPS = [
   { sel: '#vPalette', title: 'Marking up', text: 'Highlight (H), underline or strike through (U), draw or write by hand, a word at a time (P; hold still at the end of a stroke to straighten it; Move on a drawing\u2019s toolbar, or hold it, to move it), text box (T), comment (N), eraser (E). Hold a tool with a small triangle for its second kind. A mark\u2019s toolbar has the colours you used last. All saved into the PDF.' },
   { sel: '#vSide', title: 'Annotations', text: 'Every highlight and note in the paper, by colour: go to one. Summary copies them with the citation, For AI as a prompt for Claude, To notes adds them to your notes.', before: () => readerSide('marks') },
   { sel: '#vSide', title: 'Your notes', text: 'Your notes on the paper, beside it (\u2325N), the same as in its details. A comment\u2019s Add to notes puts it here, under a quotation of its highlight; a drawing\u2019s, a picture of the handwritten note, with its page.', before: () => readerSide('notes') },
-  { sel: '#vSide', title: 'Quote and cite', text: 'Select a passage: Quote (\u2325C) copies it with its page and citation; a colour highlights it; Add to notes quotes it in your notes. The Citation tab copies the paper\u2019s citation.', before: () => readerSide('info') },
+  { sel: '#vSide', title: 'Quote and cite', text: 'Select a passage: Quote (\u2325C) copies it with its page and citation; a colour highlights it; Add to notes quotes it in your notes; Comment highlights it and opens a comment on it. The Citation tab copies the paper\u2019s citation.', before: () => readerSide('info') },
   { sel: '#vSide', title: 'Cited here and related', text: 'Every work the paper cites, yours marked, the others to add with +; and works like it, in your library and not. Select a passage, or click a highlight, for works related to just that. Or select a reference in the paper and choose Add to library. Rest the pointer or the Pencil on a citation for its card, or tap it to keep the card open.', before: () => readerSide('related') },
   { sel: '#vTools, .v-tools', title: 'Reading view', text: 'Search (\u2318F): the paper\u2019s text, highlights and your notes, in a panel on the right, with \u2039 \u203a to step through them. Light or dark pages, split screen, and the zoom: click or tap the percentage to fit the page or its width.' },
   { sel: '#vSide', title: 'Outline, pages and bookmarks', text: 'Jump by chapter; edit the outline, or make one from the Contents. Pages turns or splits pages; Bookmarks lists pages you\u2019ve marked.', before: () => readerSide('outline') },

@@ -2032,8 +2032,8 @@ body.is-offline .fileicon:not(.saved), body.is-offline .pdf:not(.saved) { opacit
 .quote-bar.unsure .quote-pg input { border-color: #b8860b; }
 .quote-bar.unsure .quote-pg::after { content: '?'; color: #b8860b; font-weight: 700; }
 /* (Quote, Add to notes and Add to library as tall as the toolbar's buttons.) */
-.quote-go, .quote-note, .quote-add { min-height: 32px; padding-top: 0; padding-bottom: 0; }
-@media (pointer: coarse) { .quote-pg input { font-size: 16px; } .quote-go, .quote-note, .quote-add { min-height: 44px; padding: 0 12px; } }
+.quote-go, .quote-note, .quote-cmt, .quote-add { min-height: 32px; padding-top: 0; padding-bottom: 0; }
+@media (pointer: coarse) { .quote-pg input { font-size: 16px; } .quote-go, .quote-note, .quote-cmt, .quote-add { min-height: 44px; padding: 0 12px; } }
 /* The Quote bar's colours: the passage highlighted in one. (The swatches
    as on a mark's toolbar: see .ll-sws.) */
 .quote-hl { display: inline-flex; align-items: center; gap: 2px; padding: 0 4px; border-left: 1px solid var(--line); }
@@ -3142,10 +3142,11 @@ a.ms-ib { text-decoration: none; }
 .v-peek-notes > .rn { flex: 1; min-height: 0; }
 .v-peek.notes .v-peek-body, .v-peek.notes #vPeekGo { display: none; }
 /* The Quote bar's Add to notes. */
-.quote-note { display: inline-flex; align-items: center; gap: 6px; border: 0; border-left: 1px solid var(--line); border-radius: 0 7px 7px 0; background: none; color: inherit; font: inherit; padding: 6px 10px; cursor: pointer; }
-@media (hover: hover) { .quote-note:hover { background: var(--side-hover); } }
-.quote-note .i { width: 16px; height: 16px; color: var(--accent); }
-.quote-note[hidden] { display: none; }
+.quote-note, .quote-cmt { display: inline-flex; align-items: center; gap: 6px; border: 0; border-left: 1px solid var(--line); border-radius: 0 7px 7px 0; background: none; color: inherit; font: inherit; padding: 6px 10px; cursor: pointer; }
+@media (hover: hover) { .quote-note:hover, .quote-cmt:hover { background: var(--side-hover); } }
+.quote-note .i, .quote-cmt .i { width: 16px; height: 16px; color: var(--accent); }
+.quote-note[hidden], .quote-cmt[hidden] { display: none; }
+.quote-note:has(+ .quote-cmt:not([hidden])), .quote-cmt:has(+ .quote-add:not([hidden])) { border-radius: 0; }
 /* The Quote bar's Add to library, for a reference selected (see
    related.js), and the card with what was found. */
 .quote-add { display: inline-flex; align-items: center; gap: 6px; border: 0; border-left: 1px solid var(--line); border-radius: 0 7px 7px 0; background: none; color: inherit; font: inherit; padding: 6px 10px; cursor: pointer; }

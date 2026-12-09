@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reader.js'] = '2026-12-08.04';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reader.js'] = '2026-12-09.01';
 /* ------------------------------------------------------------ PDF reader */
 // The reader downloads a paper straight from Google Drive and shows it with
 // PDF.js 5 (the viewer inside Firefox), which draws highlights, pen marks and
@@ -3562,6 +3562,10 @@ function openComment(ed, isNew, anchor) {
   box.hidden = false;
   // (The mark's own toolbar would sit over the box.)
   $('#viewer').classList.add('commenting');
+  // (Put down while its comment's written: picked, PDF.js took keys
+  // typed in the box as its own, Delete deleting the mark, Cmd-A
+  // picking every mark.)
+  if (V.ui) { try { V.ui.unselectAll(); } catch (err) { /* none picked */ } }
   box.dataset.new = isNew ? '1' : '';
   box._ed = ed;
   const text = commentText(ed);
@@ -3685,8 +3689,11 @@ $('#vCommentDelete').addEventListener('click', ev => {
   ev.currentTarget.closest('.v-comment-bar').after(m);
 });
 $('#vCommentText').addEventListener('keydown', ev => {
+  // (Its keys are its own: not PDF.js's, whose Delete took the highlight
+  // away and Cmd-A picked every mark, nor the reader's shortcuts.)
+  ev.stopPropagation();
   if (ev.key === 'Enter' && (ev.metaKey || ev.ctrlKey)) { ev.preventDefault(); closeComment(true); }
-  else if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); closeComment(false); }
+  else if (ev.key === 'Escape') { ev.preventDefault(); closeComment(false); }
 });
 
 (() => {
@@ -5218,6 +5225,17 @@ function hideQuote() { if (QUOTE.el) QUOTE.el.hidden = true; QUOTE.sel = null; }
 // or null. PDF.js highlights a selection only in its highlighting mode, so
 // that mode first, and back to reading after. (Add to notes, the Quote
 // bar's colours, and a sticky on a passage.)
+const CMT_ICON = '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/></svg>';
+// The passage selected, highlighted, and the comment box opened on it.
+async function quoteComment() {
+  const s = QUOTE.sel;
+  if (!s || !gs) return;
+  hideQuote();
+  const ed = await markRange(s.range);
+  if (!ed) { toast('It couldn\u2019t be highlighted just now.', 2500); return; }
+  COMMENT_MARKS.add(ed);
+  openComment(ed, true);
+}
 function markRange(range, colour) {
   const ui = V.ui, T = V.lib && V.lib.AnnotationEditorType;
   if (!ui || !T || !V.viewer || !V.bus || typeof ui.highlightSelection !== 'function') return Promise.resolve(null);
@@ -5296,12 +5314,15 @@ async function showQuote() {
       // (Highlight it, in one of the highlighter's colours.)
       `<span class="quote-hl" role="group" aria-label="Highlight">` + swOf('hl').map(([n, c]) => `<button type="button" data-qhl="${c}" title="Highlight: ${n}" aria-label="Highlight ${n.toLowerCase()}" style="--sw:${c}"></button>`).join('') + `</span>` +
       `<button type="button" class="quote-note" title="Add to notes, as a quotation with its page (and highlight it)">${NOTE_ICON}<span>Add to notes</span></button>` +
+      // (Highlighted, with a comment on it: the comment box opened.)
+      `<button type="button" class="quote-cmt" title="Highlight it and add a comment">${CMT_ICON}<span>Comment</span></button>` +
       // (A reference selected, in the paper's bibliography say: looked up,
       // to add to the library. See related.js.)
       `<button type="button" class="quote-add" title="Look this reference up, to add it to your library" hidden>${ICON.plus}<span>Add to library</span></button>`;
     QUOTE.el.querySelector('.quote-go').addEventListener('click', quoteCopy);
     QUOTE.el.querySelector('.quote-add').addEventListener('click', () => { if (QUOTE.sel) refFind(QUOTE.sel); });
     QUOTE.el.querySelector('.quote-note').addEventListener('click', rnAddQuote);
+    QUOTE.el.querySelector('.quote-cmt').addEventListener('click', quoteComment);
     QUOTE.el.querySelector('.quote-hl').addEventListener('click', ev => {
       const b = ev.target.closest('[data-qhl]'), sel = QUOTE.sel;
       if (!b || !sel) return;
@@ -5325,6 +5346,7 @@ async function showQuote() {
   }
   QUOTE.sel = sel;
   QUOTE.el.querySelector('.quote-note').hidden = !gs || !notesEntry();
+  QUOTE.el.querySelector('.quote-cmt').hidden = !gs;
   QUOTE.el.querySelector('.quote-hl').hidden = !gs || !V.ui;
   QUOTE.el.querySelector('.quote-add').hidden = !gs || $('#addBtn').hidden || !refLike(sel.text, sel.from);
   // (Another passage chosen: the last copy's tidying up is called off.)
