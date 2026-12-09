@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reader.js'] = '2026-12-09.07';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reader.js'] = '2026-12-09.08';
 /* ------------------------------------------------------------ PDF reader */
 // The reader downloads a paper straight from Google Drive and shows it with
 // PDF.js 5 (the viewer inside Firefox), which draws highlights, pen marks and
@@ -1125,7 +1125,7 @@ function renderPaperTabs() {
   const nav = $('#vTabs');
   closeTabsMenu();
   nav.innerHTML = PTABS.list.map((t, i) => {
-    const x = !t.blank && tabEntry(t), title = t.blank ? 'New tab' : x ? x.e.f.title || x.f.n : t.key;
+    const x = !t.blank && tabEntry(t), title = t.blank ? 'New tab' : x ? (x.e.review ? rvTabTitle(x.e.review) : x.e.f.title || x.f.n) : t.key;
     return `<div class="v-tab" role="tab" aria-selected="${i === PTABS.active}"><button type="button" class="v-tab-go" data-ptab="${i}" title="${esc(title)}">${x && x.e.review ? rvTabDot(x.e.review) : ''}${esc(title)}</button>` +
       `<button type="button" class="v-tab-x" data-ptab-x="${i}" aria-label="Close ${esc(title)}" title="Close"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>`;
   }).join('');
@@ -1708,7 +1708,73 @@ $('#vScroll').addEventListener('pointerup', () => {
   const box = Array.from(document.querySelectorAll('#vPages .freeTextEditor [contenteditable="true"]')).pop();
   if (box && document.activeElement !== box) box.focus({ preventScroll: true });
 });
+// The text tool: a tap on the page off a box that's picked up (or being
+// written in) puts it down, as elsewhere, rather than starting another
+// box there; the next tap starts one.
+$('#vScroll').addEventListener('pointerdown', ev => {
+  if (V.tool !== 'text' || !V.ui || ev.button > 0) return;
+  if (!ev.target.classList || !ev.target.classList.contains('annotationEditorLayer')) return;
+  if (!document.querySelector('#vPages .annotationEditorLayer > .selectedEditor, #vPages .freeTextEditor [contenteditable="true"]')) return;
+  ev.stopPropagation();
+  commitTextBox();
+  try { V.ui.unselectAll(); } catch (err) { /* nothing picked up */ }
+}, true);
+// A text box's handle (at its corner, while the text tool's on): dragged,
+// the box moves, even while it's being written in, and to another page;
+// undone as one move. (PDF.js's own way, dragging the box itself, works
+// only once it's put down and picked up again.)
+const TGRIP_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M3 12h18M12 3l-3 3M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3"/></svg>';
+function textGrip(div) {
+  if (div.querySelector(':scope > .ll-tgrip')) return;
+  const g = document.createElement('span');
+  g.className = 'll-tgrip';
+  g.title = 'Drag to move';
+  g.innerHTML = TGRIP_SVG;
+  div.appendChild(g);
+}
+$('#vScroll').addEventListener('pointerdown', ev => {
+  const g = ev.target.closest && ev.target.closest('.ll-tgrip');
+  if (!g || !V.ui || ev.button > 0) return;
+  const div = g.parentElement, ed = div && V.ui.getEditor(div.id);
+  if (!ed) return;
+  ev.stopPropagation();
+  ev.preventDefault();
+  if (!ed.isSelected) V.ui.setSelected(ed);
+  V.ui.setUpDragSession();
+  let x = ev.clientX, y = ev.clientY;
+  try { g.setPointerCapture(ev.pointerId); } catch (err) { /* fine without */ }
+  div.classList.add('ll-moving');
+  const move = e => {
+    if (e.pointerId !== ev.pointerId) return;
+    e.stopPropagation();
+    const [dx, dy] = ed.screenToPageTranslation(e.clientX - x, e.clientY - y);
+    x = e.clientX; y = e.clientY;
+    V.ui.dragSelectedEditors(dx, dy);
+  };
+  const end = e => {
+    if (e.pointerId !== ev.pointerId) return;
+    g.removeEventListener('pointermove', move);
+    g.removeEventListener('pointerup', end);
+    g.removeEventListener('pointercancel', end);
+    div.classList.remove('ll-moving');
+    if (V.ui.endDragSession()) markDrawing();
+    // (Being written in: the caret back in it.)
+    const box = div.querySelector('[contenteditable="true"]');
+    if (box) box.focus({ preventScroll: true });
+  };
+  g.addEventListener('pointermove', move);
+  g.addEventListener('pointerup', end);
+  g.addEventListener('pointercancel', end);
+}, true);
 function setTool(tool) {
+  // A passage selected while reading, and the highlighter, underline or
+  // strike-through pressed: those words marked so, at once (the tool stays
+  // as it was), as the Quote bar's colours do.
+  const asMark = tool === 'markup' ? (MARK.markKind === 'free' ? 'highlight' : markupTool()) : tool === 'lines' ? lineTool() : tool;
+  if (V.tool === 'read' && (asMark === 'highlight' || asMark === 'underline' || asMark === 'strike')) {
+    const sel = quoteSelection() || (QUOTE.palSel && Date.now() - QUOTE.palSel.at < 1500 ? QUOTE.palSel.sel : null);
+    if (sel && gs && V.ui) { QUOTE.palSel = null; markSelectionAs(asMark, sel.range); return; }
+  }
   // The sticky note, with a passage selected (or just before the toolbar
   // was pressed): a sticky on those words, highlighted. The tool stays as
   // it was.
@@ -3220,6 +3286,18 @@ function decorateLines() {
     document.querySelectorAll('#vPages .annotationEditorLayer > .highlightEditor').forEach(div => { const ed = V.ui.getEditor(div.id); decorateLine(ed); decorateNote(ed); });
   });
 }
+// (The underline tool's way with a passage, for one already selected: set
+// by the tool's code below.)
+let lineSel = null;
+// A passage selected, marked with the toolbar's highlighter, underline or
+// strike-through; the selection then let go.
+async function markSelectionAs(tool, range) {
+  hideQuote();
+  try {
+    if (tool === 'highlight') await markRange(range, MARK.hlColor);
+    else if (lineSel) await lineSel(tool, range);
+  } finally { const s = getSelection(); if (s) s.removeAllRanges(); }
+}
 async function lineMarks(page, bars, kind) {
   const boxes = toPdfBoxes(page, bars);
   if (!boxes.length) return null;
@@ -3761,8 +3839,8 @@ $('#vCommentText').addEventListener('keydown', ev => {
     return r;
   };
   // One bar per line, within the page the drag started on.
-  const bars = r => {
-    const pr = page.getBoundingClientRect();
+  const bars = (r, pg = page) => {
+    const pr = pg.getBoundingClientRect();
     const boxes = textRects(r).filter(b => b.width >= 1 && b.height >= 1 && b.top >= pr.top - 2 && b.bottom <= pr.bottom + 2)
       .sort((a, b) => a.top - b.top || a.left - b.left);
     const out = [];
@@ -3784,6 +3862,19 @@ $('#vCommentText').addEventListener('keydown', ev => {
     return o.collapsed ? r : o;
   };
   const lineRange = (tool, r) => (tool === 'underline' ? trimSpaces(snapWords(r)) : tool === 'strike' ? trimSpaces(r) : r);
+  // (A passage selected while reading: each page it runs over.)
+  lineSel = async (tool, r) => {
+    const w = lineRange(tool, r);
+    const at = n => pageOf(n.nodeType === 3 ? n.parentElement : n);
+    const a = at(w.startContainer), b = at(w.endContainer);
+    const pages = [...document.querySelectorAll('#vPages .page')];
+    const i = pages.indexOf(a), j = pages.indexOf(b);
+    if (i < 0) return;
+    for (const pg of pages.slice(i, (j < i ? i : j) + 1)) {
+      const list = bars(w, pg);
+      if (list.length) await lineMarks(pg, list, tool);
+    }
+  };
   const words = r => lineRange(V.tool, r);
   const draw = () => {
     frame = 0;
@@ -4312,7 +4403,7 @@ function markQuoteButtons(tb) {
   const words = { w: null };
   markWords(div.id).then(w => { words.w = w; }, () => {});
   make('ll-mq-quote', 'Quote: copy the words as a quotation, with the citation', QUOTE_SVG, 'Quote', row.firstElementChild).addEventListener('click', ev => { ev.stopPropagation(); markQuote(div.id, 'copy', words.w); });
-  if (gs && V.entry && notesEntry()) make('ll-mq-note', 'Add to notes, as a quotation with its page', NOTE_SVG, 'Add to notes').addEventListener('click', ev => { ev.stopPropagation(); markQuote(div.id, 'notes', words.w); });
+  if (gs && V.entry && notesEntry()) make('ll-mq-note', toNotesWord() + ', as a quotation with its page', NOTE_SVG, toNotesWord()).addEventListener('click', ev => { ev.stopPropagation(); markQuote(div.id, 'notes', words.w); });
   // (A draft's highlight quoted in its report: to that point.)
   if (V.entry && V.entry.review) markWords(div.id).then(w => {
     if (!w || !tb.isConnected || tb.querySelector('.ll-mq-rp') || !rpPointFor(w.text)) return;
@@ -4349,9 +4440,9 @@ function inkNoteButton(tb, div) {
   const b = document.createElement('button');
   b.type = 'button';
   b.className = 'll-mq ll-mq-note has-icon';
-  b.title = 'Add to notes, as a picture with its page';
+  b.title = toNotesWord() + ', as a picture with its page';
   b.setAttribute('aria-label', b.title);
-  b.innerHTML = NOTE_SVG + '<span>Add to notes</span>';
+  b.innerHTML = NOTE_SVG + '<span>' + toNotesWord() + '</span>';
   row.insertBefore(b, at && at.parentElement === row ? at : null);
   b.addEventListener('click', ev => { ev.stopPropagation(); inkToNotes(div.id); });
 }
@@ -4446,6 +4537,8 @@ new MutationObserver(list => {
       toolbarAtTap();
     }
     if (n.matches('.annotationEditorLayer > .highlightEditor')) decorateLines();
+    if (n.matches('.annotationEditorLayer > .freeTextEditor')) textGrip(n);
+    else if (n.matches('.annotationEditorLayer')) n.querySelectorAll(':scope > .freeTextEditor').forEach(textGrip);
   }
 }).observe($('#vPages'), { childList: true, subtree: true });
 // A mark's toolbar (and its colours) comes up where the mark was tapped,
@@ -5390,6 +5483,9 @@ async function showQuote() {
   QUOTE.el.classList.toggle('unsure', !sure);
   QUOTE.el.querySelector('.quote-pg').title = sure ? 'The journal\u2019s page (click to change it)' : 'Guessed page: check it';
   QUOTE.el.hidden = false;
+  // (With a draft's report open, a passage goes there: said so.)
+  const qn = QUOTE.el.querySelector('.quote-note');
+  if (qn) { qn.querySelector('span').textContent = toNotesWord(); qn.title = toNotesWord() + ', as a quotation with its page (and highlight it)'; }
   // Where the selecting ended: the point lifted from (a drag's end), else
   // the end of the selection (made with the keys, say). Just below it, so
   // the passage isn't covered (and iOS's own menu, above, isn't either);
@@ -6124,8 +6220,10 @@ function showSideTab(tab) {
     SIDE.token++;
     Object.assign(SIDE, { io: null, far: null, thumbs: [], queue: [], marks: null, outline: null, pp: null, forDoc: V.doc });
   }
-  // (A draft's report only for a draft.)
+  // (A draft's report only for a draft; a draft has no citation, and
+  // nothing in it is looked up, so no Citation or Related.)
   if (tab === 'report' && !(V.entry && V.entry.review)) tab = 'pages';
+  if ((tab === 'info' || tab === 'related') && V.entry && V.entry.review) tab = 'report';
   // (Your notes kept as you leave them; a draft's report too.)
   if (SIDE.tab === 'notes' && tab !== 'notes' && RN.where === 'side') { rnFlush(); RN.ed = null; }
   if (SIDE.tab === 'report' && tab !== 'report') rpFlush();
@@ -6142,7 +6240,12 @@ function showSideTab(tab) {
     rnMount($('#vSideBody'), notesEntry(), 'side');
     return;
   }
-  if (tab === 'report') { rpMount($('#vSideBody')); return; }
+  if (tab === 'report') {
+    // (Below the page already: moved up here instead, as your notes are.)
+    if (rpAtBottom()) { rpBottomOff(); closePeek(); }
+    rpMount($('#vSideBody'));
+    return;
+  }
   if (tab === 'info') { showInfo(); return; }
   if (tab === 'related') { showRelated(); return; }
   if (!V.doc) { $('#vSideBody').innerHTML = `<p class="v-side-note">Opening\u2026</p>`; return; }
@@ -6874,6 +6977,7 @@ function closePeek() {
   $('#vSplitBtn').setAttribute('aria-pressed', 'false');
   if (panel.hidden) return;
   if (panel.classList.contains('notes') && RN.where === 'bottom') { rnFlush(); RN.ed = null; }
+  rpBottomOff();
   panel.classList.add('leaving');
   peekRoom();
   setTimeout(() => { panel.hidden = true; panel.classList.remove('leaving'); rnBottomOff(); showBack(); peekRoom(); }, 220);

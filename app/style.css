@@ -1113,7 +1113,7 @@ body:has(#sheet:not([hidden])) .pick-bar { visibility: hidden; }
   .tb-reader-pair { position: relative; }
   .tb-reader-pair > :not(.sw-slide) { position: relative; z-index: 1; }
   .tb-reader-pair .sw-slide { position: absolute; z-index: 0; background: var(--bg); border-radius: 7px; pointer-events: none; box-shadow: 0 1px 2px rgba(0, 0, 0, .16), 0 0 0 .5px var(--line); }
-  .tb-reader-pair.sliding .mode-lib { background: none; box-shadow: none; }
+  .tb-reader-pair.sliding .mode-lib, .tb-reader-pair.sliding > .tb-btn { background: none; box-shadow: none; }
   .tb-reader-pair .mode-lib, .toolbar .tb-btn.tb-reader { transition: color .24s; }
   .tb-reader-pair.sliding.to-reader .mode-lib { color: var(--muted); }
   .tb-reader-pair.sliding.to-reader .tb-btn.tb-reader { color: var(--text); }
@@ -3493,7 +3493,9 @@ button.rel-title, a.rel-title { cursor: pointer; }
 .rv-sliding > :not(.rv-slide) { position: relative; z-index: 1; transition: color .24s; }
 .rv-sliding > .rv-slide { position: absolute; z-index: 0; background: var(--bg); border-radius: 7px; pointer-events: none; box-shadow: 0 1px 2px rgba(0, 0, 0, .16), 0 0 0 .5px var(--line); }
 .rv-sliding > .rv-from { background: none !important; box-shadow: none !important; color: var(--muted) !important; }
-.rv-sliding > .rv-to { color: var(--text) !important; }
+.rv-sliding > .rv-to { color: var(--text) !important; background: none !important; box-shadow: none !important; }
+/* (A button under the pointer, its hover shading set aside too: it would cover the thumb.) */
+.rv-sliding > .tb-btn { background: none !important; }
 .reviews[hidden] { display: none; }
 /* (The bar as the library's toolbar, item for item: the same sizes.) */
 .rv-bar { display: flex; align-items: center; gap: 8px; padding: calc(8px + env(safe-area-inset-top, 0px)) 12px 8px 12px; min-height: 47px; box-sizing: border-box; background: var(--panel); border-bottom: 1px solid var(--line); }
@@ -3543,14 +3545,13 @@ button.rel-title, a.rel-title { cursor: pointer; }
 .rv-gchip .rv-gx { padding: 2px 9px 2px 3px; color: var(--muted); }
 @media (hover: hover) { .rv-gchip .rv-gx:hover { color: var(--text); } }
 .rv-gchip button:focus-visible { outline: 2px solid var(--accent); }
-.rv-det-r .btn { justify-content: flex-start; gap: 7px; }
 @media (pointer: coarse) { .rv-val { padding: 6px 4px; margin: -6px -4px; } .rv-pick select { min-height: 34px; } .rv-gchip button { padding-top: 6px; padding-bottom: 6px; } }
 .rv-side { flex: 1; min-height: 0; overflow-y: auto; padding: 4px 8px calc(10px + env(safe-area-inset-bottom, 0px)); font: 13px var(--ui); }
 .rv-h { display: flex; align-items: center; min-height: 22px; margin: 12px 6px 2px; font: 600 11px var(--ui); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
 .rv-h .rv-gadd { margin-left: auto; width: 26px; height: 26px; min-height: 26px; }
 .rv-h .rv-gadd .i { width: 15px; height: 15px; }
 .rv-g { display: flex; align-items: center; gap: 8px; width: 100%; box-sizing: border-box; min-height: 30px; padding: 4px 8px; border: 0; border-radius: 7px; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
-.rv-g:hover { background: var(--side-hover); }
+@media (hover: hover) { .rv-g:hover { background: var(--side-hover); } }
 .rv-g.on { background: var(--accent-soft); }
 .rv-g .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rv-g .n { color: var(--muted); font-size: 11.5px; font-variant-numeric: tabular-nums; }
@@ -3591,7 +3592,8 @@ button.rel-title, a.rel-title { cursor: pointer; }
 .rv-det[hidden] { display: none; }
 .rv-det-l { flex: 1; min-width: 0; }
 .rv-title-in { display: block; width: 100%; box-sizing: border-box; margin: 8px 0 12px; padding: 2px 4px; border: 1px solid transparent; border-radius: 6px; background: none; color: var(--text); font: 600 19px/1.3 var(--serif, Georgia, serif); }
-.rv-title-in:hover, .rv-title-in:focus { border-color: var(--line); background: var(--bg); }
+.rv-title-in:focus { border-color: var(--line); background: var(--bg); }
+@media (hover: hover) { .rv-title-in:hover { border-color: var(--line); background: var(--bg); } }
 .rv-fields { display: grid; grid-template-columns: 100px minmax(0, 1fr); gap: 8px 12px; align-items: center; max-width: 620px; }
 .rv-lab { font: 600 11px var(--ui); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
 .rv-fields input:not([type="checkbox"]) { font: 13.5px var(--ui); padding: 4px 8px; min-height: 30px; box-sizing: border-box; border: 1px solid var(--line); border-radius: 7px; background: var(--bg); color: var(--text); max-width: 100%; }
@@ -3605,7 +3607,7 @@ button.rel-title, a.rel-title { cursor: pointer; }
 .rv-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .rv-chip { border: 1px solid var(--line); background: var(--bg); color: var(--muted); padding: 3px 10px; min-height: 28px; border-radius: 14px; font: 500 12.5px var(--ui); cursor: pointer; }
 .rv-chip.on { background: var(--accent-soft); border-color: transparent; color: var(--text); }
-.rv-det-r { width: 200px; flex: none; display: flex; flex-direction: column; gap: 8px; align-items: stretch; padding-bottom: 6px; }
+.rv-det-r { flex: none; }
 .rv-file { margin: 8px 0 0; color: var(--muted); font-size: 12px; line-height: 1.4; }
 @media (pointer: coarse) {
   .rv-g { min-height: 40px; }
@@ -3682,5 +3684,85 @@ button.rel-title, a.rel-title { cursor: pointer; }
 .rv-add .rv-pair input:first-child { flex: 1; width: auto; min-width: 0; }
 .rv-add .rv-pair label { color: var(--muted); font-size: 12.5px; }
 .rv-add .rv-pair .rv-round { width: 64px; flex: none; }
-.rv-add-foot { display: flex; justify-content: flex-end; gap: 8px; margin-top: 6px; }
 @media (pointer: coarse) { .rv-add-row input, .rv-add-row select { min-height: 44px; } }
+
+/* ---- Reviews, as the library (UX review, 2026-12-09) ---- */
+/* A draft in the reader: no Citation or Related. */
+.viewer.rv-paper .v-side-tabs [data-vtab="info"], .viewer.rv-paper .v-side-tabs [data-vtab="related"], .viewer.rv-paper .v-side-tabs .v-side-sep:last-of-type { display: none; }
+/* The list, as the library's: rows of its height and type, striped, its
+   selection, headings as its. */
+.rv-list:focus { outline: none; }
+.rv-list:focus-visible tr.sel td:first-child { box-shadow: inset 3px 0 0 var(--accent-ink); }
+.rv-table { font: 13px var(--ui); border-collapse: separate; border-spacing: 0; padding: 0 6px; }
+.rv-table th { font-size: 12px; border-bottom: 1px solid var(--line); }
+.rv-table th + th button { border-left: 1px solid var(--line); }
+.rv-table th button { padding: 4px 8px; }
+.rv-table th button.on { color: var(--text); font-weight: 600; }
+.rv-table td { height: 26px; padding: 0 8px; border-bottom: 0; box-sizing: border-box; }
+.rv-table .c-title .t { font: inherit; }
+.rv-table tr.odd td { background: var(--stripe); }
+@media (hover: hover) { .rv-table tbody tr:not(.sel):hover td { background: var(--side-hover); } }
+.rv-table tr.sel td { background: var(--sel); color: var(--sel-text); }
+.rv-table tr td:first-child { border-radius: var(--r-s) 0 0 var(--r-s); }
+.rv-table tr td:last-child { border-radius: 0 var(--r-s) var(--r-s) 0; }
+.rv-table .c-name, .rv-table .c-due { color: var(--muted); }
+.rv-table tr.sel .c-name, .rv-table tr.sel .c-due { color: inherit; }
+.rv-table .rv-badge, .rv-table .rv-dec { font-size: 11px; padding: 0 7px; }
+@media (pointer: coarse) { .rv-table td { height: 40px; padding: 0 8px; } .rv-table th button { padding: 12px 8px; } }
+/* The search, over the list. */
+.rv-search { display: flex; align-items: center; gap: 8px; padding: 6px 10px 6px 14px; border-bottom: 1px solid var(--line); }
+.rv-search > .i { width: 16px; height: 16px; color: var(--muted); flex: none; }
+.rv-search input { flex: 1; min-width: 0; border: 0; background: none; color: var(--text); font: 14px var(--ui); padding: 4px 0; outline: none; }
+.rv-search .tb-btn { flex: none; }
+/* The empty list: its Add. */
+.rv-empty .btn { display: inline-flex; align-items: center; gap: 6px; }
+.rv-empty .btn .i { width: 15px; height: 15px; }
+/* A group's name, renamed where it's shown. */
+.rv-vname-in { font: inherit; padding: 1px 4px; margin: -2px 0; width: 100%; min-width: 60px; box-sizing: border-box; }
+/* Decisions: a soft fill (an outline was lost in dark mode). */
+.rv-dec { border: 1px solid transparent; background: color-mix(in srgb, var(--text) 8%, transparent); }
+.rv-dec.none { background: none; border: 1px dashed color-mix(in srgb, var(--muted) 75%, transparent); }
+.rv-table tr.sel .rv-dec { background: color-mix(in srgb, var(--sel-text) 18%, transparent); box-shadow: none; }
+.rv-table tr.sel .rv-dec.none { background: none; border-color: color-mix(in srgb, var(--sel-text) 60%, transparent); color: color-mix(in srgb, var(--sel-text) 85%, transparent); }
+.rv-table tr.sel .rv-badge { box-shadow: none; }
+/* The kind and decision: the words, the menu over them. */
+.rv-pick-t { display: inline-block; font: 13.5px var(--ui); padding: 2px 20px 2px 4px; margin-left: -4px; pointer-events: none; }
+.rv-pick.rv-badge .rv-pick-t { font: 600 11.5px var(--ui); padding: 2px 22px 2px 9px; margin: 0; }
+.rv-pick select, .rv-pick.rv-badge select { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; opacity: 0; font-size: 16px; cursor: pointer; }
+.rv-pick:has(select:focus-visible) { outline: 2px solid var(--accent); outline-offset: 1px; }
+@media (pointer: coarse) { .rv-pick { min-height: 44px; } .rv-pick select { min-height: 44px; } }
+/* The details' right side: as the library's (its PDF, Read, the report's
+   and More's buttons, Done as Have read). */
+.rv-det .d-side.rv-det-r { width: 214px; padding: 0 0 8px; gap: 10px; display: grid; align-content: start; }
+.rv-det .d-side .thumbs { margin: 0; }
+.rv-det .d-side .rv-written { margin: 0; }
+@media (max-width: 699px) { .rv-det .d-side.rv-det-r { width: auto; } }
+/* The Add sheet, as the library's: x, its name, Add at the top; names
+   of its fields in sentence case. */
+.rv-add .sheet-head { padding: 0 0 10px; margin: 0; position: static; background: none; }
+.rv-add .sheet-head h2 { flex: 1; min-width: 0; margin: 0; font: 600 17px var(--serif); }
+.rv-add-row > span:first-child { font: 600 13.5px var(--ui); letter-spacing: 0; text-transform: none; color: var(--text); }
+/* On an iPad: text 16px where it's typed (or Safari zooms in), and
+   things to tap at least 44pt. */
+@media (pointer: coarse) {
+  .rv-fields input:not([type="checkbox"]), .rv-title-in, .rv-add-row input, .rv-add-row select, .rv-search input, .rv-vname-in, .rv-g-new input, #rvGroupIn, .rp-dec select { font-size: 16px; }
+  .rv-add-row input, .rv-add-row select { min-height: 44px; }
+  .rv-h .rv-gadd { width: 36px; height: 36px; min-height: 36px; position: relative; }
+  .rv-h .rv-gadd::after { content: ''; position: absolute; inset: -4px; }
+}
+.rv-bar .tb-btn.tb-add-more { position: relative; }
+.rv-bar .tb-btn.tb-add-more::after { content: ''; position: absolute; inset: -7px -8px -7px -2px; }
+/* Reviews' menus: each item a row (icon, words, tick, count), as the library's. */
+.menu-list.recent-menu.rv-menu button { display: flex; align-items: center; gap: 9px; }
+.menu-list.recent-menu.rv-menu button .op-text { display: grid; flex: 1; min-width: 0; text-align: left; }
+.rv-menu .lm-ct { margin-left: auto; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.rv-menu .rlw-tick + .lm-ct { margin-left: 8px; }
+.rv-menu .menu-head:empty { height: 0; padding: 0; margin: 4px 0; border-top: 1px solid var(--line); }
+
+/* A text box's handle, to move it (while the text tool's on). */
+.ll-tgrip { display: none; position: absolute; left: -13px; top: -13px; width: 22px; height: 22px; place-items: center; border-radius: 50%; background: var(--accent); color: var(--accent-ink, #fff); box-shadow: 0 1px 3px rgba(0, 0, 0, .3); cursor: move; touch-action: none; z-index: 3; }
+.ll-tgrip svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.ll-tgrip::after { content: ''; position: absolute; inset: -8px; }
+.viewer[data-markup="text"] .freeTextEditor.selectedEditor > .ll-tgrip, .viewer[data-markup="text"] .freeTextEditor.ll-moving > .ll-tgrip { display: grid; }
+@media (hover: hover) { .viewer[data-markup="text"] .freeTextEditor:hover > .ll-tgrip { display: grid; } }
+@media (pointer: coarse) { .ll-tgrip { width: 30px; height: 30px; left: -17px; top: -17px; } .ll-tgrip svg { width: 17px; height: 17px; } }
