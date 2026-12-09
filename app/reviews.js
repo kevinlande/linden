@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reviews.js'] = '2026-12-09.08';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reviews.js'] = '2026-12-09.09';
 /* ------------------------------------------------------------ Reviews */
 // See docs/reviews-plan.md. A third side of the switch (Reader | Library
 // | Reviews), there when Settings > Reviews is on. Each draft is kept in
@@ -37,7 +37,7 @@ const rvJournal = kind => kind === 'peer' || kind === 'editorial';
 const rvFolderOf = kind => rvJournal(kind) ? kind : 'drafts';
 // (Who a draft's marks are by, saved in its PDF: a referee or editor stays
 // anonymous; marks on a student's or colleague's draft are left unsigned.)
-const rvMarkAuthor = fileId => Object.values(RV.items).some(x => x && !x.gone && x.fileId === fileId && rvJournal(x.kind)) ? 'Reviewer' : '';
+const rvMarkAuthor = fileId => Object.values(RV.items).some(x => x && !x.gone && rvJournal(x.kind) && (x.fileId === fileId || (x.referees || []).some(r => r.fileId === fileId))) ? 'Reviewer' : '';
 const reviewsOn = () => !!store.get('reviewsOn', false);
 const rvLive = () => Object.values(RV.items).filter(x => !x.gone);
 const rvGroups = () => Object.values(RV.groups).filter(g => !g.gone).sort((a, b) => (a.order || 0) - (b.order || 0) || String(a.name).localeCompare(String(b.name)));
@@ -65,7 +65,31 @@ function rvEntry(x) {
   RV_CACHE.set(x.id, e);
   return e;
 }
-const rvByKey = k => { if (!String(k || '').startsWith(RV_PRE)) return null; const x = RV.items[k.slice(RV_PRE.length)]; return x && !x.gone ? rvEntry(x) : null; };
+// (A key: the draft's id, then ~ and a referee's, for a referee's report.)
+const rvIdOfKey = k => String(k).slice(RV_PRE.length).split('~')[0];
+const rvByKey = k => {
+  if (!String(k || '').startsWith(RV_PRE)) return null;
+  const [id, rid] = String(k).slice(RV_PRE.length).split('~'), x = RV.items[id];
+  if (!x || x.gone) return null;
+  if (!rid) return rvEntry(x);
+  const r = (x.referees || []).find(y => y.id === rid);
+  return r && r.fileId ? rvRefEntry(x, r) : null;
+};
+// A referee's report (editorial), read in the reader: the draft's, so its
+// notes and its letter are beside it (Add to report puts a passage in the
+// letter); kept apart as the draft is.
+function rvRefEntry(x, r) {
+  const k = RV_PRE + x.id + '~' + r.id, was = RV_CACHE.get(k);
+  if (was && was.review === x && was.referee === r) return was;
+  const e = {
+    k, t: 'unpublished', review: x, referee: r, a: [], e: [], u: [],
+    f: { title: r.label + ': ' + (x.title || 'Untitled draft'), year: '', note: rvNameText(x) },
+    files: [{ id: r.fileId, n: r.fileName || 'Referee report.pdf', p: DRIVE_DIR.name + '/Reviews/Editorial/' + (r.fileName || 'Referee report.pdf') }],
+  };
+  prep(e);
+  RV_CACHE.set(k, e);
+  return e;
+}
 const rvTabTitle = x => [rvJournal(x.kind) ? (x.ms || x.name) : x.name, x.title || 'Untitled draft'].filter(Boolean).join(' \u00b7 ');
 // (With a draft's report showing, Add to notes puts things in it: so named.)
 const toNotesWord = () => (rpShown() ? 'Add to report' : 'Add to notes');
@@ -265,6 +289,7 @@ function rpMount(host, x0) {
     '<div class="rp-cite" hidden><input type="search" placeholder="A title or author: your library, or online" aria-label="Find a work to cite" autocomplete="off" spellcheck="false"><div class="rp-cite-list"></div></div>';
   if (j) h += '<label class="rp-dec"><span>' + (x.kind === 'editorial' ? 'Decision' : 'Recommendation') + '</span><select data-rp-dec>' +
     [''].concat(rvDecisions(x.kind)).map(d => '<option value="' + d + '"' + ((x.decision || '') === d ? ' selected' : '') + '>' + esc(RV_DEC[d]) + '</option>').join('') + '</select></label>';
+  if (x.kind === 'editorial') h += '<section class="rp-sec rp-referees" aria-label="Referees"></section>';
   rpSections(x.kind).forEach(([k, name, hint]) => {
     // (What's for the editor: copied from beside it, with the recommendation.)
     const own = k === 'editor' ? '<button type="button" class="btn quiet rp-h-btn" data-rp="copyEd" title="Copy what\u2019s for the editor: your recommendation and this">' + ICON.copy + '<span>Copy</span></button>' : '';
@@ -290,6 +315,7 @@ function rpMount(host, x0) {
     ed.addEventListener('blur', () => { nvTagPages(ed); rpFlush(); });
   });
   rpRenderRefs();
+  rpRenderReferees();
   // (The style's formatter, if it isn't APA, fetched the first time.)
   citeLoad(rpStyle(x)).then(() => { if (RP.id === x.id) rpRenderRefs(); }, () => {});
 }
@@ -447,6 +473,7 @@ function rpCopy(forEd, x) {
 }
 document.addEventListener('click', ev => {
   if (!RP.host || !RP.host.contains(ev.target)) return;
+  if (rpRefereeClick(ev)) return;
   const fm = ev.target.closest('[data-rp-fmt]');
   if (fm && fm.dataset.rpFmt === 'pop') { rpPopOut(); return; }
   if (fm && fm.dataset.rpFmt === 'move') { rpMove(RP.host && RP.host.id === 'vPeekNotes' ? 'side' : 'bottom'); return; }
@@ -1119,6 +1146,7 @@ function rvRenderDetail() {
   h += '<span class="rv-lab">Due</span><span>' + (ed === 'due'
     ? '<input type="date" id="rvDueIn" data-rv-field="due" value="' + esc(x.due || '') + '" aria-label="Due">'
     : val('due', x.due ? rvDueText(x) : '', 'Add when it\u2019s due', 'Due')) + '</span>';
+  if (x.kind === 'editorial' && (x.referees || []).length) h += '<span class="rv-lab">Referees</span><span class="rv-refsum">' + esc(rvRefSummary(x)) + '</span>';
   if (j) h += '<span class="rv-lab">' + (x.kind === 'editorial' ? 'Decision' : 'Recommendation') + '</span><span>' + pick('decision', x.kind === 'editorial' ? 'Decision' : 'Recommendation', [['', 'Not decided']].concat(rvDecisions(x.kind).map(d => [d, RV_DEC[d]])), x.decision || '') + '</span>';
   h += '</div>';
   // (Groups: as keywords are, each to its list; + Group to put it in one, or make one.)
@@ -1680,6 +1708,191 @@ function rvSearch(on) {
 }
 // (A hold on a touch screen: its timer, where, and whether it came.)
 const RVH = { t: 0, x: 0, y: 0, held: false };
+
+/* ---- Editorial: the referees' reports */
+// An editorial draft's referees: each report a PDF (uploaded to
+// Linden > Reviews > Editorial, read in the reader beside the
+// manuscript, its passages added to the letter) or text pasted in, with
+// the referee's recommendation; or a referee not in yet, so the count
+// says how many are. Kept with the draft in reviews.json as referees:
+// [{ id, label, decision, fileId, fileName, text, at }].
+const RP_REF_DECS = ['accept', 'minor', 'major', 'reject'];
+const rvRefIn = r => !!(r.fileId || (r.text && r.text.trim()));
+function rvRefSummary(x) {
+  const rs = x.referees || [], n = rs.filter(rvRefIn).length;
+  const decs = rs.filter(r => r.decision).map(r => RV_DEC[r.decision]);
+  return n + ' of ' + rs.length + ' in' + (decs.length ? ' \u00b7 ' + decs.join(', ') : '');
+}
+const RP_REF = { open: new Set(), up: new Map(), paste: null, rename: null };
+function rvRefSet(x, rid, changes) {
+  const rs = (x.referees || []).map(r => (r.id === rid ? Object.assign({}, r, changes, { at: Date.now() }) : r));
+  return rvSet(x, { referees: rs });
+}
+function rvRefNext(x) {
+  const n = (x.referees || []).reduce((m, r) => Math.max(m, +(/(\d+)\s*$/.exec(r.label || '') || [0, 0])[1]), 0);
+  return { id: rvId(), label: 'Referee ' + (n + 1), decision: '', fileId: null, fileName: '', text: '', at: Date.now() };
+}
+function rpRenderReferees() {
+  const x = RP.id && RV.items[RP.id], box = RP.host && RP.host.querySelector('.rp-referees');
+  if (!x || !box) return;
+  const rs = x.referees || [], n = rs.filter(rvRefIn).length;
+  const decOpts = r => [['', 'No recommendation']].concat(RP_REF_DECS.map(d => [d, RV_DEC[d]]));
+  let h = '<h4><span>Referees' + (rs.length ? ' <span class="rp-ref-n">' + n + ' of ' + rs.length + ' in</span>' : '') + '</span></h4>';
+  if (!rs.length) h += '<p class="rp-hint">Their reports, each a PDF or pasted text, with what they recommend; a referee\u2019s PDF opens beside the manuscript, and Add to report puts a passage from it in your letter.</p>';
+  h += '<ul class="rp-ref-list">' + rs.map(r => {
+    const up = RP_REF.up.get(r.id), shown = RP_REF.open.has(r.id) && r.text;
+    const name = RP_REF.rename === r.id
+      ? '<input class="rp-ref-name-in" data-rp-ref-name="' + esc(r.id) + '" value="' + esc(r.label) + '" aria-label="The referee\u2019s name">'
+      : '<span class="rp-ref-w' + (rvRefIn(r) ? '' : ' muted') + '">' + esc(r.label) + '</span>';
+    const sel = opts => '<span class="rv-pick rp-ref-dec' + (r.decision ? '' : ' none') + '"><span class="rv-pick-t" aria-hidden="true">' + esc(r.decision ? RV_DEC[r.decision] : (rvRefIn(r) ? 'No recommendation' : 'Not in yet')) + '</span><select data-rp-ref-dec="' + esc(r.id) + '" aria-label="' + esc(r.label) + '\u2019s recommendation">' +
+      opts.map(([v, t]) => '<option value="' + v + '"' + ((r.decision || '') === v ? ' selected' : '') + '>' + esc(t) + '</option>').join('') + '</select>' + ICON.chev + '</span>';
+    const go = up ? '<span class="rp-ref-up">' + esc(up) + '</span>'
+      : r.fileId ? '<button type="button" class="btn quiet rp-h-btn" data-rp-ref-read="' + esc(r.id) + '" title="Read it beside the manuscript">' + ICON.read + '<span>Read</span></button>'
+      : r.text ? '<button type="button" class="btn quiet rp-h-btn" data-rp-ref-show="' + esc(r.id) + '" aria-expanded="' + !!shown + '">' + (shown ? 'Hide' : 'Show') + '</button>' : '';
+    return '<li class="rp-ref-row" data-rp-ref="' + esc(r.id) + '"><div class="rp-ref-top">' + name + sel(decOpts(r)) + go +
+      '<button type="button" class="tb-btn rp-ref-more" data-rp-ref-more="' + esc(r.id) + '" aria-label="More for ' + esc(r.label) + '" aria-haspopup="menu" title="More"><svg class="i dots" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="18" cy="12" r="1.4"/></svg></button></div>' +
+      (shown ? '<div class="rp-ref-text notes-rich">' + mdToHtml(r.text) + '</div>' : '') + '</li>';
+  }).join('') + '</ul>';
+  if (RP_REF.paste) h += '<div class="rp-ref-paste"><textarea aria-label="' + esc(RP_REF.paste.label) + '\u2019s report" placeholder="' + esc(RP_REF.paste.label) + '\u2019s report, pasted\u2026">' + esc(RP_REF.paste.text || '') + '</textarea><div class="rp-ref-paste-go"><button type="button" class="btn quiet" data-rp-ref-paste="no">Cancel</button><button type="button" class="btn primary" data-rp-ref-paste="yes">' + (RP_REF.paste.rid ? 'Keep' : 'Add') + '</button></div></div>';
+  else h += '<button type="button" class="btn quiet rp-ref-add" data-rp-ref-add aria-haspopup="menu">' + ICON.plus + '<span>Add a referee\u2019s report</span>' + ICON.chev + '</button>';
+  box.innerHTML = h;
+  const ta = box.querySelector('.rp-ref-paste textarea');
+  if (ta && RP_REF.paste.focus) { RP_REF.paste.focus = false; ta.focus(); }
+  const ni = box.querySelector('.rp-ref-name-in');
+  if (ni) { ni.focus(); ni.select(); }
+}
+// (A PDF for a referee: uploaded to Editorial, named for the manuscript.)
+async function rvRefUpload(x, r, file) {
+  if (!file) return;
+  if (!/\.pdf$/i.test(file.name || '') && file.type !== 'application/pdf') { toast('Only a PDF can be a referee\u2019s report here; paste its text instead.', 4500); return; }
+  const name = ((x.ms || x.title || 'Manuscript').slice(0, 60) + ' - ' + r.label + '.pdf').replace(/[\\/:*?"<>|]+/g, ' ');
+  RP_REF.up.set(r.id, 'Uploading\u2026');
+  if (!(x.referees || []).some(y => y.id === r.id)) rvSet(x, { referees: (x.referees || []).concat(r) });
+  rpRenderReferees();
+  try {
+    const info = await callServer('getReviewUploadInfo', { kind: 'editorial' });
+    const up = await uploadPdf(file, name, info);
+    RP_REF.up.delete(r.id);
+    const now = RV.items[x.id];
+    if (now) rvRefSet(now, r.id, { fileId: up.id, fileName: name });
+  } catch (err) {
+    RP_REF.up.delete(r.id);
+    toast((err && err.message) || 'The PDF wasn\u2019t uploaded.', 6000);
+  }
+  rpRenderReferees();
+}
+// (Where a referee's PDF comes from: this device, or Google Drive.)
+function rvRefPick(x, r, from) {
+  if (from === 'drive') {
+    callServer('pickFiles', { what: 'pdfs', title: 'Choose ' + r.label.toLowerCase() + '\u2019s report' }).then(async res => {
+      const d = res && res.docs && res.docs[0];
+      if (!d) return;
+      const b = await getPdfBytes({ id: d.id, n: d.name });
+      rvRefUpload(RV.items[x.id] || x, r, new File([b], d.name || 'Referee report.pdf', { type: 'application/pdf' }));
+    }).catch(err => toast(errText(err), 5000));
+    return;
+  }
+  const inp = document.createElement('input');
+  inp.type = 'file';
+  inp.accept = 'application/pdf,.pdf';
+  inp.addEventListener('change', () => { const f = inp.files && inp.files[0]; if (f) rvRefUpload(RV.items[x.id] || x, r, f); });
+  inp.click();
+}
+function rvRefRead(x, r) {
+  rpFlush();
+  const e = rvRefEntry(x, r);
+  openPaper(e, e.files[0]);
+}
+// A referee's pasted report, added to the end of the letter under their
+// name (to say what they found, or send it on).
+function rvRefToLetter(x, r) {
+  const ed = RP.eds.body;
+  if (!ed || !r.text) return;
+  const tmp = document.createElement('div');
+  tmp.innerHTML = mdToHtml('## ' + r.label + '\n\n' + r.text.trim());
+  nvEmpty(ed);
+  [...tmp.childNodes].forEach(n => ed.appendChild(n));
+  ed.dispatchEvent(new Event('input'));
+  rpFlush();
+  toast('Added ' + r.label.toLowerCase() + '\u2019s report to the end of the letter.', 3000);
+}
+function rvRefRemove(x, r) {
+  const was = (x.referees || []).slice();
+  rvSet(x, { referees: was.filter(y => y.id !== r.id) });
+  rpRenderReferees();
+  toast('Took out ' + r.label + '.' + (r.fileId ? ' Its PDF stays in LibLande \u203a Reviews \u203a Editorial.' : ''), 6000, { label: 'Undo', run: () => { const y = RV.items[x.id]; if (y) { rvSet(y, { referees: was }); rpRenderReferees(); } } });
+}
+function rvRefMenu(x, r, at) {
+  const items = [{ head: r.label }]
+    .concat(r.fileId ? [{ k: 'read', icon: ICON.read, title: 'Read', sub: 'Beside the manuscript' }] : [])
+    .concat(r.text ? [{ k: 'letter', icon: ICON.plus, title: 'Add to the letter', sub: 'At its end, under the referee\u2019s name' }, { k: 'edit', icon: ICON.pencil, title: 'Change the text\u2026' }] : [])
+    .concat(!rvRefIn(r) ? [{ k: 'dev', icon: ICON.doc, title: 'Their PDF, from this device\u2026' }].concat(gs ? [{ k: 'drive', icon: ICON.drive, title: 'Their PDF, from Google Drive\u2026' }] : []).concat([{ k: 'paste', icon: ICON.copy, title: 'Paste their report\u2026' }]) : [])
+    .concat([{ k: 'rename', icon: ICON.pencil, title: 'Rename\u2026' }, { head: '' }, { k: 'remove', icon: ICON.trash, title: 'Take out', danger: true }]);
+  rvMenu('rpRefMenu', r.label, items, at, k => {
+    const y = RV.items[x.id], s = y && (y.referees || []).find(z => z.id === r.id);
+    if (!s) return;
+    if (k === 'read') rvRefRead(y, s);
+    else if (k === 'letter') rvRefToLetter(y, s);
+    else if (k === 'edit') { RP_REF.paste = { rid: s.id, label: s.label, text: s.text, focus: true }; rpRenderReferees(); }
+    else if (k === 'paste') { RP_REF.paste = { rid: s.id, label: s.label, text: '', focus: true }; rpRenderReferees(); }
+    else if (k === 'dev' || k === 'drive') rvRefPick(y, s, k);
+    else if (k === 'rename') { RP_REF.rename = s.id; rpRenderReferees(); }
+    else if (k === 'remove') rvRefRemove(y, s);
+  }, { btn: at.nodeType ? at : null, alignRight: true });
+}
+function rvRefAddMenu(x, btn) {
+  const r = rvRefNext(x);
+  rvMenu('rpRefAdd', 'Add a referee\u2019s report', [{ head: r.label }, { k: 'dev', icon: ICON.doc, title: 'A PDF from this device\u2026' }]
+    .concat(gs ? [{ k: 'drive', icon: ICON.drive, title: 'A PDF from Google Drive\u2026' }] : [])
+    .concat([{ k: 'paste', icon: ICON.copy, title: 'Paste the report\u2026', sub: 'From an email or the journal\u2019s site' }, { k: 'wait', icon: ICON.plus, title: 'Not in yet', sub: 'Counted, to add the report when it comes' }]),
+    btn, k => {
+      const y = RV.items[x.id];
+      if (!y) return;
+      if (k === 'dev' || k === 'drive') rvRefPick(y, r, k);
+      else if (k === 'paste') { RP_REF.paste = { rid: null, label: r.label, text: '', focus: true, r }; rpRenderReferees(); }
+      else { rvSet(y, { referees: (y.referees || []).concat(r) }); rpRenderReferees(); }
+    }, { btn });
+}
+// (Its clicks, in the report; says whether it took one.)
+function rpRefereeClick(ev) {
+  const t = ev.target, x = RP.id && RV.items[RP.id];
+  if (!x || !t.closest('.rp-referees')) return false;
+  const ref = id => (x.referees || []).find(r => r.id === id);
+  const b = t.closest('[data-rp-ref-read], [data-rp-ref-show], [data-rp-ref-more], [data-rp-ref-add], [data-rp-ref-paste]');
+  if (!b) return true;
+  if (b.dataset.rpRefRead) { const r = ref(b.dataset.rpRefRead); if (r) rvRefRead(x, r); }
+  else if (b.dataset.rpRefShow) { const id = b.dataset.rpRefShow; if (RP_REF.open.has(id)) RP_REF.open.delete(id); else RP_REF.open.add(id); rpRenderReferees(); }
+  else if (b.dataset.rpRefMore) { const r = ref(b.dataset.rpRefMore); if (r) rvRefMenu(x, r, b); }
+  else if (b.hasAttribute('data-rp-ref-add')) rvRefAddMenu(x, b);
+  else if (b.dataset.rpRefPaste) {
+    const p = RP_REF.paste, text = (RP.host.querySelector('.rp-ref-paste textarea') || {}).value || '';
+    RP_REF.paste = null;
+    if (b.dataset.rpRefPaste === 'yes' && p && text.trim()) {
+      if (p.rid) rvRefSet(x, p.rid, { text: text.trim() });
+      else rvSet(x, { referees: (x.referees || []).concat(Object.assign({}, p.r, { text: text.trim() })) });
+    }
+    rpRenderReferees();
+  }
+  return true;
+}
+// (A referee's recommendation chosen; a name typed.)
+document.addEventListener('change', ev => {
+  const s = ev.target.closest && ev.target.closest('[data-rp-ref-dec]'), x = RP.id && RV.items[RP.id];
+  if (s && x) { rvRefSet(x, s.dataset.rpRefDec, { decision: s.value }); rpRenderReferees(); }
+});
+function rpRefRenameDone(inp, keep) {
+  const x = RP.id && RV.items[RP.id], id = inp.dataset.rpRefName;
+  RP_REF.rename = null;
+  if (keep && x && inp.value.trim()) rvRefSet(x, id, { label: inp.value.trim() });
+  rpRenderReferees();
+}
+document.addEventListener('keydown', ev => {
+  const inp = ev.target.closest && ev.target.closest('[data-rp-ref-name]');
+  if (!inp) return;
+  if (ev.key === 'Enter') { ev.preventDefault(); rpRefRenameDone(inp, true); }
+  else if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); rpRefRenameDone(inp, false); }
+}, true);
+document.addEventListener('focusout', ev => { const inp = ev.target.closest && ev.target.closest('[data-rp-ref-name]'); if (inp && RP_REF.rename) setTimeout(() => { if (RP_REF.rename === inp.dataset.rpRefName) rpRefRenameDone(inp, true); }, 0); });
 
 /* ---- wiring */
 (() => {

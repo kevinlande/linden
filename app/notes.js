@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/notes.js'] = '2026-12-09.08';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/notes.js'] = '2026-12-09.09';
 /* ------------------------------------------------------------ notes */
 // The details pane shows Details or Notes (a switch at its top, or Alt-N;
 // the choice kept). Notes has your notes, in a box you type in, formatted
@@ -412,7 +412,7 @@ function notesSave(key, md, quiet) {
   md = String(md || '').trim();
   // (A draft's: kept with it in Reviews.)
   if (String(key).startsWith(RV_PRE)) {
-    const x = RV.items[String(key).slice(RV_PRE.length)];
+    const x = RV.items[rvIdOfKey(key)];
     if (x && md !== String(x.notes || '').trim()) rvSet(x, { notes: md });
     return (NOTES.saving = NOTES.saving.then(() => !!x));
   }

@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reader.js'] = '2026-12-09.08';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reader.js'] = '2026-12-09.09';
 /* ------------------------------------------------------------ PDF reader */
 // The reader downloads a paper straight from Google Drive and shows it with
 // PDF.js 5 (the viewer inside Firefox), which draws highlights, pen marks and
@@ -1125,7 +1125,7 @@ function renderPaperTabs() {
   const nav = $('#vTabs');
   closeTabsMenu();
   nav.innerHTML = PTABS.list.map((t, i) => {
-    const x = !t.blank && tabEntry(t), title = t.blank ? 'New tab' : x ? (x.e.review ? rvTabTitle(x.e.review) : x.e.f.title || x.f.n) : t.key;
+    const x = !t.blank && tabEntry(t), title = t.blank ? 'New tab' : x ? (x.e.review && !x.e.referee ? rvTabTitle(x.e.review) : x.e.f.title || x.f.n) : t.key;
     return `<div class="v-tab" role="tab" aria-selected="${i === PTABS.active}"><button type="button" class="v-tab-go" data-ptab="${i}" title="${esc(title)}">${x && x.e.review ? rvTabDot(x.e.review) : ''}${esc(title)}</button>` +
       `<button type="button" class="v-tab-x" data-ptab-x="${i}" aria-label="Close ${esc(title)}" title="Close"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>`;
   }).join('');

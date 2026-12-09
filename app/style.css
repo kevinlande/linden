@@ -3766,3 +3766,27 @@ button.rel-title, a.rel-title { cursor: pointer; }
 .viewer[data-markup="text"] .freeTextEditor.selectedEditor > .ll-tgrip, .viewer[data-markup="text"] .freeTextEditor.ll-moving > .ll-tgrip { display: grid; }
 @media (hover: hover) { .viewer[data-markup="text"] .freeTextEditor:hover > .ll-tgrip { display: grid; } }
 @media (pointer: coarse) { .ll-tgrip { width: 30px; height: 30px; left: -17px; top: -17px; } .ll-tgrip svg { width: 17px; height: 17px; } }
+
+/* Editorial: the referees' reports, above the letter. */
+.rp-referees { margin-bottom: 6px; }
+.rp-ref-n { font-weight: 500; letter-spacing: 0; text-transform: none; margin-left: 4px; }
+.rp-ref-list { list-style: none; margin: 0 0 6px; padding: 0; display: grid; gap: 2px; }
+.rp-ref-row { border-radius: var(--r-s); padding: 3px 4px 3px 8px; }
+.rp-ref-row:nth-child(odd) { background: var(--stripe); }
+.rp-ref-top { display: flex; align-items: center; gap: 8px; min-height: 30px; font: 13px var(--ui); }
+.rp-ref-w { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+.rp-ref-w.muted { color: var(--muted); font-weight: 400; }
+.rp-ref-name-in { flex: 1; min-width: 0; font: inherit; padding: 2px 6px; border: 1px solid var(--accent); border-radius: 6px; background: var(--bg); color: var(--text); }
+.rp-ref-dec { flex: none; border-radius: 9px; background: color-mix(in srgb, var(--text) 8%, transparent); }
+.rp-ref-dec.none { background: none; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--muted) 60%, transparent); }
+.rp-ref-dec .rv-pick-t { font: 500 11.5px var(--ui); padding: 2px 20px 2px 9px; margin: 0; }
+.rp-ref-dec.none .rv-pick-t { color: var(--muted); }
+.rp-ref-up { color: var(--muted); font-size: 12px; }
+.rp-ref-more { width: 26px; height: 26px; min-height: 26px; flex: none; }
+.rp-ref-text { margin: 4px 4px 6px 0; padding: 8px 10px; border-left: 3px solid var(--line); font-size: 13px; max-height: 260px; overflow: auto; }
+.rp-ref-add { display: inline-flex; align-items: center; gap: 5px; }
+.rp-ref-add .i { width: 14px; height: 14px; }
+.rp-ref-paste textarea { width: 100%; box-sizing: border-box; min-height: 120px; font: 13px/1.45 var(--ui); padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--text); resize: vertical; }
+.rp-ref-paste-go { display: flex; justify-content: flex-end; gap: 8px; margin-top: 6px; }
+.rv-refsum { font: 13.5px var(--ui); color: var(--text); }
+@media (pointer: coarse) { .rp-ref-top { min-height: 44px; } .rp-ref-more { width: 40px; height: 40px; } .rp-ref-paste textarea, .rp-ref-name-in { font-size: 16px; } }
