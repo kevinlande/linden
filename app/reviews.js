@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reviews.js'] = '2026-12-09.05';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reviews.js'] = '2026-12-09.06';
 /* ------------------------------------------------------------ Reviews */
 // See docs/reviews-plan.md. A third side of the switch (Reader | Library
 // | Reviews), there when Settings > Reviews is on. Each draft is kept in
@@ -1320,7 +1320,7 @@ document.addEventListener('pointerdown', ev => {
     return h;
   };
   let y0 = null, start = 0;
-  sp.addEventListener('pointerdown', ev => { y0 = ev.clientY; start = $('#rvDet').getBoundingClientRect().height; sp.setPointerCapture(ev.pointerId); });
+  sp.addEventListener('pointerdown', ev => { y0 = ev.clientY; start = $('#rvDet').getBoundingClientRect().height; try { sp.setPointerCapture(ev.pointerId); } catch (err) { /* (a pointer no longer down) */ } });
   sp.addEventListener('pointermove', ev => { if (y0 != null) set(start - (ev.clientY - y0)); });
   const end = () => { if (y0 == null) return; y0 = null; store.set('rvDetH', Math.round($('#rvDet').getBoundingClientRect().height)); };
   sp.addEventListener('pointerup', end);
@@ -1510,6 +1510,19 @@ function rvToGroup(x, gid, on) {
       if (x && ev.target.dataset.rvField) ev.target.value = x[ev.target.dataset.rvField] || '';
       RV.edit = null;
       rvRenderDetail();
+      return;
+    }
+    // (Return: what's typed kept, and the field text again, at once; not by
+    // way of blur, which Safari doesn't always send.)
+    if (ev.key === 'Enter' && ev.target.matches('#rvDet input[data-rv-field]')) {
+      ev.preventDefault();
+      const x = RV.sel && RV.items[RV.sel], was = RV.edit, ch = {};
+      $('#rvDet').querySelectorAll('input[data-rv-field]').forEach(i => { const val = i.value.trim(); if (x && (x[i.dataset.rvField] || '') !== val) ch[i.dataset.rvField] = val; });
+      RV.edit = null;
+      if (x && Object.keys(ch).length) rvSet(x, ch);
+      rvRenderDetail();
+      const b = $('#rvDet [data-rv-edit="' + was + '"]');
+      if (b) b.focus({ preventScroll: true });
       return;
     }
     if (ev.key === 'Enter' && ev.target.matches('[data-rv-field]')) { ev.preventDefault(); ev.target.blur(); }

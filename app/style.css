@@ -3586,6 +3586,7 @@ button.rel-title, a.rel-title { cursor: pointer; }
 .rv-badge.ed { background: var(--editorial-soft); color: var(--editorial); }
 .rv-dec { display: inline-flex; align-items: center; font: 500 11.5px var(--ui); padding: 1px 8px; border-radius: 9px; border: 1px solid var(--line); white-space: nowrap; }
 .rv-dec.none { color: var(--muted); border-style: dashed; }
+.rv-table tr.sel .rv-dec.none { color: color-mix(in srgb, var(--accent-ink) 80%, transparent); border-color: color-mix(in srgb, var(--accent-ink) 55%, transparent); box-shadow: none; }
 .rv-det { display: flex; flex-direction: column; gap: 10px; padding: 10px 18px calc(12px + env(safe-area-inset-bottom, 0px)); background: var(--panel); flex: none; height: var(--rv-det-h, 42%); min-height: 150px; box-sizing: border-box; overflow: hidden; }
 .rv-det[hidden] { display: none; }
 .rv-det-l { flex: 1; min-width: 0; }
