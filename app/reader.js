@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reader.js'] = '2026-12-09.02';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reader.js'] = '2026-12-09.03';
 /* ------------------------------------------------------------ PDF reader */
 // The reader downloads a paper straight from Google Drive and shows it with
 // PDF.js 5 (the viewer inside Firefox), which draws highlights, pen marks and
@@ -4288,6 +4288,11 @@ function markQuoteButtons(tb) {
   markWords(div.id).then(w => { words.w = w; }, () => {});
   make('ll-mq-quote', 'Quote: copy the words as a quotation, with the citation', QUOTE_SVG, 'Quote', row.firstElementChild).addEventListener('click', ev => { ev.stopPropagation(); markQuote(div.id, 'copy', words.w); });
   if (gs && V.entry && notesEntry()) make('ll-mq-note', 'Add to notes, as a quotation with its page', NOTE_SVG, 'Add to notes').addEventListener('click', ev => { ev.stopPropagation(); markQuote(div.id, 'notes', words.w); });
+  // (A draft's highlight quoted in its report: to that point.)
+  if (V.entry && V.entry.review) markWords(div.id).then(w => {
+    if (!w || !tb.isConnected || tb.querySelector('.ll-mq-rp') || !rpPointFor(w.text)) return;
+    make('ll-mq-rp', 'In the report: the point quoting this', RP_SVG, 'In report').addEventListener('click', ev => { ev.stopPropagation(); rpShowPoint(w.text); });
+  }, () => {});
 }
 // A drawing's toolbar: Add to notes, as a picture of it with its page
 // (see inkFigs).

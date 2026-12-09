@@ -1346,10 +1346,28 @@ button.fileicon { border: 0; background: none; cursor: pointer; }
 .rp-dec select { font: 13px var(--ui); letter-spacing: 0; text-transform: none; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 7px; padding: 3px 6px; min-height: 30px; }
 .rp-sec h4 { margin: 4px 0 4px; font: 600 11px var(--ui); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
 .rp-sec.rp-private h4 { color: var(--editorial); }
-.rp-edit { min-height: 64px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); outline: none; }
+.rp-edit { position: relative; min-height: 64px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); outline: none; }
 .rp-edit:focus { border-color: var(--accent); }
 .rp-private .rp-edit { border-style: dashed; }
 .rp-hint { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.4; }
+.rp-cite { padding: 8px; border: 1px solid var(--line); border-radius: var(--r-m); background: var(--bg); }
+.rp-cite input { width: 100%; height: 32px; padding: 0 10px; border: 1px solid var(--line); border-radius: var(--r-s); background: var(--panel); color: var(--text); font-size: 14px; }
+.rp-cite-list { display: grid; margin-top: 6px; max-height: 260px; overflow: auto; }
+.rp-cite-hit { border: 0; background: none; text-align: left; padding: 6px 8px; border-radius: var(--r-s); font: 13px/1.35 var(--ui); color: var(--text); cursor: pointer; }
+.rp-cite-hit b { color: var(--accent); font-weight: 600; margin-right: 4px; }
+.rp-cite-v { color: var(--muted); }
+.rp-cite-on { color: var(--accent); }
+@media (hover: hover) { .rp-cite-hit:hover { background: var(--side-hover); } }
+.rp-refs .rp-style { margin: 2px 0 8px; }
+.rp-reflist { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.rp-reflist li { display: flex; align-items: flex-start; gap: 4px; }
+.rp-ref { flex: 1; min-width: 0; padding-left: 2em; text-indent: -2em; font: 13px/1.45 var(--serif); }
+.rp-unref { flex: none; width: 26px; height: 26px; color: var(--muted); }
+@media (pointer: coarse) { .rp-cite-hit { min-height: 40px; } .rp-unref { width: 34px; height: 34px; } .rp-cite input { font-size: 16px; } }
+/* (A point's highlight, found from the report.) */
+.rp-mark-flash { animation: rpMarkFlash 1.8s ease; }
+@keyframes rpMarkFlash { 0%, 55% { box-shadow: 0 0 0 3px var(--accent); } 100% { box-shadow: 0 0 0 3px transparent; } }
+@media (prefers-reduced-motion: reduce) { .rp-mark-flash { animation: none; outline: 3px solid var(--accent); } }
 .v-rvbar .btn { min-height: 28px; }
 .v-tab-rv { display: inline-block; flex: none; width: 7px; height: 7px; border-radius: 50%; margin-right: 6px; vertical-align: 1px; background: var(--muted); }
 .v-tab-rv.pr { background: var(--accent); }

@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reviews.js'] = '2026-12-09.02';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reviews.js'] = '2026-12-09.03';
 /* ------------------------------------------------------------ Reviews */
 // See docs/reviews-plan.md. A third side of the switch (Reader | Library
 // | Reviews), there when Settings > Reviews is on. Each draft is kept in
@@ -124,7 +124,7 @@ $('#vRvBar').addEventListener('click', ev => {
 // kind; each written as notes are, its pages "(p. 4)" taking you there.
 // While it's open, Add to notes (a passage, a highlight, a comment) puts
 // the passage here, in the section last written in.
-const RP = { id: null, host: null, eds: {}, timer: 0, last: null };
+const RP = { id: null, host: null, eds: {}, timer: 0, last: null, range: null };
 function rpSections(kind) {
   if (kind === 'editorial') return [['letter', 'Decision letter', 'To the author: the decision and what the referees found\u2026']];
   const j = kind === 'peer';
@@ -138,19 +138,23 @@ const rpShown = () => !!(RP.host && RP.host.isConnected && RP.id && SIDE.tab ===
 function rpMount(host) {
   rpFlush();
   const e = V.entry && V.entry.review ? rvByKey(V.entry.k) : null, x = e && RV.items[e.review.id];
-  Object.assign(RP, { id: x ? x.id : null, host, eds: {}, last: null });
+  Object.assign(RP, { id: x ? x.id : null, host, eds: {}, last: null, range: null });
   if (!x) { host.innerHTML = '<p class="v-side-note">Only a draft you\u2019re reviewing has a report.</p>'; return; }
   const r = x.report || {}, j = rvJournal(x.kind);
   let h = '<div class="rp"><div class="rp-tools">' +
     '<button type="button" class="btn" data-rp="copy" title="The report, formatted (for email or Word) and as plain text (for a journal\u2019s form)">Copy the report</button>' +
     (x.kind === 'peer' ? '<button type="button" class="btn quiet" data-rp="copyEd" title="Your recommendation and what\u2019s for the editor only">Copy for the editor</button>' : '') +
-    '<span class="rn-state rp-state" aria-live="polite" data-ok>Saved</span></div>';
+    '<button type="button" class="btn quiet" data-rp="pdf" title="The report as a PDF, to send or upload (never what\u2019s for the editor)">PDF</button>' +
+    '<button type="button" class="btn quiet" data-rp="cite" title="Cite a work: its citation where you\u2019re writing, and the work in the References">Cite\u2026</button>' +
+    '<span class="rn-state rp-state" aria-live="polite" data-ok>Saved</span></div>' +
+    '<div class="rp-cite" hidden><input type="search" placeholder="A title or author: your library, or online" aria-label="Find a work to cite" autocomplete="off" spellcheck="false"><div class="rp-cite-list"></div></div>';
   if (j) h += '<label class="rp-dec"><span>' + (x.kind === 'editorial' ? 'Decision' : 'Recommendation') + '</span><select data-rp-dec>' +
     [''].concat(rvDecisions(x.kind)).map(d => '<option value="' + d + '"' + ((x.decision || '') === d ? ' selected' : '') + '>' + esc(RV_DEC[d]) + '</option>').join('') + '</select></label>';
   rpSections(x.kind).forEach(([k, name, hint]) => {
     h += '<section class="rp-sec' + (k === 'editor' ? ' rp-private' : '') + '"><h4>' + esc(name) + '</h4><div class="rp-edit notes-rich" data-rp-sec="' + k + '" role="textbox" aria-multiline="true" aria-label="' + esc(name) + '" data-placeholder="' + esc(hint) + '"></div></section>';
   });
-  h += '<p class="rp-hint">With the report open, Add to notes puts a passage or a comment here, with its page.</p></div>';
+  h += '<section class="rp-sec rp-refs"></section>';
+  h += '<p class="rp-hint">With the report open, Add to notes puts a passage or a comment here, with its page; a page after a quotation goes to its highlight.</p></div>';
   host.innerHTML = h;
   host.querySelectorAll('[data-rp-sec]').forEach(ed => {
     const k = ed.dataset.rpSec;
@@ -160,6 +164,9 @@ function rpMount(host) {
     ed.addEventListener('focus', () => { RP.last = k; });
     ed.addEventListener('blur', () => { nvTagPages(ed); rpFlush(); });
   });
+  rpRenderRefs();
+  // (The style's formatter, if it isn't APA, fetched the first time.)
+  citeLoad(rpStyle(x)).then(() => { if (RP.id === x.id) rpRenderRefs(); }, () => {});
 }
 function rpState(text) { const st = RP.host && RP.host.querySelector('.rp-state'); if (st) rnState(st, text); }
 function rpEdited() {
@@ -225,11 +232,18 @@ function rpDoc(x, forEd) {
     // (Pages as words, not the reader's links to them.)
     html.push(mdToHtml(md).replace(/<span class="pl"[^>]*>([^<]*)<\/span>/g, '$1'));
   });
+  // (The works cited, in the report's style, hanging-indented.)
+  const refs = forEd ? [] : rpRefs(x);
+  if (refs.length) {
+    plain.push('', 'References');
+    html.push('<h4>References</h4>');
+    refs.forEach(f => { plain.push(f.text); html.push('<p style="padding-left:2em;text-indent:-2em">' + f.html + '</p>'); });
+  }
   return { plain: plain.join('\n').replace(/\n{3,}/g, '\n\n').trim() + '\n', html: html.join('\n'), empty: !secs.some(([k]) => String(r[k] || '').trim()) };
 }
-function rpCopy(forEd) {
+function rpCopy(forEd, x) {
   rpFlush();
-  const x = RP.id && RV.items[RP.id];
+  x = x ? RV.items[x.id] || x : RP.id && RV.items[RP.id];
   if (!x) return;
   const d = rpDoc(x, forEd);
   if (d.empty && !(forEd && x.decision)) { toast(forEd ? 'Nothing for the editor yet.' : 'The report is empty so far.', 2500); return; }
@@ -238,16 +252,342 @@ function rpCopy(forEd) {
 document.addEventListener('click', ev => {
   if (!RP.host || !RP.host.contains(ev.target)) return;
   const b = ev.target.closest('[data-rp]');
-  if (b) { rpCopy(b.dataset.rp === 'copyEd'); return; }
+  if (b) { const w = b.dataset.rp; if (w === 'cite') rpCiteOpen(); else if (w === 'pdf') rpPdf(); else rpCopy(w === 'copyEd'); return; }
+  const un = ev.target.closest('[data-rp-unref]'), x = RP.id && RV.items[RP.id];
+  if (un && x) {
+    const cites = Object.assign({}, (x.report && x.report.cites) || {});
+    delete cites[un.dataset.rpUnref];
+    rpSetReport(x, { cites });
+    rpRenderRefs();
+    toast('Out of the References (its citation in the text is left).', 3000);
+    return;
+  }
+  const pick = ev.target.closest('[data-rp-cite]');
+  if (pick) { const e = BYKEY.get(pick.dataset.rpCite); if (e) rpInsertCite(rpSnap(e)); return; }
+  const found = ev.target.closest('[data-rp-found]');
+  if (found) { const c = RPC.found[+found.dataset.rpFound]; if (c) rpInsertCite(rpSnapFound(c)); return; }
+  if (ev.target.closest('[data-rp-online]')) { rpCiteOnline(RP.host.querySelector('.rp-cite input').value); return; }
   const tag = ev.target.closest('.rp-edit .pl[data-pg]');
-  if (tag) rnGo(tag.dataset.pg);
+  if (tag) { const q = rpQuoteBefore(tag); if (q) rpGoMark(tag.dataset.pg, q); else rnGo(tag.dataset.pg); }
+});
+document.addEventListener('input', ev => {
+  if (RP.host && ev.target.closest && ev.target.closest('.rp-cite input') && RP.host.contains(ev.target)) { RPC.seq++; rpCiteFind(ev.target.value); }
+});
+document.addEventListener('keydown', ev => {
+  if (!RP.host || !ev.target.closest || !ev.target.closest('.rp-cite input') || !RP.host.contains(ev.target)) return;
+  ev.stopPropagation();
+  if (ev.key === 'Escape') { ev.preventDefault(); rpCiteClose(); const ed = RP.eds[RP.last]; if (ed) ed.focus(); }
+  else if (ev.key === 'Enter') { ev.preventDefault(); const f = RP.host.querySelector('[data-rp-cite], [data-rp-found], [data-rp-online]'); if (f) f.click(); }
 });
 document.addEventListener('change', ev => {
   const s = ev.target.closest && ev.target.closest('[data-rp-dec]'), x = RP.id && RV.items[RP.id];
-  if (s && x) { rvSet(x, { decision: s.value }); rvBar(); }
+  if (s && x) { rvSet(x, { decision: s.value }); rvBar(); return; }
+  const st = ev.target.closest && ev.target.closest('[data-rp-style]');
+  if (st && x) {
+    rpSetReport(x, { style: st.value });
+    citeLoad(st.value).then(rpRenderRefs, () => toast('That style couldn\u2019t load: APA meanwhile.', 3000));
+    rpRenderRefs();
+  }
 });
 // (The report's buttons keep the caret where it was.)
-document.addEventListener('mousedown', ev => { if (RP.host && RP.host.contains(ev.target) && ev.target.closest('[data-rp]')) ev.preventDefault(); });
+document.addEventListener('mousedown', ev => { if (RP.host && RP.host.contains(ev.target) && ev.target.closest('[data-rp], [data-rp-cite], [data-rp-found], [data-rp-online], [data-rp-unref]')) ev.preventDefault(); });
+/* ---- works cited */
+// Cite, as the notes' Cite does: a work in your library, or one found
+// online by the words typed (only those are sent, and only when you ask);
+// its in-text citation put where you were writing, and the work in the
+// report's References. The work is kept with the report, so one not in
+// the library (or taken out of it later) is still there.
+const RP_FIELDS = ['title', 'year', 'month', 'date', 'journal', 'booktitle', 'publisher', 'address', 'volume', 'number', 'pages', 'edition', 'series', 'chapter', 'school', 'institution', 'howpublished', 'note', 'doi', 'url', 'type'];
+function rpSnap(e) {
+  const f = {};
+  RP_FIELDS.forEach(n => { if (e.f && e.f[n]) f[n] = String(e.f[n]); });
+  return { k: e.k, t: e.t || 'misc', a: (e.a || []).map(n => n.slice()), e: (e.e || []).map(n => n.slice()), f, u: (e.u || []).slice(0, 1) };
+}
+// (One found online: through the library's copy if it has one.)
+function rpSnapFound(c) {
+  if (c.have) return rpSnap(c.have);
+  const f = {};
+  // (As the library shows its own: 91--101 with an en dash, and so on.)
+  Object.keys(c.fields || {}).forEach(n => { if (n !== 'author' && c.fields[n]) f[n] = shownValue(String(c.fields[n])); });
+  if (c.doi) f.doi = c.doi;
+  const a = (c.people || []).map(p => { const [fam, giv] = String(p).split(','); return [String(fam || '').trim(), String(giv || '').trim()]; }).filter(p => p[0]);
+  return { k: makeCiteKey(Object.assign({}, c.fields, { doi: c.doi || '' })), t: c.type || 'misc', a, e: [], f, u: f.url ? [f.url] : [] };
+}
+const RP_CITED = new Map();
+function rpCited(s) {
+  const id = JSON.stringify(s);
+  let e = RP_CITED.get(id);
+  if (!e) { e = { k: s.k, t: s.t, a: s.a || [], e: s.e || [], u: s.u || [], f: Object.assign({}, s.f) }; prep(e); RP_CITED.set(id, e); }
+  return e;
+}
+const rpStyle = x => (x.report && x.report.style) || CITE.id;
+// The References, in the report's style and its order.
+function rpRefs(x) {
+  const list = Object.values((x.report && x.report.cites) || {}).map(rpCited);
+  return list.length ? citeList(list, rpStyle(x)) : [];
+}
+function rpRenderRefs() {
+  const x = RP.id && RV.items[RP.id], box = RP.host && RP.host.querySelector('.rp-refs');
+  if (!x || !box) return;
+  const st = rpStyle(x), refs = rpRefs(x);
+  const opts = CITE_COMMON.map(c => [c[0], c[1]]);
+  [st, CITE.id].forEach(id => { if (!opts.some(o => o[0] === id)) opts.push([id, citeTitle(id)]); });
+  box.innerHTML = '<h4>References</h4>' +
+    '<label class="rp-dec rp-style"><span>Style</span><select data-rp-style>' + opts.map(([v, n]) => '<option value="' + esc(v) + '"' + (v === st ? ' selected' : '') + '>' + esc(n) + '</option>').join('') + '</select></label>' +
+    (refs.length ? '<ol class="rp-reflist">' + refs.map(r => '<li><span class="rp-ref">' + r.html + '</span><button type="button" class="tb-btn rp-unref" data-rp-unref="' + esc(r.e.k) + '" aria-label="Take out of the References" title="Take out of the References">' + ICON.x + '</button></li>').join('') + '</ol>'
+      : '<p class="rp-hint">Cite\u2026 puts a work\u2019s citation where you\u2019re writing, and the work here.</p>');
+}
+function rpSetReport(x, changes) {
+  rpFlush();
+  x = RV.items[x.id] || x;
+  return rvSet(x, { report: Object.assign({}, x.report || {}, changes) });
+}
+// (The section written in last, and where in it.)
+document.addEventListener('selectionchange', () => {
+  if (!RP.host || !RP.host.isConnected) return;
+  const s = getSelection();
+  if (!s.rangeCount) return;
+  const ed = s.anchorNode && (s.anchorNode.nodeType === 1 ? s.anchorNode : s.anchorNode.parentElement);
+  const sec = ed && ed.closest && ed.closest('[data-rp-sec]');
+  if (sec && RP.host.contains(sec)) { RP.range = s.getRangeAt(0).cloneRange(); RP.last = sec.dataset.rpSec; }
+});
+function rpInsertCite(snap) {
+  const x0 = RP.id && RV.items[RP.id];
+  if (!x0 || !snap) return;
+  const x = rpSetReport(x0, { cites: Object.assign({}, (x0.report && x0.report.cites) || {}, { [snap.k]: snap }) });
+  const secs = rpSections(x.kind).map(s => s[0]);
+  const k = RP.last && RP.eds[RP.last] ? RP.last : secs.includes('major') ? 'major' : secs[0], ed = RP.eds[k];
+  rpCiteClose();
+  if (ed) {
+    ed.focus();
+    const s = getSelection();
+    s.removeAllRanges();
+    if (RP.range && ed.contains(RP.range.startContainer)) s.addRange(RP.range);
+    else { const rg = document.createRange(); rg.selectNodeContents(ed); rg.collapse(false); s.addRange(rg); }
+    // (A space before it, unless it starts a line or follows one.)
+    const r0 = s.getRangeAt(0), pre = document.createRange();
+    pre.setStart(ed, 0);
+    pre.setEnd(r0.startContainer, r0.startOffset);
+    const before = pre.toString();
+    nvExec('insertText', (before && !/[\s(\[]$/.test(before) ? ' ' : '') + citeInText(rpCited(snap), '', rpStyle(x)).text);
+    ed.dispatchEvent(new Event('input'));
+  }
+  rpRenderRefs();
+}
+const RPC = { found: [], seq: 0 };
+function rpCiteOpen() {
+  const c = RP.host && RP.host.querySelector('.rp-cite');
+  if (!c) return;
+  c.hidden = !c.hidden;
+  if (c.hidden) return;
+  const i = c.querySelector('input');
+  i.value = '';
+  RPC.found = [];
+  rpCiteFind('');
+  i.focus();
+}
+function rpCiteClose() {
+  const c = RP.host && RP.host.querySelector('.rp-cite');
+  if (c) c.hidden = true;
+  RPC.seq++;
+}
+// The library's works with every word typed; then, if asked, the world's.
+function rpCiteFind(q, online) {
+  const box = RP.host && RP.host.querySelector('.rp-cite-list'), x = RP.id && RV.items[RP.id];
+  if (!box || !x) return;
+  const st = rpStyle(x), words = norm(q).split(/\s+/).filter(Boolean);
+  const hits = words.length ? ENTRIES.filter(e => { const s = norm((e.f.title || '') + ' ' + (e.a || e.e || []).map(n => n[0]).join(' ') + ' ' + (e.f.year || '')); return words.every(w => s.includes(w)); }).slice(0, 6) : [];
+  let h = hits.map(e => '<button type="button" class="rp-cite-hit" data-rp-cite="' + esc(e.k) + '"><b>' + esc(citeInText(e, '', st).text) + '</b> ' + esc(e.f.title || '') + '</button>').join('');
+  if (online === 'wait') h += '<p class="nv-none">Looking online\u2026</p>';
+  else if (online) h += online.length ? online.map((c, i) => '<button type="button" class="rp-cite-hit" data-rp-found="' + i + '"><b>' + esc([tsFamily(c.people[0]) || '', c.year].filter(Boolean).join(' ')) + '</b> ' + esc(c.title || '') + (c.venue ? ' <span class="rp-cite-v">' + esc(c.venue) + '</span>' : '') + (c.have ? ' <span class="rp-cite-v">in your library</span>' : '') + '</button>').join('') : '<p class="nv-none">Nothing found online.</p>';
+  else if (words.length) h += (hits.length ? '' : '<p class="nv-none">Not in your library.</p>') + '<button type="button" class="rp-cite-hit rp-cite-on" data-rp-online>Find \u201c' + esc(q.trim()) + '\u201d online</button>';
+  box.innerHTML = h;
+}
+async function rpCiteOnline(q) {
+  q = String(q || '').trim();
+  if (!q) return;
+  if (isOffline()) { toast('You\u2019re offline: only your library can be searched.', 3000); return; }
+  const seq = ++RPC.seq;
+  rpCiteFind(q, 'wait');
+  let r;
+  try { r = await tsFind(q); } catch (err) { r = { list: [] }; }
+  if (seq !== RPC.seq) return;
+  RPC.found = r.list || [];
+  rpCiteFind(q, RPC.found);
+}
+
+/* ---- the report as a PDF */
+// The authors' report (never what's for the editor), as a PDF to send or
+// upload: shared on an iPad, downloaded on a computer. No author is put
+// in it, so a referee's stays anonymous.
+const rpPdfName = x => ((x.kind === 'peer' ? 'Referee report' : x.kind === 'editorial' ? 'Decision letter' : 'Comments') + (x.title ? ' - ' + String(x.title).slice(0, 60) : '')).replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim() + '.pdf';
+async function rpPdf(x) {
+  rpFlush();
+  x = x ? RV.items[x.id] || x : RP.id && RV.items[RP.id];
+  if (!x) return;
+  if (rpDoc(x, false).empty) { toast('The report is empty so far.', 2500); return; }
+  let bytes;
+  try { bytes = await rpPdfBytes(x); } catch (err) { toast('Couldn\u2019t make the PDF: ' + errText(err), 5000); return; }
+  openIn(bytes, rpPdfName(x), 'application/pdf');
+}
+// (The PDF's own fonts write Western European letters, and the quotation
+// marks and dashes: others lose their accents, or become "?".)
+const RP_WIN = '\u20ac\u201a\u0192\u201e\u2026\u2020\u2021\u02c6\u2030\u0160\u2039\u0152\u017d\u2018\u2019\u201c\u201d\u2022\u2013\u2014\u02dc\u2122\u0161\u203a\u0153\u017e\u0178';
+// (Hyphens, dashes and spaces it lacks, as ones it has.)
+const RP_LIKE = { '\u2010': '-', '\u2011': '-', '\u2012': '\u2013', '\u2015': '\u2014', '\u2212': '-', '\u2032': '\'', '\u2033': '"', '\u2009': ' ', '\u200a': ' ', '\u202f': ' ', '\u2002': ' ', '\u2003': ' ' };
+const rpWin = s => [...String(s)].map(ch => {
+  const c = ch.charCodeAt(0);
+  if ((c >= 32 && c < 127) || (c >= 160 && c < 256) || RP_WIN.includes(ch)) return ch;
+  if (c < 32) return ' ';
+  if (RP_LIKE[ch]) return RP_LIKE[ch];
+  const b = ch.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  return b && b.charCodeAt(0) < 256 ? b : '?';
+}).join('');
+// Blocks from the report's HTML: { runs: [{ t, b, i }], size, indent, hang, bullet, before }.
+function rpBlocks(html) {
+  const body = new DOMParser().parseFromString('<body>' + html + '</body>', 'text/html').body, out = [];
+  const runs = (n, b, i, acc) => {
+    n.childNodes.forEach(c => {
+      if (c.nodeType === 3) { acc.push({ t: c.data.replace(/\s+/g, ' '), b, i }); return; }
+      if (c.nodeType !== 1 || /^(UL|OL)$/.test(c.nodeName)) return;
+      if (c.nodeName === 'BR') { acc.push({ t: '\n', b, i }); return; }
+      runs(c, b || /^(B|STRONG)$/.test(c.nodeName), i || /^(I|EM)$/.test(c.nodeName), acc);
+    });
+    return acc;
+  };
+  const walk = (n, indent, quote) => [...n.children].forEach(c => {
+    const nm = c.nodeName;
+    if (nm === 'H3' || nm === 'H1' || nm === 'H2') out.push({ runs: runs(c, true, false, []), size: 15, before: out.length ? 14 : 0, indent });
+    else if (/^H[4-6]$/.test(nm)) out.push({ runs: runs(c, true, false, []), size: 12, before: 14, indent });
+    else if (nm === 'UL' || nm === 'OL') [...c.children].forEach((li, j) => {
+      out.push({ runs: runs(li, false, quote, []), indent: indent + 18, bullet: nm === 'OL' ? (j + 1) + '.' : '\u2022', before: 4 });
+      [...li.children].filter(k => /^(UL|OL)$/.test(k.nodeName)).forEach(k => walk({ children: [k] }, indent + 18, quote));
+    });
+    else if (nm === 'BLOCKQUOTE') walk(c, indent + 18, quote);
+    else out.push({ runs: runs(c, false, quote, []), indent, hang: /text-indent/.test(c.getAttribute('style') || '') ? 24 : 0, before: 6 });
+  });
+  walk(body, 0, false);
+  return out.filter(b => b.runs.some(r => r.t.trim()));
+}
+async function rpPdfBytes(x) {
+  const P = await loadPdfLib(), doc = await P.PDFDocument.create();
+  const F = {
+    r: await doc.embedFont(P.StandardFonts.TimesRoman), b: await doc.embedFont(P.StandardFonts.TimesRomanBold),
+    i: await doc.embedFont(P.StandardFonts.TimesRomanItalic), bi: await doc.embedFont(P.StandardFonts.TimesRomanBoldItalic),
+  };
+  const W = 612, H = 792, M = 72, pages = [];
+  let page = null, y = 0;
+  const newPage = () => { page = doc.addPage([W, H]); pages.push(page); y = H - M; };
+  newPage();
+  rpBlocks(rpDoc(x, false).html).forEach(blk => {
+    const sz = blk.size || 11, ld = Math.round(sz * 1.4), left = M + (blk.indent || 0), hang = blk.hang || 0;
+    const toks = [];
+    blk.runs.forEach(r => {
+      const f = F[r.b && r.i ? 'bi' : r.b ? 'b' : r.i ? 'i' : 'r'];
+      String(r.t).split(/(\n| +)/).forEach(w => { if (w) toks.push(w === '\n' ? { br: true } : / /.test(w) && !w.trim() ? { t: ' ', f, sp: true } : { t: rpWin(w), f }); });
+    });
+    if (y < H - M) y -= blk.before || 0;
+    let line = [], lw = 0, first = true;
+    const put = () => {
+      while (line.length && line[line.length - 1].sp) line.pop();
+      if (y - ld < M) newPage();
+      const base = y - sz;
+      let at = left + (first ? 0 : hang);
+      if (first && blk.bullet) page.drawText(blk.bullet, { x: left - 14, y: base, size: sz, font: F.r });
+      line.forEach(t => { if (!t.sp) page.drawText(t.t, { x: at, y: base, size: sz, font: t.f }); at += t.f.widthOfTextAtSize(t.t, sz); });
+      y -= ld;
+      line = []; lw = 0; first = false;
+    };
+    toks.forEach(t => {
+      if (t.br) { put(); return; }
+      const w = t.f.widthOfTextAtSize(t.t, sz), room = W - M - left - (first ? 0 : hang);
+      if (t.sp && !line.length) return;
+      if (!t.sp && lw + w > room && line.some(o => !o.sp)) { put(); }
+      if (t.sp && !line.length) return;
+      line.push(t); lw += w;
+    });
+    if (line.length) put();
+  });
+  if (pages.length > 1) pages.forEach((p, i) => { const s = String(i + 1); p.drawText(s, { x: (W - F.r.widthOfTextAtSize(s, 9)) / 2, y: M / 2, size: 9, font: F.r }); });
+  doc.setTitle(rpDoc(x, false).plain.split('\n')[0]);
+  doc.setCreator('Linden');
+  doc.setProducer('Linden');
+  return doc.save();
+}
+
+/* ---- points and their marks */
+// A point quoting a highlight is tied to it both ways, by its words: a
+// point's page goes to the highlight on it (or the page, if there's none);
+// a highlight quoted in the report has In report on its toolbar.
+const rpKey = s => norm(s).replace(/[^a-z0-9]+/g, ' ').trim();
+function rpHas(hay, text) {
+  const k = rpKey(text).slice(0, 60);
+  return k.length >= 12 && rpKey(hay).includes(k);
+}
+const RP_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 4.5H6.5a1 1 0 0 0-1 1V20a1 1 0 0 0 1 1h11a1 1 0 0 0 1-1V5.5a1 1 0 0 0-1-1h-2"/><rect x="8.5" y="3" width="7" height="3" rx="1"/><path d="M9 11.5l1.5 1.5 2.5-2.5M9 17h6"/></svg>';
+function rpPointFor(text) {
+  const x = V.entry && V.entry.review && RV.items[V.entry.review.id];
+  if (!x || !text) return null;
+  const r = x.report || {};
+  return rpSections(x.kind).map(s => s[0]).find(k => rpHas(r[k] || '', text)) || null;
+}
+function rpShowPoint(text) {
+  const k = rpPointFor(text);
+  if (!k) return;
+  rvShowSide('report');
+  const ed = RP.eds[k];
+  if (!ed) return;
+  const all = [...ed.querySelectorAll('li, p, blockquote')].filter(n => rpHas(n.textContent, text));
+  const el = all.find(n => !all.some(m => m !== n && n.contains(m))) || ed;
+  el.scrollIntoView({ block: 'center' });
+  el.classList.remove('rn-new'); void el.offsetWidth; el.classList.add('rn-new');
+  setTimeout(() => el.classList.remove('rn-new'), 1600);
+}
+// (The quotation a page belongs to: the last before it in its line.)
+function rpQuoteBefore(tag) {
+  const blk = tag.closest('li, p, blockquote, div') || tag.parentElement, rg = document.createRange();
+  rg.setStart(blk, 0);
+  rg.setEndBefore(tag);
+  const m = /\u201c([^\u201d]+)\u201d[^\u201c]*$/.exec(rg.toString());
+  return m ? m[1] : '';
+}
+// The highlight (or underline) on a page whose words are these: one
+// marked here, or one in the PDF.
+async function rpMarkEl(n, quote) {
+  const page = await V.doc.getPage(n), items = (await page.getTextContent()).items, idx = n - 1;
+  const words = qp => { try { return quoteText(textInQuads(items, qp)); } catch (err) { return ''; } };
+  const same = t => t && (rpHas(t, quote) || rpHas(quote, t));
+  for (const ed of V.ui ? [...V.ui.getEditors(idx)] : []) {
+    if (ed.deleted || !ed.div || !ed.div.isConnected || !ed.div.classList.contains('highlightEditor')) continue;
+    let s = null;
+    try { s = ed.serialize(false); } catch (err) { s = null; }
+    if (s && s.quadPoints && same(words(s.quadPoints))) return ed.div;
+  }
+  const pv = V.viewer && V.viewer.getPageView(idx);
+  if (!pv || !pv.div) return null;
+  for (const a of await page.getAnnotations()) {
+    if (!a.quadPoints || !same(words(a.quadPoints))) continue;
+    const el = pv.div.querySelector('.annotationLayer [data-annotation-id="' + CSS.escape(a.id) + '"]');
+    if (el && el.offsetParent !== null) return el;
+  }
+  return null;
+}
+async function rpGoMark(pg, quote) {
+  await rnGo(pg);
+  const n = await rnPageOf(String(pg));
+  if (!n || !V.doc) return;
+  for (let i = 0; i < 12; i++) {
+    const el = await rpMarkEl(n, quote).catch(() => null);
+    if (el) {
+      el.scrollIntoView({ block: 'center' });
+      el.classList.remove('rp-mark-flash'); void el.offsetWidth; el.classList.add('rp-mark-flash');
+      setTimeout(() => el.classList.remove('rp-mark-flash'), 1800);
+      return;
+    }
+    await new Promise(r => setTimeout(r, 150));
+  }
+}
+
 // Report or notes, from the draft's bar.
 function rvShowSide(tab) {
   if (tab === 'notes') { toggleReaderNotes(); return; }
@@ -501,6 +841,7 @@ function rvRenderDetail() {
     '<p class="rv-file">' + (RV.up.get(x.id) ? esc(RV.up.get(x.id)) : x.fileId ? 'PDF in LibLande \u203a Reviews \u203a ' + esc(rvFolderName(x.kind)) : 'No PDF') + '</p>' +
     (x.fileId ? '<button type="button" class="btn primary" data-rv-act="read">Read</button>' : '') +
     rvWritten(x) +
+    (rpDoc(x, false).empty ? '' : '<button type="button" class="btn" data-rv-act="copyrep">Copy the report</button><button type="button" class="btn" data-rv-act="pdfrep">PDF of the report</button>') +
     '<button type="button" class="btn" data-rv-act="done">' + (x.done ? 'Not done' : 'Done') + '</button>' +
     '<button type="button" class="btn quiet" data-rv-act="remove">Remove</button>' +
     '</div>';
@@ -513,7 +854,8 @@ function rvRenderDetail() {
 // (What's written so far: notes, and the report's sections.)
 function rvWritten(x) {
   const r = x.report || {}, secs = rpSections(x.kind).filter(([k]) => String(r[k] || '').trim()).map(s => s[1]);
-  const bits = [String(x.notes || '').trim() ? 'Notes' : '', secs.length ? 'Report: ' + secs.join(', ') : 'No report yet'].filter(Boolean);
+  const n = Object.keys(r.cites || {}).length;
+  const bits = [String(x.notes || '').trim() ? 'Notes' : '', secs.length ? 'Report: ' + secs.join(', ') : 'No report yet', n ? n + (n === 1 ? ' work cited' : ' works cited') : ''].filter(Boolean);
   return '<p class="rv-file rv-written">' + esc(bits.join(' \u00b7 ')) + '</p>';
 }
 const rvFolderName = kind => ({ peer: 'Peer reviews', editorial: 'Editorial' }[kind] || 'Drafts');
@@ -692,6 +1034,8 @@ function rvToGroup(x, gid, on) {
     if (act.dataset.rvAct === 'grename' && g) rvGroupRename(g);
     else if (act.dataset.rvAct === 'gdelete' && g) rvGroupDelete(g);
     else if (act.dataset.rvAct === 'read' && x) rvOpen(x);
+    else if (act.dataset.rvAct === 'copyrep' && x) rpCopy(false, x);
+    else if (act.dataset.rvAct === 'pdfrep' && x) rpPdf(x);
     else if (act.dataset.rvAct === 'remove' && x) rvRemove(x);
     else if (act.dataset.rvAct === 'done' && x) { rvSet(x, { done: x.done ? null : Date.now() }); toast(x.done ? 'Back in your reviews.' : 'Done: kept in Done, with its PDF.'); }
   });
