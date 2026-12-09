@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reviews.js'] = '2026-12-09.04';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reviews.js'] = '2026-12-09.05';
 /* ------------------------------------------------------------ Reviews */
 // See docs/reviews-plan.md. A third side of the switch (Reader | Library
 // | Reviews), there when Settings > Reviews is on. Each draft is kept in
@@ -963,7 +963,7 @@ function rvRenderDetail() {
     det.hidden = false;
     det.dataset.id = x.id;
     det.dataset.tab = tab;
-    det.innerHTML = rvDetHead() + '<div class="rv-dbody rv-d' + tab + '"></div>';
+    det.innerHTML = rvDetHead(rvBadge(x.kind) + '<span class="rv-dh-t">' + esc(x.title || 'Untitled draft') + '</span>') + '<div class="rv-dbody rv-d' + tab + '"></div>';
     const body = det.querySelector('.rv-dbody');
     if (tab === 'notes') rvNotesMount(body, x); else rpMount(body, x);
     return;
@@ -982,8 +982,10 @@ function rvRenderDetail() {
     opts.map(([v, n]) => '<option value="' + esc(v) + '"' + (v === cur ? ' selected' : '') + '>' + esc(n) + '</option>').join('') + '</select>' + ICON.chev + '</span>';
   const names = [...new Set(rvLive().filter(y => y.name && rvJournal(y.kind) === j).map(y => y.name))].sort();
   // (Its PDF's first page, as the library's details have; Read on a tap.)
-  let h = rvDetHead() + '<div class="rv-dbody rv-dmain">' + (x.fileId ? '<button type="button" class="thumb rv-thumb" data-rv-act="read" title="Read it">' + thumbBox(x.fileId) + '</button>' : '') +
-    '<div class="rv-det-l"><div class="rv-kind">' + pick('kind', 'Kind', Object.entries(RV_KINDS).map(([k, d]) => [k, d.name]), x.kind, 'rv-badge ' + (RV_KINDS[x.kind] || RV_KINDS.colleague).cls) + '</div>';
+  // (As the library's details: the kind on the top line with the switch;
+  // what it is on the left; at the right its PDF's first page over Read.)
+  let h = rvDetHead('<span class="rv-kind">' + pick('kind', 'Kind', Object.entries(RV_KINDS).map(([k, d]) => [k, d.name]), x.kind, 'rv-badge ' + (RV_KINDS[x.kind] || RV_KINDS.colleague).cls) + '</span>') +
+    '<div class="rv-dbody rv-dmain"><div class="rv-det-l">';
   h += ed === 'title' ? '<input class="rv-title-in" id="rvTitleIn" data-rv-field="title" value="' + esc(x.title || '') + '" placeholder="Title" aria-label="Title">'
     : '<h2 class="rv-title">' + val('title', x.title, 'Untitled draft', 'Title') + '</h2>';
   h += '<div class="rv-fields">';
@@ -1004,6 +1006,7 @@ function rvRenderDetail() {
     (ed === 'group' ? '<span class="kw-add-wrap"><input class="kw-add-input" id="rvGroupIn" list="rvGroupList" placeholder="A group, or a new one" aria-label="Put it in a group" autocomplete="off"><datalist id="rvGroupList">' + rvGroups().filter(g => !mine.includes(g)).map(g => '<option value="' + esc(g.name) + '">').join('') + '</datalist></span>'
       : '<button type="button" class="chip kw-add" data-rv-edit="group" title="Put it in a group (a class, your supervisees, a journal)">+ Group</button>') + '</div>';
   h += '</div><div class="rv-det-r">' +
+    (x.fileId ? '<button type="button" class="thumb rv-thumb" data-rv-act="read" title="Read it">' + thumbBox(x.fileId) + '</button>' : '') +
     (x.fileId ? '<button type="button" class="btn primary" data-rv-act="read">' + ICON.read + '<span>Read</span></button>' : '') +
     (rpDoc(x, false).empty ? '' : '<button type="button" class="btn" data-rv-act="copyrep">' + ICON.copy + '<span>Copy the report</span></button><button type="button" class="btn" data-rv-act="pdfrep">' + ICON.download + '<span>PDF of the report</span></button>') +
     '<button type="button" class="btn" data-rv-act="done">' + ICON.check + '<span>' + (x.done ? 'Not done' : 'Done') + '</span></button>' +
@@ -1017,9 +1020,12 @@ function rvRenderDetail() {
   if (f) { f.value = keep.v; f.focus({ preventScroll: true }); try { f.setSelectionRange(keep.s, keep.e); } catch (err) { /* (a date) */ } }
   else if (ed) { const i = det.querySelector('input'); if (i) { i.focus({ preventScroll: true }); try { i.select(); } catch (err) { /* (a date) */ } } }
 }
-function rvDetHead() {
-  return '<div class="rv-dhead"><div class="seg rv-dseg" role="radiogroup" aria-label="Show">' +
-    RV_DTABS.map(([k, n]) => '<button type="button" role="radio" aria-checked="' + (RV.dtab === k) + '" data-rv-dtab="' + k + '">' + n + '</button>').join('') + '</div></div>';
+// (The switch, as the library's Details | Notes: icons with their names.)
+const RV_DICON = { details: () => ICON.doc, notes: () => NOTE_ICON, report: () => RP_SVG.replace('<svg ', '<svg class="i" ') };
+const RV_DTIP = { details: 'The draft\u2019s details', notes: 'Your own notes on it', report: 'Your report on it' };
+function rvDetHead(left) {
+  return '<div class="rv-dhead"><span class="rv-dh-l">' + (left || '') + '</span><span class="nv-seg rv-dseg" role="tablist" aria-label="Show">' +
+    RV_DTABS.map(([k, n]) => '<button type="button" role="tab" aria-selected="' + (RV.dtab === k) + '" data-rv-dtab="' + k + '" title="' + RV_DTIP[k] + '">' + RV_DICON[k]() + '<span class="nv-lbl">' + n + '</span></button>').join('') + '</span></div>';
 }
 function rvDetTab(k) {
   if (!RV_DTABS.some(t => t[0] === k) || RV.dtab === k) return;

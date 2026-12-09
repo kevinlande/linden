@@ -3524,7 +3524,6 @@ button.rel-title, a.rel-title { cursor: pointer; }
 .rp-popbody .rp-fmt { justify-content: center; }
 .rp-popbody .rp-edit { min-height: 110px; }
 /* A draft's details: written things read as text, a tap opens them. */
-.rv-kind { margin-bottom: 4px; }
 .rv-title { margin: 4px 0 10px; font: 600 19px/1.3 var(--serif, Georgia, serif); }
 .rv-val { all: unset; box-sizing: border-box; cursor: text; border-radius: 5px; padding: 1px 4px; margin: -1px -4px; font: inherit; color: var(--text); overflow-wrap: anywhere; }
 .rv-fields .rv-val { font: 13.5px var(--ui); }
@@ -3605,7 +3604,7 @@ button.rel-title, a.rel-title { cursor: pointer; }
 .rv-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .rv-chip { border: 1px solid var(--line); background: var(--bg); color: var(--muted); padding: 3px 10px; min-height: 28px; border-radius: 14px; font: 500 12.5px var(--ui); cursor: pointer; }
 .rv-chip.on { background: var(--accent-soft); border-color: transparent; color: var(--text); }
-.rv-det-r { width: 200px; flex: none; display: flex; flex-direction: column; gap: 8px; align-items: stretch; }
+.rv-det-r { width: 200px; flex: none; display: flex; flex-direction: column; gap: 8px; align-items: stretch; padding-bottom: 6px; }
 .rv-file { margin: 8px 0 0; color: var(--muted); font-size: 12px; line-height: 1.4; }
 @media (pointer: coarse) {
   .rv-g { min-height: 40px; }
@@ -3647,12 +3646,16 @@ button.rel-title, a.rel-title { cursor: pointer; }
 /* The details pane: its handle, its switch, its thumbnail. */
 .rv-split[hidden], .rv-main:has(> .rv-det[hidden]) > .rv-split { display: none; }
 .rv-split:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-.rv-dhead { flex: none; display: flex; justify-content: center; }
-.seg.rv-dseg { width: 270px; max-width: 100%; }
+.rv-dhead { flex: none; display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 12px; min-height: 32px; }
+.rv-dh-l { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; }
+.rv-dh-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 14px var(--serif); }
+.rv-dhead .rv-badge { flex: none; }
+.rv-dseg [aria-selected="true"] .i { color: var(--accent); }
+@media (max-width: 699px) { .rv-dseg button { padding: 0 9px; } .rv-dseg .nv-lbl { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; } }
 .rv-dbody { flex: 1; min-height: 0; overflow-y: auto; }
 .rv-dmain { display: flex; gap: 22px; }
-.rv-thumb { width: 92px; }
-.rv-thumb .thumb-img { width: 92px; height: 119px; }
+.rv-thumb { width: 118px; align-self: center; margin-bottom: 4px; }
+.rv-thumb .thumb-img { width: 118px; height: 152px; }
 .rv-dnotes, .rv-dreport { display: flex; flex-direction: column; margin: 0 -18px; }
 .rv-dnotes .rv-nedit { flex: 1; margin: 10px 12px 4px; min-height: 120px; }
 @media (max-width: 699px) { .rv-thumb { display: none; } .rv-dmain { flex-direction: column; } }
