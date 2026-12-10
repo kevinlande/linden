@@ -1,8 +1,8 @@
 ﻿// Linden: Notes: a publication's notes (the .bib's Notes field, written as Markdown) and its PDF's highlights and notes, in the details pane's Notes view and a large pop-out editor, both formatted as you type.
 // (One of the app's scripts, which share one scope, loaded in order by
-// index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, tour, start.)
+// index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/notes.js'] = '2026-12-10.03';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/notes.js'] = '2026-12-10.04';
 /* ------------------------------------------------------------ notes */
 // The details pane shows Details or Notes (a switch at its top, or Alt-N;
 // the choice kept). Notes has your notes, in a box you type in, formatted
@@ -554,7 +554,7 @@ const NVI = d => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${d}</sv
 function notesViewHTML(e) {
   const pdf = readablePdfs(e).length;
   return `<section class="d-sec nv"><h3 class="nv-h">Your notes` + (gs ? `<button type="button" class="nv-pop" data-nv-pop title="Pop out (${esc(keyHint('notesPop'))})">${POP_ICON}<span>Pop out</span></button>` : '') + `</h3>` +
-    (gs ? `<div class="rn-tools nv-tools">` + NV_TOP(NVT, '<span class="rn-sep"></span>') + NV_LISTS(NVT, NVI) + `<span class="rn-state nv-state" aria-live="polite" data-ok>Saved</span></div>` : '') +
+    (gs ? `<div class="rn-tools nv-tools">` + NV_TOP(NVT, '<span class="rn-sep"></span>') + NV_LISTS(NVT, NVI) + NV_CITE() + `<span class="rn-state nv-state" aria-live="polite" data-ok>Saved</span></div>` : '') +
     `<div class="nv-wrap"><div class="nv-box notes-rich" data-nv-box role="textbox" aria-multiline="true" aria-label="Your notes" data-placeholder="${gs ? 'Write your notes\u2026' : 'No notes.'}" style="height:${NOTES.h}px"></div>` +
     (gs ? `<span class="nv-grip" data-nv-grip title="Drag to make the box taller or shorter"></span>` : '') + `</div>` +
     `</section>` +
@@ -683,8 +683,7 @@ function openNotesPop(e) {
     `<span class="np-state" aria-live="polite">Saved</span></div>` +
     `<div class="np-tools">` +
     NV_TOP(b, '<span class="np-sep"></span>') + NV_LISTS(b, I) + '<span class="np-sep"></span>' +
-    `<button type="button" class="np-wide" data-np="cite" title="Cite another publication: its in-text citation, in your style">${I('<path d="M4 6h16M4 12h10M4 18h6"/>')}<span>Cite\u2026</span></button>` +
-    `<div class="np-cite" hidden><input type="search" placeholder="A title or author in your library" aria-label="Find a publication to cite" autocomplete="off" spellcheck="false"><div class="np-cite-list"></div></div>` +
+    NV_CITE() +
     `</div><div class="np-body"><div class="np-edit notes-rich" role="textbox" aria-multiline="true" aria-label="Your notes" data-placeholder="Write your notes\u2026"></div>` +
     (readablePdfs(e).length ? `<aside class="np-side"><h4>From the PDF \u00b7 insert into your notes</h4><div class="np-marks"><p class="nv-none">Reading the PDF\u2019s highlights\u2026</p></div></aside>` : '') + `</div>` +
     `<div class="np-foot"><span>Markdown, in the .bib\u2019s Notes field \u00b7 saved as you type</span><span></span></div></div>`;
@@ -723,7 +722,7 @@ function openNotesPop(e) {
       if (!ok) toast('Your notes on \u201c' + shortTitle(e.f.title || e.k) + '\u201d weren\u2019t saved.', 6000);
     });
   };
-  const onKey = ev => { if (ev.key === 'Escape' && !wrap.querySelector('.np-cite:not([hidden])') && !document.querySelector('.nv-linkbox')) { ev.preventDefault(); ev.stopPropagation(); close(); } };
+  const onKey = ev => { if (ev.key === 'Escape' && !ciOpen() && !document.querySelector('.nv-linkbox')) { ev.preventDefault(); ev.stopPropagation(); close(); } };
   document.addEventListener('keydown', onKey, true);
   NOTES.pop = { e, close };
   // The buttons keep the caret where it was.
@@ -733,7 +732,6 @@ function openNotesPop(e) {
     const t = ev.target.closest('[data-np]');
     if (t) {
       const k = t.dataset.np;
-      if (k === 'cite') { const c = wrap.querySelector('.np-cite'); c.hidden = !c.hidden; if (!c.hidden) { c.querySelector('input').value = ''; citeFind(''); c.querySelector('input').focus(); } return; }
       back();
       if (k === 'h') nvToggleBlock(ed, 'h3');
       else if (k === 'quote') nvToggleBlock(ed, 'blockquote');
@@ -755,27 +753,6 @@ function openNotesPop(e) {
       ed.dispatchEvent(new Event('input'));
       return;
     }
-    const pick = ev.target.closest('[data-np-cite]');
-    if (pick) {
-      const x = BYKEY.get(pick.dataset.npCite);
-      wrap.querySelector('.np-cite').hidden = true;
-      back();
-      if (x) { nvExec('insertText', citeInText(x).text); ed.dispatchEvent(new Event('input')); }
-    }
-  });
-  // Cite: a publication found by title or author.
-  const citeFind = q => {
-    const words = norm(q).split(/\s+/).filter(Boolean);
-    const hits = words.length ? ENTRIES.filter(x => { const s = norm((x.f.title || '') + ' ' + (x.a || x.e || []).map(n => n[0]).join(' ') + ' ' + (x.f.year || '')); return words.every(w => s.includes(w)); }).slice(0, 8) : [];
-    wrap.querySelector('.np-cite-list').innerHTML = hits.map(x => `<button type="button" data-np-cite="${esc(x.k)}"><b>${esc(citeInText(x).text)}</b> ${esc(x.f.title || '')}</button>`).join('') ||
-      (words.length ? '<p class="nv-none">None found.</p>' : '');
-  };
-  const ci = wrap.querySelector('.np-cite input');
-  ci.addEventListener('input', () => citeFind(ci.value));
-  ci.addEventListener('keydown', ev => {
-    if (ev.key === 'Escape') { ev.preventDefault(); wrap.querySelector('.np-cite').hidden = true; back(); }
-    else if (ev.key === 'Enter') { ev.preventDefault(); const f = wrap.querySelector('[data-np-cite]'); if (f) f.click(); }
-    ev.stopPropagation();
   });
   // The highlights, to insert.
   const side = wrap.querySelector('.np-marks');
@@ -819,6 +796,9 @@ const RN_MOVE = {
 // Undo, Redo | Heading, Bold, Italic | lists, Quotation, Link.
 const NV_TOP = (b, sep) => b('undo', 'Undo (\u2318Z)', UNDO_ICON) + b('redo', 'Redo (\u21e7\u2318Z)', REDO_ICON) + sep +
   b('bold', 'Bold (\u2318B)', '<b>B</b>') + b('italic', 'Italic (\u2318I)', '<i>I</i>') + b('h', 'Heading', '<b>H</b>') + sep;
+// Cite (app/citein.js): the same button in every notes and report toolbar,
+// after the formatting.
+const NV_CITE = () => '<button type="button" class="nv-cite" data-ci-cite title="' + esc('Cite (\u2303\u2318C, or type ((): a work\u2019s citation where you\u2019re writing') + '">' + RP_CITE_ICON + '<span>Cite</span></button>';
 const NV_LISTS = (b, I) => b('quote', 'Quotation', I('<path d="M5 17c2.5-.4 4-2.2 4-5V7H5v5h3"/><path d="M14 17c2.5-.4 4-2.2 4-5V7h-4v5h3"/>')) +
   b('ul', 'Bulleted list', I('<path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/>')) +
   b('ol', 'Numbered list', I('<path d="M10 6h10M10 12h10M10 18h10M4 5h1.5v4M4 9h3M4 14.5c0-1 2.5-1.5 2.5 0S4 17 4 18h3"/>')) +
@@ -837,7 +817,7 @@ function rnHTML(e, where) {
   const b = (k, title, icon) => `<button type="button" data-rn="${k}" title="${esc(title)}" aria-label="${esc(title)}">${icon}</button>`;
   const I = d => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
   return `<div class="rn">` + (gs ? `<div class="rn-tools">` +
-    NV_TOP(b, '<span class="rn-sep"></span>') + NV_LISTS(b, I) +
+    NV_TOP(b, '<span class="rn-sep"></span>') + NV_LISTS(b, I) + NV_CITE() +
     // (At the right, after Saved: where the notes go, not how they look.)
     `<span class="rn-state" aria-live="polite" data-ok>Saved</span>` +
     (handheld() ? '' : b('move', RN_MOVE[where === 'bottom' ? 'side' : 'bottom'][0], RN_MOVE[where === 'bottom' ? 'side' : 'bottom'][1]) +

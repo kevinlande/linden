@@ -1,8 +1,8 @@
 ﻿// Linden: Citation styles' data: a publication as CSL wants it (cslItem), and what citeproc-js gives back as Linden's { text, html, parts } (cslOut). Shared with Linden for Word (pages/word), which loads this file on its own.
 // (One of the app's scripts, which share one scope, loaded in order by
-// index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, tour, start.)
+// index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/csl.js'] = '2026-12-10.03';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/csl.js'] = '2026-12-10.04';
 /* ---- a publication as CSL wants it */
 const CSL_TYPES = { article: 'article-journal', book: 'book', proceedings: 'book', incollection: 'chapter', inbook: 'chapter',
   inproceedings: 'paper-conference', conference: 'paper-conference', phdthesis: 'thesis', mastersthesis: 'thesis',

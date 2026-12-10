@@ -1,8 +1,8 @@
 ﻿// Linden: Reviews: drafts you're asked to comment on (as a referee, as the editor, for a colleague or a student), kept apart from the library.
 // (One of the app's scripts, which share one scope, loaded in order by
-// index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, tour, start.)
+// index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reviews.js'] = '2026-12-10.03';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reviews.js'] = '2026-12-10.04';
 /* ------------------------------------------------------------ Reviews */
 // See docs/reviews-plan.md. A third side of the switch (Reader | Library
 // | Reviews), there when Settings > Reviews is on. Each draft is kept in
@@ -280,13 +280,11 @@ function rpMount(host, x0) {
   const at = host.id === 'vPeekNotes' ? 'bottom' : host.id === 'vSideBody' ? 'side' : null;
   const mv = at && !handheld() ? fb('move', RN_MOVE[at === 'bottom' ? 'side' : 'bottom'][0].replace('your notes', 'the report'), RN_MOVE[at === 'bottom' ? 'side' : 'bottom'][1]) : '';
   const tb = (k, cls, icon, label, title) => '<button type="button" class="btn ' + cls + '" data-rp="' + k + '" title="' + esc(title) + '">' + icon + '<span>' + label + '</span></button>';
-  let h = '<div class="rn-tools rp-fmt">' + NV_TOP(fb, '<span class="rn-sep"></span>') + NV_LISTS(fb, fi) +
+  let h = '<div class="rn-tools rp-fmt">' + NV_TOP(fb, '<span class="rn-sep"></span>') + NV_LISTS(fb, fi) + NV_CITE() +
     (popped || handheld() ? '' : '<span class="rp-sp"></span>' + mv + fb('pop', 'Pop out', POP_ICON)) + '</div><div class="rp"><div class="rp-tools">' +
     tb('copy', '', ICON.copy, 'Copy', 'Copy the report: formatted (for email or Word) and as plain text (for a journal\u2019s form)') +
     tb('pdf', 'quiet', ICON.download, 'PDF', 'The report as a PDF, to send or upload (never what\u2019s for the editor)') +
-    tb('cite', 'quiet', RP_CITE_ICON, 'Cite', 'Cite a work: its citation where you\u2019re writing, and the work in the References') +
-    '<span class="rn-state rp-state" aria-live="polite" data-ok>Saved</span></div>' +
-    '<div class="rp-cite" hidden><input type="search" placeholder="A title or author: your library, or online" aria-label="Find a work to cite" autocomplete="off" spellcheck="false"><div class="rp-cite-list"></div></div>';
+    '<span class="rn-state rp-state" aria-live="polite" data-ok>Saved</span></div>' ;
   if (j) h += '<label class="rp-dec"><span>' + (x.kind === 'editorial' ? 'Decision' : 'Recommendation') + '</span><select data-rp-dec>' +
     [''].concat(rvDecisions(x.kind)).map(d => '<option value="' + d + '"' + ((x.decision || '') === d ? ' selected' : '') + '>' + esc(RV_DEC[d]) + '</option>').join('') + '</select></label>';
   if (x.kind === 'editorial') h += '<section class="rp-sec rp-referees" aria-label="Referees"></section>';
@@ -351,7 +349,7 @@ function rpPopClose() {
   else if (side && side.isConnected && (side.id === 'vPeekNotes' ? rpAtBottom() : SIDE.tab === 'report')) rpMount(side);
 }
 document.addEventListener('keydown', ev => {
-  if (RP.pop && ev.key === 'Escape' && !RP.pop.wrap.querySelector('.rp-cite:not([hidden])') && !document.querySelector('.nv-linkbox')) { ev.preventDefault(); ev.stopPropagation(); rpPopClose(); }
+  if (RP.pop && ev.key === 'Escape' && !ciOpen() && !document.querySelector('.nv-linkbox')) { ev.preventDefault(); ev.stopPropagation(); rpPopClose(); }
 }, true);
 document.addEventListener('click', ev => {
   if (RP.pop && ev.target.closest('[data-rp-popx]')) { rpPopClose(); return; }
@@ -491,7 +489,7 @@ document.addEventListener('click', ev => {
     return;
   }
   const b = ev.target.closest('[data-rp]');
-  if (b) { const w = b.dataset.rp; if (w === 'cite') rpCiteOpen(); else if (w === 'pdf') rpPdf(); else rpCopy(w === 'copyEd'); return; }
+  if (b) { const w = b.dataset.rp; if (w === 'pdf') rpPdf(); else rpCopy(w === 'copyEd'); return; }
   const un = ev.target.closest('[data-rp-unref]'), x = RP.id && RV.items[RP.id];
   if (un && x) {
     const cites = Object.assign({}, (x.report && x.report.cites) || {});
@@ -501,22 +499,8 @@ document.addEventListener('click', ev => {
     toast('Out of the References (its citation in the text is left).', 3000);
     return;
   }
-  const pick = ev.target.closest('[data-rp-cite]');
-  if (pick) { const e = BYKEY.get(pick.dataset.rpCite); if (e) rpInsertCite(rpSnap(e)); return; }
-  const found = ev.target.closest('[data-rp-found]');
-  if (found) { const c = RPC.found[+found.dataset.rpFound]; if (c) rpInsertCite(rpSnapFound(c)); return; }
-  if (ev.target.closest('[data-rp-online]')) { rpCiteOnline(RP.host.querySelector('.rp-cite input').value); return; }
   const tag = ev.target.closest('.rp-edit .pl[data-pg]');
   if (tag) { const q = rpQuoteBefore(tag); if (q) rpGoMark(tag.dataset.pg, q); else rnGo(tag.dataset.pg); }
-});
-document.addEventListener('input', ev => {
-  if (RP.host && ev.target.closest && ev.target.closest('.rp-cite input') && RP.host.contains(ev.target)) { RPC.seq++; rpCiteFind(ev.target.value); }
-});
-document.addEventListener('keydown', ev => {
-  if (!RP.host || !ev.target.closest || !ev.target.closest('.rp-cite input') || !RP.host.contains(ev.target)) return;
-  ev.stopPropagation();
-  if (ev.key === 'Escape') { ev.preventDefault(); rpCiteClose(); const ed = RP.eds[RP.last]; if (ed) ed.focus(); }
-  else if (ev.key === 'Enter') { ev.preventDefault(); const f = RP.host.querySelector('[data-rp-cite], [data-rp-found], [data-rp-online]'); if (f) f.click(); }
 });
 document.addEventListener('change', ev => {
   const s = ev.target.closest && ev.target.closest('[data-rp-dec]'), x = RP.id && RV.items[RP.id];
@@ -529,11 +513,11 @@ document.addEventListener('change', ev => {
   }
 });
 // (The report's buttons keep the caret where it was.)
-document.addEventListener('mousedown', ev => { if (RP.host && RP.host.contains(ev.target) && ev.target.closest('[data-rp], [data-rp-fmt], [data-rp-cite], [data-rp-found], [data-rp-online], [data-rp-unref]')) ev.preventDefault(); });
+document.addEventListener('mousedown', ev => { if (RP.host && RP.host.contains(ev.target) && ev.target.closest('[data-rp], [data-rp-fmt], [data-rp-unref]')) ev.preventDefault(); });
 /* ---- works cited */
-// Cite, as the notes' Cite does: a work in your library, or one found
-// online by the words typed (only those are sent, and only when you ask);
-// its in-text citation put where you were writing, and the work in the
+// Cite (app/citein.js): a work in your library, or one found online by
+// the words typed (only those are sent, and only when you ask); its
+// in-text citation put where you were writing, and the work in the
 // report's References. The work is kept with the report, so one not in
 // the library (or taken out of it later) is still there.
 const RP_FIELDS = ['title', 'year', 'month', 'date', 'journal', 'booktitle', 'publisher', 'address', 'volume', 'number', 'pages', 'edition', 'series', 'chapter', 'school', 'institution', 'howpublished', 'note', 'doi', 'url', 'type'];
@@ -574,7 +558,7 @@ function rpRenderRefs() {
   box.innerHTML = '<h4>References</h4>' +
     '<label class="rp-dec rp-style"><span>Style</span><select data-rp-style>' + opts.map(([v, n]) => '<option value="' + esc(v) + '"' + (v === st ? ' selected' : '') + '>' + esc(n) + '</option>').join('') + '</select></label>' +
     (refs.length ? '<ol class="rp-reflist">' + refs.map(r => '<li><span class="rp-ref">' + r.html + '</span><button type="button" class="tb-btn rp-unref" data-rp-unref="' + esc(r.e.k) + '" aria-label="Take out of the References" title="Take out of the References">' + ICON.x + '</button></li>').join('') + '</ol>'
-      : rpDoc(x, false).empty ? '<p class="rp-hint">Cite\u2026 puts a work\u2019s citation where you\u2019re writing, and the work here.</p>' : '');
+      : rpDoc(x, false).empty ? '<p class="rp-hint">Cite (\u2303\u2318C, or type (() puts a work\u2019s citation where you\u2019re writing, and the work here.</p>' : '');
 }
 function rpSetReport(x, changes) {
   rpFlush();
@@ -590,70 +574,6 @@ document.addEventListener('selectionchange', () => {
   const sec = ed && ed.closest && ed.closest('[data-rp-sec]');
   if (sec && RP.host.contains(sec)) { RP.range = s.getRangeAt(0).cloneRange(); RP.last = sec.dataset.rpSec; }
 });
-function rpInsertCite(snap) {
-  const x0 = RP.id && RV.items[RP.id];
-  if (!x0 || !snap) return;
-  const x = rpSetReport(x0, { cites: Object.assign({}, (x0.report && x0.report.cites) || {}, { [snap.k]: snap }) });
-  const k = RP.last && RP.eds[RP.last] ? RP.last : 'body', ed = RP.eds[k];
-  rpCiteClose();
-  if (ed) {
-    ed.focus();
-    const s = getSelection();
-    s.removeAllRanges();
-    if (RP.range && ed.contains(RP.range.startContainer)) s.addRange(RP.range);
-    else { const rg = document.createRange(); rg.selectNodeContents(ed); rg.collapse(false); s.addRange(rg); }
-    // (A space before it, unless it starts a line or follows one.)
-    const r0 = s.getRangeAt(0), pre = document.createRange();
-    pre.setStart(ed, 0);
-    pre.setEnd(r0.startContainer, r0.startOffset);
-    const before = pre.toString();
-    nvExec('insertText', (before && !/[\s(\[]$/.test(before) ? ' ' : '') + citeInText(rpCited(snap), '', rpStyle(x)).text);
-    ed.dispatchEvent(new Event('input'));
-  }
-  rpRenderRefs();
-}
-const RPC = { found: [], seq: 0 };
-function rpCiteOpen() {
-  const c = RP.host && RP.host.querySelector('.rp-cite');
-  if (!c) return;
-  c.hidden = !c.hidden;
-  if (c.hidden) return;
-  const i = c.querySelector('input');
-  i.value = '';
-  RPC.found = [];
-  rpCiteFind('');
-  i.focus();
-}
-function rpCiteClose() {
-  const c = RP.host && RP.host.querySelector('.rp-cite');
-  if (c) c.hidden = true;
-  RPC.seq++;
-}
-// The library's works with every word typed; then, if asked, the world's.
-function rpCiteFind(q, online) {
-  const box = RP.host && RP.host.querySelector('.rp-cite-list'), x = RP.id && RV.items[RP.id];
-  if (!box || !x) return;
-  const st = rpStyle(x), words = norm(q).split(/\s+/).filter(Boolean);
-  const hits = words.length ? ENTRIES.filter(e => { const s = norm((e.f.title || '') + ' ' + (e.a || e.e || []).map(n => n[0]).join(' ') + ' ' + (e.f.year || '')); return words.every(w => s.includes(w)); }).slice(0, 6) : [];
-  let h = hits.map(e => '<button type="button" class="rp-cite-hit" data-rp-cite="' + esc(e.k) + '"><b>' + esc(citeInText(e, '', st).text) + '</b> ' + esc(e.f.title || '') + '</button>').join('');
-  if (online === 'wait') h += '<p class="nv-none">Looking online\u2026</p>';
-  else if (online) h += online.length ? online.map((c, i) => '<button type="button" class="rp-cite-hit" data-rp-found="' + i + '"><b>' + esc([tsFamily(c.people[0]) || '', c.year].filter(Boolean).join(' ')) + '</b> ' + esc(c.title || '') + (c.venue ? ' <span class="rp-cite-v">' + esc(c.venue) + '</span>' : '') + (c.have ? ' <span class="rp-cite-v">in your library</span>' : '') + '</button>').join('') : '<p class="nv-none">Nothing found online.</p>';
-  else if (words.length) h += (hits.length ? '' : '<p class="nv-none">Not in your library.</p>') + '<button type="button" class="rp-cite-hit rp-cite-on" data-rp-online>Find \u201c' + esc(q.trim()) + '\u201d online</button>';
-  box.innerHTML = h;
-}
-async function rpCiteOnline(q) {
-  q = String(q || '').trim();
-  if (!q) return;
-  if (isOffline()) { toast('You\u2019re offline: only your library can be searched.', 3000); return; }
-  const seq = ++RPC.seq;
-  rpCiteFind(q, 'wait');
-  let r;
-  try { r = await tsFind(q); } catch (err) { r = { list: [] }; }
-  if (seq !== RPC.seq) return;
-  RPC.found = r.list || [];
-  rpCiteFind(q, RPC.found);
-}
-
 /* ---- the report as a PDF */
 // The authors' report (never what's for the editor), as a PDF to send or
 // upload: shared on an iPad, downloaded on a computer. No author is put
@@ -1249,7 +1169,7 @@ function rvThumbs(det) {
 function rvNotesMount(host, x) {
   const fb = (k, title, icon) => '<button type="button" data-rvn-fmt="' + k + '" title="' + esc(title) + '" aria-label="' + esc(title) + '">' + icon + '</button>';
   const fi = d => '<svg class="i" viewBox="0 0 24 24" aria-hidden="true">' + d + '</svg>';
-  host.innerHTML = '<div class="rn-tools rp-fmt">' + NV_TOP(fb, '<span class="rn-sep"></span>') + NV_LISTS(fb, fi) + '<span class="rn-state rv-nstate" aria-live="polite" data-ok>Saved</span></div>' +
+  host.innerHTML = '<div class="rn-tools rp-fmt">' + NV_TOP(fb, '<span class="rn-sep"></span>') + NV_LISTS(fb, fi) + NV_CITE() + '<span class="rn-state rv-nstate" aria-live="polite" data-ok>Saved</span></div>' +
     '<div class="rp-edit notes-rich rv-nedit" role="textbox" aria-multiline="true" aria-label="Your notes on the draft" data-placeholder="Your own notes on the draft: never in the report\u2026"></div>';
   const ed = host.querySelector('.rv-nedit'), st = host.querySelector('.rv-nstate');
   Object.assign(RVN, { ed, id: x.id });

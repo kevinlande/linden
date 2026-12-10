@@ -1351,20 +1351,12 @@ button.fileicon { border: 0; background: none; cursor: pointer; }
 .rp-edit:focus { border-color: var(--accent); }
 .rp-private .rp-edit { border-style: dashed; }
 .rp-hint { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.4; }
-.rp-cite { padding: 8px; border: 1px solid var(--line); border-radius: var(--r-m); background: var(--bg); }
-.rp-cite input { width: 100%; height: 32px; padding: 0 10px; border: 1px solid var(--line); border-radius: var(--r-s); background: var(--panel); color: var(--text); font-size: 14px; }
-.rp-cite-list { display: grid; margin-top: 6px; max-height: 260px; overflow: auto; }
-.rp-cite-hit { border: 0; background: none; text-align: left; padding: 6px 8px; border-radius: var(--r-s); font: 13px/1.35 var(--ui); color: var(--text); cursor: pointer; }
-.rp-cite-hit b { color: var(--accent); font-weight: 600; margin-right: 4px; }
-.rp-cite-v { color: var(--muted); }
-.rp-cite-on { color: var(--accent); }
-@media (hover: hover) { .rp-cite-hit:hover { background: var(--side-hover); } }
 .rp-refs .rp-style { margin: 2px 0 8px; }
 .rp-reflist { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
 .rp-reflist li { display: flex; align-items: flex-start; gap: 4px; }
 .rp-ref { flex: 1; min-width: 0; padding-left: 2em; text-indent: -2em; font: 13px/1.45 var(--serif); }
 .rp-unref { flex: none; width: 26px; height: 26px; color: var(--muted); }
-@media (pointer: coarse) { .rp-cite-hit { min-height: 40px; } .rp-unref { width: 34px; height: 34px; } .rp-cite input { font-size: 16px; } }
+@media (pointer: coarse) { .rp-unref { width: 34px; height: 34px; } }
 /* (A point's highlight, found from the report.) */
 .rp-mark-flash { animation: rpMarkFlash 1.8s ease; }
 @keyframes rpMarkFlash { 0%, 55% { box-shadow: 0 0 0 3px var(--accent); } 100% { box-shadow: 0 0 0 3px transparent; } }
@@ -2828,7 +2820,7 @@ a.ms-ib { text-decoration: none; }
   .rn-tools > button, .np-tools > button { min-height: 44px; height: 44px; min-width: 40px; }
   .nv-ins, .nv-copy, .nv-pg .linkish, [data-rn-marks] { min-height: 40px; padding-inline: 10px; }
   .nv-chip { min-height: 36px; padding-inline: 12px; font-size: 13px; }
-  .rn-edit, .nv-box, .np-cite input, .nv-linkbox input { font-size: 16px; }
+  .rn-edit, .nv-box, .ci-in, .nv-linkbox input { font-size: 16px; }
   /* (Settings and Add.) */
   .proxy-row input { font-size: 16px; height: 40px; }
   .set-lib-x, .proxy-row [data-proxy-del] { width: 44px; height: 44px; }
@@ -3093,14 +3085,7 @@ a.ms-ib { text-decoration: none; }
 .np-tools > button { min-width: 30px; height: 32px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; border: 0; background: none; border-radius: 8px; color: var(--text); font: 600 13.5px var(--ui); cursor: pointer; }
 @media (hover: hover) { .np-tools > button:hover { background: var(--side-hover); } }
 .np-tools > button i { font-family: var(--serif); }
-.np-tools .np-wide { padding: 0 10px; font-weight: 500; font-size: 13px; }
 .np-sep { width: 1px; height: 16px; background: var(--line); margin: 0 4px; }
-.np-cite { position: absolute; z-index: 2; top: calc(100% + 4px); left: 12px; width: min(440px, calc(100% - 24px)); padding: 8px; border: 1px solid var(--line); border-radius: var(--r-m); background: var(--bg); box-shadow: var(--shadow); }
-.np-cite input { width: 100%; height: 32px; padding: 0 10px; border: 1px solid var(--line); border-radius: var(--r-s); background: var(--panel); color: var(--text); font-size: 14px; }
-.np-cite-list { display: grid; margin-top: 6px; max-height: 260px; overflow: auto; }
-.np-cite-list button { border: 0; background: none; text-align: left; padding: 6px 8px; border-radius: var(--r-s); font-size: 13px; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
-@media (hover: hover) { .np-cite-list button:hover { background: var(--side-hover); } }
-.np-cite-list b { color: var(--accent); font-weight: 600; margin-right: 4px; }
 .np-body { display: grid; grid-template-columns: minmax(0, 1fr) clamp(300px, 26vw, 420px); min-height: 0; }
 .np-body:not(:has(.np-side)) { grid-template-columns: minmax(0, 1fr); }
 .np-edit { position: relative; padding: 22px 34px 40px; overflow: auto; font-size: 16.5px; line-height: 1.7; outline: none; }
@@ -3832,3 +3817,59 @@ button.rel-title, a.rel-title { cursor: pointer; }
   body.pr-printing { background: #fff !important; }
   body.pr-printing #printRoot { display: block; }
 }
+
+/* Citing as you write (citein.js): the Cite field at the caret, its list
+   (a strip above the keyboard on a touch screen); the chip by words
+   selected, and its card (the citation card's look, .cc-card). */
+.ci-field { position: fixed; z-index: 95; display: inline-flex; align-items: center; gap: 4px; max-width: min(420px, calc(100vw - 16px)); min-width: 200px; height: 28px; padding: 0 6px; border: 1.5px solid var(--accent); border-radius: var(--r-s); background: color-mix(in srgb, var(--accent) 8%, var(--bg)); box-shadow: var(--shadow); font: 13px/1.4 var(--ui); }
+.ci-chips { display: contents; }
+.ci-chip-w { flex: none; padding: 0 5px; border-radius: 4px; background: var(--accent-soft); color: var(--text); font-weight: 600; white-space: nowrap; }
+.ci-chip-w::after { content: ';'; color: var(--muted); font-weight: 400; margin-left: 2px; }
+.ci-in { flex: 1; min-width: 80px; height: 100%; padding: 0 2px; border: 0; outline: 0; background: none; color: var(--text); font: inherit; }
+.ci-in::placeholder { color: var(--faint); }
+.ci-list { position: fixed; z-index: 95; width: min(380px, calc(100vw - 16px)); max-height: min(340px, 50vh); overflow: auto; overscroll-behavior: contain; padding: 4px; border: 1px solid var(--line); border-radius: var(--r-m); background: var(--bg); box-shadow: var(--shadow); font: 13px/1.35 var(--ui); }
+.ci-hd { margin: 0; padding: 6px 8px 2px; font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.ci-it { display: flex; align-items: baseline; gap: 10px; width: 100%; min-height: 30px; padding: 5px 8px; border: 0; border-radius: var(--r-s); background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.ci-it b { flex: none; font-weight: 600; white-space: nowrap; }
+.ci-t { flex: 1; min-width: 0; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ci-it.cur { background: var(--accent-soft); }
+.ci-on { color: var(--accent); }
+.ci-pill { flex: none; padding: 0 5px; border-radius: 5px; background: var(--accent-soft); color: var(--accent); font: 600 10.5px/1.6 var(--ui); white-space: nowrap; }
+.ci-none { margin: 0; padding: 6px 8px; color: var(--muted); }
+.ci-ft { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 4px 0 0; padding: 6px 8px 3px; border-top: 1px solid var(--line); font-size: 11.5px; color: var(--muted); }
+.ci-ft kbd { font: 600 11px var(--ui); color: var(--text); }
+@media (hover: hover) { .ci-it:hover { background: var(--side-hover); } .ci-it.cur:hover { background: var(--accent-soft); } }
+.ci-list.ci-strip { left: 0 !important; right: 0; width: auto; max-height: none; display: flex; gap: 6px; align-items: center; overflow-x: auto; overflow-y: hidden; padding: 6px 8px; border: 0; border-top: 1px solid var(--line); border-radius: 0; background: var(--panel); box-shadow: none; }
+.ci-strip .ci-it { flex: none; width: auto; max-width: 70vw; min-height: 44px; align-items: center; padding: 0 14px; border-radius: 22px; background: var(--side-hover); }
+.ci-strip .ci-it.cur { background: var(--accent-soft); }
+.ci-strip .ci-t { max-width: 24ch; }
+.ci-strip .ci-none { white-space: nowrap; }
+.ci-sel { position: fixed; z-index: 95; display: flex; align-items: center; border: 1px solid var(--line); border-radius: 999px; background: var(--panel); box-shadow: var(--shadow); font: 12.5px/1 var(--ui); overflow: hidden; animation: cc-in .14s ease-out; }
+.ci-sel button { display: inline-flex; align-items: center; gap: 5px; height: 30px; padding: 0 12px; border: 0; background: none; color: var(--text); font: inherit; cursor: pointer; white-space: nowrap; }
+.ci-sel .i { width: 14px; height: 14px; color: var(--accent); }
+.ci-sel-b span { max-width: 30ch; overflow: hidden; text-overflow: ellipsis; }
+.ci-sel-link { border-left: 1px solid var(--line) !important; color: var(--accent) !important; font-weight: 600 !important; }
+@media (hover: hover) { .ci-sel button:hover { background: var(--side-hover); } }
+.ci-card { z-index: 96; width: min(420px, calc(100vw - 16px)); }
+.ci-card .cc-bd { max-height: min(420px, 60vh); overflow: auto; overscroll-behavior: contain; }
+.ci-sub { margin: 2px 0 4px !important; display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12.5px; }
+.ci-part { margin: 8px 0 2px !important; font-weight: 600; font-size: 12.5px; }
+.ci-row { display: flex; align-items: center; gap: 10px; padding: 6px 0; border-top: 1px solid var(--line); }
+.ci-row:first-of-type { border-top: 0; }
+.ci-row-t { flex: 1; min-width: 0; }
+.ci-row .cc-t { font-size: 14px; }
+.ci-row-a { flex: none; display: flex; align-items: center; gap: 4px; }
+.ci-row-a .btn { min-height: 30px; padding: 0 10px; border-radius: 7px; font-size: 12.5px; white-space: nowrap; }
+.ci-row-a .btn.on { background: var(--accent-soft); border-color: transparent; color: var(--accent); }
+.ci-card .cc-abs { -webkit-line-clamp: 3; }
+@media (pointer: coarse) { .ci-sel button { height: 44px; } .ci-row-a .btn { min-height: 44px; } .ci-it { min-height: 44px; } }
+@media (prefers-reduced-motion: reduce) { .ci-sel { animation: none; } }
+/* Cite, in the notes' and the report's toolbars: its word beside its icon. */
+.rn-tools > .nv-cite, .np-tools > .nv-cite { gap: 5px; padding: 0 8px; font-weight: 500; font-size: 13px; }
+.nv-cite .i { width: 16px; height: 16px; }
+.ci-tight > .nv-cite { padding: 0; }
+.ci-tight > .nv-cite span { display: none; }
+@media (pointer: fine) { .ci-tight > button { min-width: 28px; } .ci-tight > .rn-sep { margin-left: 2px; margin-right: 2px; } }
+/* A citation with its work, in notes or a report: dotted underneath. */
+::highlight(ci-cited) { text-decoration: underline dotted; text-decoration-color: var(--accent); text-decoration-thickness: 1.5px; }
+:root[data-glass] .ci-list:not(.ci-strip), :root[data-glass] .ci-sel { background: color-mix(in srgb, var(--panel) 86%, transparent); -webkit-backdrop-filter: blur(18px) saturate(1.4); backdrop-filter: blur(18px) saturate(1.4); }
