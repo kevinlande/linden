@@ -223,6 +223,7 @@ if (/[?&]host=gdocs\b/.test(location.search)) document.documentElement.classList
   <button class="acct" id="acct" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="Account" hidden>?</button>
   <div class="menu" id="menu" role="menu" hidden>
     <div class="who" id="menuWho"></div>
+    <div class="who" id="menuKeys" hidden></div>
     <button type="button" role="menuitem" id="mReload">Reload library</button>
     <button type="button" role="menuitem" id="mOpen">Open Linden</button>
     <button type="button" role="menuitem" id="mOut">Sign out</button>
@@ -348,11 +349,11 @@ const NP_OA = 'https://api.openalex.org';
 const npFetch = (u, o) => fetch(u, o);
 const npDoi = d => String(d || '').trim().replace(/^https?:\/\/(dx\.)?doi\.org\//i, '').replace(/^doi:\s*/i, '').toLowerCase();
 </script>
-<script src="../app/apa.js?v=2026-12-10.05"></script>
-<script src="../app/csl.js?v=2026-12-10.05"></script>
-<script src="../app/marks.js?v=2026-12-10.05"></script>
-<script src="../app/titlesearch.js?v=2026-12-10.05"></script>
-<script src="../app/typed.js?v=2026-12-10.05"></script>
-<script src="../lookup.js?v=2026-12-10.05"></script>
-<script src="engine.js?v=2026-12-10.05"></script>
-<script src="panel.js?v=2026-12-10.05"></script>
+<script src="../app/apa.js?v=2026-12-10.06"></script>
+<script src="../app/csl.js?v=2026-12-10.06"></script>
+<script src="../app/marks.js?v=2026-12-10.06"></script>
+<script src="../app/titlesearch.js?v=2026-12-10.06"></script>
+<script src="../app/typed.js?v=2026-12-10.06"></script>
+<script src="../lookup.js?v=2026-12-10.06"></script>
+<script src="engine.js?v=2026-12-10.06"></script>
+<script src="panel.js?v=2026-12-10.06"></script>

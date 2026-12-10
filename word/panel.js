@@ -2371,9 +2371,24 @@
       }).catch(err => err && err.code));
     } catch (err) { /* (an older Word: no shortcuts) */ }
   };
+  // (Said in the menu: whether Word has the shortcut, and if not, why not.)
+  const keysSaid = () => {
+    const el = $('menuKeys');
+    if (!el || !S.inWord) return;
+    const say = t => { el.textContent = t; el.hidden = false; };
+    if (!(Office.actions && Office.actions.associate)) { say('Shortcut \u2303\u2318C: not here. Install the manifest again (1.5), then quit and reopen Word (16.88 or later).'); return; }
+    if (!Office.actions.getShortcuts) { say('Shortcut \u2303\u2318C: set up.'); return; }
+    Office.actions.getShortcuts().then(m => {
+      const k = m && m.Cite;
+      say(k ? 'Shortcut for Cite: ' + String(k).replace(/Ctrl\+/i, '\u2303').replace(/(Command|Cmd)\+/i, '\u2318').replace(/(Alt|Option)\+/i, '\u2325').replace(/Shift\+/i, '\u21e7') : 'Shortcut for Cite: none. Word may have given its keys to something else.');
+    }).catch(err => say('Shortcut \u2303\u2318C: Word says ' + ((err && (err.message || err.code)) || 'no') + '.'));
+  };
+  // (As the page loads, as Microsoft's example does; and once ready.)
+  shortcut();
   if (window.Office && Office.onReady) {
     Office.onReady(info => {
       shortcut();
+      setTimeout(keysSaid, 0);
       S.inWord = info.host === Office.HostType.Word;
       start();
     });

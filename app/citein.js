@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/citein.js'] = '2026-12-10.05';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/citein.js'] = '2026-12-10.06';
 // Where you can cite: a report's sections, a publication's notes (in the
 // details, beside the paper, popped out) and your notes on a draft.
 const CI_ED = '.notes-rich[data-rp-sec], .notes-rich[data-notes-key], .rv-nedit';
@@ -100,6 +100,7 @@ function ciPut(ed, range, items, o = {}) {
   // (In notes, one of several works by an author in a year: kept as a link
   // to it, so its card knows which.)
   const url = !c.rp && !o.after && list.length === 1 && ciTwins(list[0]) ? ciUrl(list[0]) : '';
+  const was = ed.textContent;
   if (url) {
     nvExec('insertHTML', esc(text.slice(0, text.length - text.trimStart().length)) + '<a href="' + esc(url) + '">' + esc(text.trim()) + '</a>');
     // (The caret after the link, not in it: what's typed next isn't part of it.)
@@ -107,11 +108,10 @@ function ciPut(ed, range, items, o = {}) {
     if (a && ed.contains(a)) { const r2 = document.createRange(); r2.setStartAfter(a); r2.collapse(true); s2.removeAllRanges(); s2.addRange(r2); }
   } else nvExec('insertText', text);
   ed.dispatchEvent(new Event('input'));
-  const done = { ed, text: ed.textContent, rp: c.rp, x: c.x, cites: c.cites };
+  const done = { ed, was, text: ed.textContent, rp: c.rp, x: c.x, add: {} };
   if (c.rp) {
-    const add = {};
-    snaps.forEach(sn => { if (!c.cites[sn.k]) add[sn.k] = sn; });
-    if (Object.keys(add).length) { rpSetReport(c.x, { cites: Object.assign({}, c.cites, add) }); rpRenderRefs(); }
+    snaps.forEach(sn => { if (!c.cites[sn.k]) done.add[sn.k] = sn; });
+    if (Object.keys(done.add).length) { rpSetReport(c.x, { cites: Object.assign({}, c.cites, done.add) }); rpRenderRefs(); CI.hist = [done].concat(CI.hist || []).slice(0, 20); }
   }
   ciKeep(list.filter(e => BYKEY.get(e.k) === e).map(e => e.k));
   // (Notes keep the citation as text: one found online can be added.)
@@ -126,9 +126,25 @@ function ciCited(done) {
     const ed = done.ed;
     if (!ed.isConnected || ed.textContent !== done.text) { toast('Written in since: use Edit \u203a Undo.', 3000); return; }
     ed.focus(); nvExec('undo'); ed.dispatchEvent(new Event('input'));
-    if (done.rp && RV.items[done.x.id]) { rpSetReport(RV.items[done.x.id], { cites: done.cites }); rpRenderRefs(); }
   } }]);
 }
+// Undone (Cmd-Z, Undo, or the citation taken out again), a report's
+// citation's works leave the References it put them in; redone, back.
+function ciHist(ed) {
+  const t = ed.textContent;
+  (CI.hist || []).forEach(h => {
+    if (h.ed !== ed) return;
+    const back = !h.undone && t === h.was, again = h.undone && t === h.text;
+    if (!back && !again) return;
+    const x = RV.items[h.x.id];
+    if (!x) return;
+    const cites = Object.assign({}, (x.report && x.report.cites) || {});
+    Object.keys(h.add).forEach(k => { if (back) delete cites[k]; else cites[k] = h.add[k]; });
+    h.undone = back;
+    rpSetReport(x, { cites }); rpRenderRefs();
+  });
+}
+document.addEventListener('input', ev => { if (CI.hist && CI.hist.length && ev.target.matches && ev.target.matches('[data-rp-sec]')) ciHist(ev.target); });
 
 /* ---- the Cite field */
 // Put where you're typing; your library's works as you type (those
@@ -456,7 +472,7 @@ function ciChip(ed, range, info) {
   const el = document.createElement('div');
   el.className = 'ci-sel';
   el.setAttribute('aria-live', 'polite');
-  el.innerHTML = '<button type="button" class="ci-sel-b" data-ci-sel aria-haspopup="dialog" title="' + esc(ciMac ? 'Option-Return' : 'Alt-Enter') + '">' + (info.kind === 'typed' ? RP_CITE_ICON : '') + '<span>' + esc(label) + '</span></button>' + (link ? '<button type="button" class="ci-sel-link" data-ci-link>Link</button>' : one ? '<button type="button" class="ci-sel-link" data-ci-rep>Replace</button>' : '');
+  el.innerHTML = '<button type="button" class="ci-sel-b" data-ci-sel aria-haspopup="dialog" title="' + esc(ciMac ? 'Option-Return' : 'Alt-Enter') + '">' + (info.kind === 'typed' ? RP_CITE_ICON : '') + '<span>' + esc(label) + '</span></button>' + (link ? '<button type="button" class="ci-sel-link" data-ci-link>Add to References</button>' : one ? '<button type="button" class="ci-sel-link" data-ci-rep>Replace</button>' : '');
   document.body.appendChild(el);
   CI.chip = { el, ed, range, info };
   const rs = [...range.getClientRects()].filter(r => r.width || r.height), last = rs[rs.length - 1] || ed.getBoundingClientRect(), first = rs[0] || last;
@@ -493,7 +509,7 @@ function ciLink(ch, works) {
   rpSetReport(c.x, { cites: Object.assign({}, c.cites, add) });
   rpRenderRefs();
   ciKeep(keys.filter(k => BYKEY.get(k)));
-  toast(keys.length > 1 ? 'Linked: ' + keys.length + ' works in the References.' : 'Linked: in the References.', 5000, [{ label: 'Undo', run: () => {
+  toast(keys.length > 1 ? 'Added ' + keys.length + ' works to the References.' : 'Added to the References.', 5000, [{ label: 'Undo', run: () => {
     const x = RV.items[c.x.id], cites = Object.assign({}, (x.report && x.report.cites) || {});
     keys.forEach(k => delete cites[k]);
     rpSetReport(x, { cites }); rpRenderRefs();
@@ -546,7 +562,7 @@ function ciSelCard(ch) {
     ciCiteCard({ ed: ch.ed, range: ch.range, text: info.text, parts: info.parts, rect: rs[rs.length - 1] || ch.ed.getBoundingClientRect() }, true);
     return;
   }
-  const el = ciCardEl(info.kind === 'typed' ? 'Link a citation' : 'Cite');
+  const el = ciCardEl(info.kind === 'typed' ? 'A citation\u2019s work' : 'Cite');
   CI.cardFor = { ch, rows: [] };
   CI.cardPinned = true;
   CI.cardAt = ch.el.getBoundingClientRect();
@@ -581,11 +597,11 @@ function ciSelDraw() {
       else h += '<p class="ci-sub">' + (p.cands.length > 1 ? p.cands.length + ' works could be this one:' : p.cands.length ? 'In your library:' : 'Not in your library.') + '</p>';
       p.cands.slice(0, 4).forEach(e => {
         const i = cf.rows.push({ e, part: pi }) - 1, chosen = p.pick === e;
-        h += row({ e }, i, many ? '<button type="button" class="btn' + (chosen ? ' on' : '') + '" data-ci="choose" data-ci-i="' + i + '" aria-pressed="' + chosen + '">' + (chosen ? 'Chosen' : 'Choose') + '</button>' : c.cites[e.k] ? '<span class="ci-pill">in the References</span>' : ciB('link', 'Link', true, i));
+        h += row({ e }, i, many ? '<button type="button" class="btn' + (chosen ? ' on' : '') + '" data-ci="choose" data-ci-i="' + i + '" aria-pressed="' + chosen + '">' + (chosen ? 'Chosen' : 'Choose') + '</button>' : c.cites[e.k] ? '<span class="ci-pill">in the References</span>' : ciB('link', 'Add to References', true, i));
       });
       if (!p.cands.length && many) h += '<p class="ci-sub">Not in your library.</p>';
     });
-    h += '</div><div class="cc-acts">' + (many ? ciB('linkall', info.parts.length === 2 ? 'Link both' : 'Link all', true) : '') + ciB('search', 'Search\u2026') + '</div>';
+    h += '</div><div class="cc-acts">' + (many ? ciB('linkall', info.parts.length === 2 ? 'Add both' : 'Add all', true) : '') + ciB('search', 'Search\u2026') + '</div>';
   } else {
     const replace = info.kind === 'name';
     h += '<p class="cc-kind">Selected \u201c' + esc(info.text.length > 50 ? info.text.slice(0, 48) + '\u2026' : info.text) + '\u201d</p>';
