@@ -19,7 +19,7 @@
  */
 (function (root) {
   'use strict';
-  if (root.document) (root.LIBLANDE_PARTS = root.LIBLANDE_PARTS || {}).edits = '2026-12-09.09';
+  if (root.document) (root.LIBLANDE_PARTS = root.LIBLANDE_PARTS || {}).edits = '2026-12-09.10';
   const READING_FILE = 'reading-list.json',
     INBOX_FOLDER = 'Inbox', INBOX_FILE = 'LibLande inbox.bib', BACKUP_FOLDER = 'Backups';
   const READING_GROUP = '★ Reading List';
@@ -880,7 +880,8 @@
     F.getReviews = async () => (await B.readJson(await B.dataFolder(), REVIEWS_JSON)) || blankReviews();
     F.putReviews = req => serial(async () => changeJson(REVIEWS_JSON, blankReviews, d => {
       let n = 0;
-      ['items', 'groups'].forEach(k => {
+      ['items', 'groups', 'prefs'].forEach(k => {
+        if (!req || !req[k]) return;
         d[k] = d[k] || {};
         Object.entries((req && req[k]) || {}).forEach(([id, x]) => { if (x && (!d[k][id] || (d[k][id].at || 0) < (x.at || 0))) { d[k][id] = x; n++; } });
       });

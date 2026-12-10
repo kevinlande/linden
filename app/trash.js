@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/trash.js'] = '2026-12-09.09';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/trash.js'] = '2026-12-09.10';
 /* ------------------------------------------------------------ the Trash */
 // Kept in Drive (LibLande/trash.json, the files in LibLande/Trash: see
 // pages/edits.js), the same on every device. A publication moved to the
@@ -14,7 +14,7 @@ const TRASH = { items: {}, kept: new Map(), cache: new Map(), loadedAt: 0 };
 const TR_PRE = 'tr:', TR_DAYS = 45;
 const trList = () => Object.values(TRASH.items).sort((a, b) => (b.deletedAt || 0) - (a.deletedAt || 0));
 const trLeft = x => Math.max(0, Math.ceil((x.deletedAt + TR_DAYS * 86400000 - Date.now()) / 86400000));
-const TR_KINDS = { pub: 'Publication', inbox: 'Inbox item', pdf: 'Replaced PDF' };
+const TR_KINDS = { pub: 'Publication', inbox: 'Inbox item', pdf: 'Replaced PDF', review: 'Manuscript (Reviews)' };
 function trSet(d) {
   if (!d || !d.items) return;
   TRASH.items = d.items;
@@ -48,10 +48,11 @@ function trDetailHTML(e) {
   const x = e.trash, left = trLeft(x);
   const files = (x.files || []).length, groups = (x.groups || []).length;
   const kept = x.kind === 'pub' ? [files ? (files === 1 ? 'its PDF' : 'its ' + files + ' PDFs') : '', /(^|[\s,])annote\s*=/i.test(x.entry || '') ? 'your notes on it' : '', groups ? 'its place in ' + (groups === 1 ? 'a group (' + x.groups[0] + ')' : groups + ' groups') : '', x.rl ? 'its place on your reading list' : ''].filter(Boolean)
-    : x.kind === 'inbox' ? [files ? 'its PDF' : '', 'where you found it'].filter(Boolean) : [];
+    : x.kind === 'inbox' ? [files ? 'its PDF' : '', 'where you found it'].filter(Boolean)
+    : x.kind === 'review' ? [files === 1 ? 'its PDF' : files ? files + ' PDFs (the manuscript and referees\u2019 reports)' : ''].filter(Boolean) : [];
   const when = new Date(x.deletedAt).toLocaleString([], { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
   const back = x.kind === 'pub' ? 'Back into your library' + (groups ? (x.rl ? ', its groups and reading list' : ', its group' + (groups > 1 ? 's' : '')) : x.rl ? ' and reading list' : '') + (files ? ', with its PDF' : '')
-    : x.kind === 'inbox' ? 'Back into your Inbox' : 'Back with \u201c' + esc(shortTitle(x.title || '')) + '\u201d, as another PDF';
+    : x.kind === 'inbox' ? 'Back into your Inbox' : x.kind === 'review' ? 'Back with the draft in Reviews (archived), where it was' : 'Back with \u201c' + esc(shortTitle(x.title || '')) + '\u201d, as another PDF';
   return `<div class="d-inner ib-page tr-page"><div class="ib-main"><div class="d-kicker"><span class="d-type">${esc(TR_KINDS[x.kind] || 'Deleted')}</span><span class="pill tr-pill">${ICON.trash}Trash</span></div>` +
     `<h1 class="d-title">${esc(x.title || '(untitled)')}</h1>` +
     ((x.who || x.year) ? `<p class="ib-people">${esc([x.who, x.year].filter(Boolean).join(' \u00b7 '))}</p>` : '') +
@@ -155,6 +156,13 @@ async function trRestore(id, quiet, newKey) {
       trSet(res.trash);
       if (x.inbox) ibPut(Object.assign({}, x.inbox, { gone: undefined, passed: undefined, touched: Date.now() }));
       toast(quiet ? '' : 'Back in your Inbox', quiet ? 1 : 3000);
+    } else if (x.kind === 'review') {
+      // (An archived draft's PDFs: back where they were; the draft told.)
+      const res = await callServer('untrashThing', { id });
+      trSet(res.trash);
+      const y = x.review && RV.items[x.review];
+      if (y && y.trashed && y.trashed.id === id) rvSet(y, { trashed: null });
+      toast(quiet ? '' : 'Back with the draft in Reviews', quiet ? 1 : 3000);
     } else if (x.kind === 'pdf') {
       const e = BYKEY.get(x.key), f = (x.files || [])[0];
       if (!e || !f) throw new Error('its publication isn\u2019t in your library now');

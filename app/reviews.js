@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reviews.js'] = '2026-12-09.09';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reviews.js'] = '2026-12-09.10';
 /* ------------------------------------------------------------ Reviews */
 // See docs/reviews-plan.md. A third side of the switch (Reader | Library
 // | Reviews), there when Settings > Reviews is on. Each draft is kept in
@@ -15,8 +15,8 @@
 // deleted). Each device keeps its copy, and changes go to Drive one by
 // one, the latest change to each kept, as the Inbox's do.
 const RV = {
-  items: store.get('reviews', {}), groups: store.get('reviewGroups', {}),
-  pending: store.get('reviewsPending', { items: {}, groups: {} }),
+  items: store.get('reviews', {}), groups: store.get('reviewGroups', {}), prefs: store.get('reviewPrefs', {}),
+  pending: Object.assign({ items: {}, groups: {}, prefs: {} }, store.get('reviewsPending', {})),
   busy: null, timer: 0, loadedAt: 0, view: store.get('rvView', 'all'), sel: null,
   sort: store.get('rvSort', { k: 'due', d: 1 }), up: new Map(), tabs: store.get('rvTabs', []), edit: null, dtab: store.get('rvDetTab', 'details'),
   base: store.get('rvBase', 'all'), q: '', quiet: false,
@@ -59,7 +59,7 @@ function rvEntry(x) {
   const e = {
     k: RV_PRE + x.id, t: 'unpublished', review: x, a: [], e: [], u: [],
     f: { title: x.title || 'Untitled draft', year: '', note: rvNameText(x) },
-    files: x.fileId ? [{ id: x.fileId, n: x.fileName || 'Draft.pdf', p: DRIVE_DIR.name + '/Reviews/' + rvFolderName(x.kind) + '/' + (x.fileName || 'Draft.pdf') }] : null,
+    files: x.fileId && !x.trashed ? [{ id: x.fileId, n: x.fileName || 'Draft.pdf', p: DRIVE_DIR.name + '/Reviews/' + rvFolderName(x.kind) + '/' + (x.fileName || 'Draft.pdf') }] : null,
   };
   prep(e);
   RV_CACHE.set(x.id, e);
@@ -73,7 +73,7 @@ const rvByKey = k => {
   if (!x || x.gone) return null;
   if (!rid) return rvEntry(x);
   const r = (x.referees || []).find(y => y.id === rid);
-  return r && r.fileId ? rvRefEntry(x, r) : null;
+  return r && r.fileId && !x.trashed ? rvRefEntry(x, r) : null;
 };
 // A referee's report (editorial), read in the reader: the draft's, so its
 // notes and its letter are beside it (Add to report puts a passage in the
@@ -97,6 +97,7 @@ const rvTabDot = x => '<span class="v-tab-rv ' + (RV_KINDS[x.kind] || RV_KINDS.c
 // Opened from Reviews: the reader over it, so Library (or Esc) comes back
 // to Reviews.
 function rvOpen(x) {
+  if (x.trashed) { rvTrashedSay(x, rvOpen); return; }
   rvReaderFresh();
   const e = rvEntry(x);
   if (!e.files) { toast(RV.up.get(x.id) === 'Uploading\u2026' ? 'Its PDF is still uploading.' : 'This draft has no PDF.', 3000); return; }
@@ -857,7 +858,10 @@ function rvShowSide(tab) {
   if (!sideOpen()) toggleSide(true);
   showSideTab(tab);
 }
-function rvStore() { store.set('reviews', RV.items); store.set('reviewGroups', RV.groups); store.set('reviewsPending', RV.pending); }
+function rvStore() { store.set('reviews', RV.items); store.set('reviewGroups', RV.groups); store.set('reviewPrefs', RV.prefs); store.set('reviewsPending', RV.pending); }
+// (What's kept in reviews.json and merged by time: drafts, groups, and
+// Reviews' settings, the same on every device.)
+const RV_MAPS = ['items', 'groups', 'prefs'];
 
 /* ---- kept in Drive */
 // (Changes: kept here at once, sent a moment later; while offline, kept to
@@ -876,12 +880,12 @@ function rvSendSoon() { clearTimeout(RV.timer); RV.timer = setTimeout(rvSend, 60
 async function rvSend() {
   if (!gs || RV.busy || isOffline()) return;
   const sent = RV.pending;
-  if (!Object.keys(sent.items).length && !Object.keys(sent.groups).length) return;
-  RV.pending = { items: {}, groups: {} };
+  if (!RV_MAPS.some(k => Object.keys(sent[k] || {}).length)) return;
+  RV.pending = { items: {}, groups: {}, prefs: {} };
   rvStore();
   RV.busy = callServer('putReviews', sent).then(r => { if (rvMerge(r)) rvRender(); }, () => {
     // (Not sent: kept, unless changed again meanwhile.)
-    ['items', 'groups'].forEach(k => Object.entries(sent[k]).forEach(([id, x]) => { if (!RV.pending[k][id] || RV.pending[k][id].at < x.at) RV.pending[k][id] = x; }));
+    RV_MAPS.forEach(k => Object.entries(sent[k] || {}).forEach(([id, x]) => { if (!RV.pending[k][id] || RV.pending[k][id].at < x.at) RV.pending[k][id] = x; }));
     rvStore();
   }).finally(() => { RV.busy = null; });
   await RV.busy;
@@ -892,13 +896,13 @@ window.addEventListener('liblande-reach', ev => { if (ev.detail && ev.detail.ok)
 function rvMerge(r) {
   if (!r || typeof r !== 'object') return false;
   let changed = false;
-  ['items', 'groups'].forEach(k => Object.entries(r[k] || {}).forEach(([id, x]) => {
+  RV_MAPS.forEach(k => Object.entries(r[k] || {}).forEach(([id, x]) => {
     if (!x || typeof x !== 'object') return;
     const mine = RV[k][id];
     if (RV.pending[k][id] && (!mine || mine.at >= (x.at || 0))) return;
     if (!mine || (mine.at || 0) < (x.at || 0)) { RV[k][id] = Object.assign({}, x, { id }); changed = true; }
   }));
-  if (changed) rvStore();
+  if (changed) { rvStore(); const b = $('#rvTrashBox'); if (b) b.checked = rvArchiveTrash(); }
   return changed;
 }
 function rvLoad(force) {
@@ -1058,7 +1062,7 @@ function rvRenderList() {
   let h = RV.searching ? '<div class="rv-head rv-search"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg><input type="search" id="rvSearch" placeholder="Search drafts: a title, a name, a number" aria-label="Search drafts" autocomplete="off" spellcheck="false" value="' + esc(RV.q) + '"><button type="button" class="tb-btn" data-rv-act="unsearch" aria-label="Close the search" title="Close the search (Esc)">' + ICON.x + '</button></div>' : '';
   if (!shown.length) {
     const any = rvLive().length;
-    h += '<div class="rv-empty"><p>' + (RV.q ? 'No drafts match \u201c' + esc(RV.q) + '\u201d.' : RV.view === 'done' ? 'Drafts you archive are kept here, with their PDFs.' : g ? 'No drafts in this group yet. Drag one here, or put one in it from its details.' : any ? 'No drafts here.' : 'Drafts you\u2019re asked to comment on: manuscripts you referee or handle as editor, drafts you give feedback on, and those you supervise.') + '</p>' +
+    h += '<div class="rv-empty"><p>' + (RV.q ? 'No drafts match \u201c' + esc(RV.q) + '\u201d.' : RV.view === 'done' ? (rvArchiveTrash() ? 'Drafts you archive are kept here, with their reports; journal manuscripts\u2019 PDFs go to the Trash.' : 'Drafts you archive are kept here, with their PDFs.') : g ? 'No drafts in this group yet. Drag one here, or put one in it from its details.' : any ? 'No drafts here.' : 'Drafts you\u2019re asked to comment on: manuscripts you referee or handle as editor, drafts you give feedback on, and those you supervise.') + '</p>' +
       (RV.view === 'done' || RV.q ? '' : '<p><button type="button" class="btn primary" data-rv-act="add">' + ICON.plus + '<span>Add a draft\u2026</span></button></p><p class="rv-drop-hint">Or drop a PDF here.</p>') + '</div>';
     rvListHTML(h);
     return;
@@ -1069,7 +1073,7 @@ function rvRenderList() {
   }).join('') + '</tr></thead><tbody>';
   shown.forEach((x, i) => {
     const up = RV.up.get(x.id);
-    h += '<tr data-rv="' + esc(x.id) + '" id="rvr-' + esc(x.id) + '" draggable="true" class="' + (i % 2 ? 'odd' : '') + (RV.sel === x.id ? ' sel" aria-selected="true"' : '" aria-selected="false"') + '>' +
+    h += '<tr data-rv="' + esc(x.id) + '" id="rvr-' + esc(x.id) + '"' + (coarseMQ.matches ? '' : ' draggable="true"') + ' class="' + (i % 2 ? 'odd' : '') + (RV.sel === x.id ? ' sel" aria-selected="true"' : '" aria-selected="false"') + '>' +
       '<td class="c-title"><span class="t">' + esc(x.title || 'Untitled draft') + '</span>' + (up ? ' <span class="rv-up">' + esc(up) + '</span>' : '') + '</td>' +
       '<td class="c-kind">' + rvBadge(x.kind) + '</td>' +
       '<td class="c-name">' + esc(rvNameText(x)) + '</td>' +
@@ -1155,21 +1159,22 @@ function rvRenderDetail() {
     (ed === 'group' ? '<span class="kw-add-wrap"><input class="kw-add-input" id="rvGroupIn" list="rvGroupList" placeholder="A group, or a new one" aria-label="Put it in a group" autocomplete="off"><datalist id="rvGroupList">' + rvGroups().filter(g => !mine.includes(g)).map(g => '<option value="' + esc(g.name) + '">').join('') + '</datalist></span>'
       : '<button type="button" class="chip kw-add" data-rv-edit="group" title="Put it in a group (a class, your supervisees, a journal)">+ Group</button>') + '</div>';
   const mi = (k, icon, name, title) => '<button type="button" role="menuitem" class="mi" data-rv-act="' + k + '"' + (title ? ' title="' + esc(title) + '"' : '') + '>' + icon + '<span>' + esc(name) + '</span></button>';
-  const rep = mi('copyrep', ICON.copy, 'Copy', 'Copy the report: formatted (for email or Word) and as plain text (for a journal\u2019s form)') +
+  const rep = mi('copyrep', ICON.copy, 'Copy the report', 'Copy the report: formatted (for email or Word) and as plain text (for a journal\u2019s form)') +
     (x.kind === 'peer' ? mi('copyed', ICON.copy, 'Copy for the editor', 'Your recommendation and what\u2019s for the editor only') : '') +
-    mi('pdfrep', ICON.download, 'PDF', 'The report as a PDF (never what\u2019s for the editor)') +
+    mi('pdfrep', ICON.download, 'PDF of the report', 'The report as a PDF (never what\u2019s for the editor)') +
     (x.fileId && !j ? mi('annot', ICON.download, 'Annotated PDF', 'The draft with your marks, and the report as its first page') : '');
   const more = (x.fileId ? '<div class="menu-head">PDF in LibLande \u203a Reviews \u203a ' + esc(rvFolderName(x.kind)) + '</div>' : mi('attach', ICON.clip, 'Attach a PDF\u2026')) +
     '<button type="button" role="menuitem" class="mi mi-danger" data-rv-act="remove">' + ICON.trash + '<span>Remove from Reviews</span></button>';
   h += '</div><aside class="d-side rv-det-r">' +
-    (x.fileId ? '<div class="thumbs t-side"><button type="button" class="thumb rv-thumb" data-rv-act="read" title="Read it">' + thumbBox(x.fileId) + '</button></div>' : '') +
+    (x.fileId && !x.trashed ? '<div class="thumbs t-side"><button type="button" class="thumb rv-thumb" data-rv-act="read" title="Read it">' + thumbBox(x.fileId) + '</button></div>' : '') +
     '<div class="actions">' +
-    (x.fileId ? '<button type="button" class="btn primary act-read" data-rv-act="read">' + ICON.read + '<span>Read</span></button>'
+    (x.trashed ? '<button type="button" class="btn primary act-read" data-rv-act="untrash" title="Its PDF went to the Trash when it was archived">' + UNDO_ICON + '<span>Restore its PDF</span></button>'
+      : x.fileId ? '<button type="button" class="btn primary act-read" data-rv-act="read">' + ICON.read + '<span>Read</span></button>'
       : '<button type="button" class="btn primary act-read" data-rv-act="attach" title="Attach its PDF, to read it here">' + ICON.clip + '<span>Attach a PDF</span></button>') +
     '<details class="menu"><summary class="btn" title="The report: Copy, or a PDF">' + RP_SVG.replace('<svg ', '<svg class="i" ') + '<span>Report</span>' + ICON.chev + '</summary><div class="menu-list" role="menu">' + rep + '</div></details>' +
     '<details class="menu act-more"><summary class="btn" title="More" aria-label="More"><svg class="i dots" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="18" cy="12" r="1.4"/></svg><span>More</span></summary><div class="menu-list" role="menu">' + more + '</div></details>' +
     '</div>' +
-    '<div class="d-meta"><label class="q-read"><input type="checkbox" data-rv-done' + (x.done ? ' checked' : '') + '> Archived</label></div>' +
+    '<div class="d-meta"><label class="q-read"><input type="checkbox" data-rv-done' + (x.done ? ' checked' : '') + '> Archived' + (rvArchiveTrash() && rvJournal(x.kind) && (x.fileId || x.trashed) ? ' <span class="muted">(its PDF to the Trash)</span>' : '') + '</label></div>' +
     rvWritten(x) +
     (RV.up.get(x.id) ? '<p class="rv-file">' + esc(RV.up.get(x.id)) + '</p>' : '') +
     '</aside></div>';
@@ -1294,7 +1299,7 @@ function rvBaseMenu(btn) {
   if (RVM.el && RVM.el.id === 'rvBaseMenu') { rvMenuClose(); return; }
   const n = v => rvShownIn(v).length.toLocaleString();
   const it = (v, sub) => ({ k: v, icon: rvViewIcon(v), title: rvViewNameOf(v), sub, ct: n(v), checked: RV.base === v });
-  rvMenu('rvBaseMenu', 'Reviews\u2019 lists', [it('all', 'Every draft not archived')].concat(RV_KINDS_IDS.map(k => it(k, ''))).concat([it('done', 'Kept with their PDFs')]), btn, v => rvOpenView(v), { cls: 'rl-switch', btn });
+  rvMenu('rvBaseMenu', 'Reviews\u2019 lists', [it('all', 'Every draft not archived')].concat(RV_KINDS_IDS.map(k => it(k, ''))).concat([it('done', rvArchiveTrash() ? 'Finished reviews, with their reports' : 'Finished reviews, with their PDFs')]), btn, v => rvOpenView(v), { cls: 'rl-switch', btn });
 }
 const RV_ARCH_ICON = '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="4.5" rx="1"/><path d="M5 8.5V19a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8.5M10 12.5h4"/></svg>';
 const rvViewIcon = v => v === 'all' ? RV_ICON : v === 'done' ? RV_ARCH_ICON : RV_KINDS[v] ? '<span class="rv-dot ' + RV_KINDS[v].cls + '" aria-hidden="true"></span>' : ICON.folder;
@@ -1340,6 +1345,7 @@ function rvSet(x, changes) {
 }
 async function rvSetKind(x, kind) {
   if (!RV_KINDS[kind] || x.kind === kind) return;
+  if (x.trashed) { toast('Its PDF is in the Trash: restore it first, then change the kind.', 5000); rvRender(); return; }
   const was = x.kind, wasDec = x.decision || '';
   const y = rvSet(x, { kind, decision: rvDecisions(kind).includes(x.decision) ? x.decision : '' });
   const undo = { label: 'Undo', run: () => { const z = RV.items[x.id]; if (z) { rvSetKind(z, was); const w = RV.items[x.id]; if (w && wasDec) rvSet(w, { decision: wasDec }); } } };
@@ -1588,11 +1594,90 @@ function rvAct(k, x) {
   else if (k === 'remove') rvRemove(x);
   else if (k === 'attach') { RVA.attach = x.id; $('#rvFile').click(); }
   else if (k === 'done') rvDone(x, !x.done);
+  else if (k === 'untrash') rvUntrashPdfs(x).then(ok => { if (ok) toast('Its PDF is restored.', 3000); });
 }
 // Archived (or taken out), with Undo.
-function rvDone(x, on) {
-  rvSet(x, { done: on ? Date.now() : null });
-  toast(on ? 'Archived, with its PDF.' : 'Back in your reviews.', 5000, { label: 'Undo', run: () => { const y = RV.items[x.id]; if (y) { rvSet(y, { done: on ? null : x.done || Date.now() }); RV.sel = x.id; rvRender(); } } });
+function rvDone(x, on, quiet) {
+  // (Settings > Reviews: a journal draft archived, its PDFs go to the Trash;
+  // taken out of the Archive, they come back first, so a draft in your
+  // reviews never has its PDF in the Trash.)
+  const trash = on && rvArchiveTrash() && rvJournal(x.kind) && rvPdfsOf(x).length > 0 && !x.trashed;
+  const undo = { label: 'Undo', run: async () => { await going; const y = RV.items[x.id]; if (!y) return; await rvDone(y, !on, true); RV.sel = x.id; rvRender(); } };
+  let going;
+  if (on) {
+    rvSet(x, { done: Date.now() });
+    if (trash && (isOffline() || !gs)) {
+      going = Promise.resolve();
+      if (!quiet) toast('Archived, but offline: its PDF stays where it is. Archive it again once you’re online to move it to the Trash.', 7000);
+      return going;
+    }
+    going = trash ? rvTrashPdfs(x) : Promise.resolve();
+    if (!quiet) toast(trash ? 'Archived; ' + (rvPdfsOf(x).length > 1 ? 'its PDFs go' : 'its PDF goes') + ' to the Trash for 45 days, the report kept.' : rvPdfsOf(x).length ? 'Archived, with its PDF.' : 'Archived.', 6000, undo);
+    return going;
+  }
+  if (!x.trashed) {
+    rvSet(x, { done: null });
+    if (!quiet) toast('Back in your reviews.', 5000, undo);
+    return (going = Promise.resolve());
+  }
+  going = rvUntrashPdfs(x).then(ok => {
+    if (!ok) return;
+    const y = RV.items[x.id];
+    if (y) rvSet(y, { done: null });
+    if (!quiet) toast('Back in your reviews, with its PDF.', 5000, undo);
+  });
+  return going;
+}
+const rvArchiveTrash = () => !!(RV.prefs.archiveTrash && RV.prefs.archiveTrash.on);
+// (A draft's PDFs: its own, and the referees' reports on it.)
+const rvPdfsOf = x => [x.fileId ? { id: x.fileId, n: x.fileName || 'Draft.pdf' } : null]
+  .concat((x.referees || []).filter(r => r.fileId).map(r => ({ id: r.fileId, n: r.fileName || 'Referee report.pdf' }))).filter(Boolean);
+// Into the Trash (Linden > Trash, 45 days, Restore there), noted on the
+// draft as trashed, so Read says where its PDF is and offers it back.
+async function rvTrashPdfs(x) {
+  const files = rvPdfsOf(x);
+  if (!files.length || !gs || x.trashed) return;
+  try {
+    const r = await callServer('trashThing', { kind: 'review', item: { title: x.title || 'Untitled draft', who: rvNameText(x), year: '', review: x.id }, files });
+    trSet(r.trash);
+    if (!(r.item.files || []).length) {
+      // (Nothing moved: no note in the Trash for it.)
+      try { trSet(await callServer('forgetTrash', { ids: [r.item.id] })); } catch (e) { /* an empty note, to delete */ }
+      toast('Archived, but its PDF couldn’t go to the Trash.', 6000);
+      return;
+    }
+    const y = RV.items[x.id];
+    if (!y) return;
+    rvSet(y, { trashed: { id: r.item.id, at: Date.now() } });
+    // (Taken out of the Archive meanwhile: straight back.)
+    const z = RV.items[x.id];
+    if (z && !z.done) await rvUntrashPdfs(z);
+  } catch (err) { toast('Archived, but its PDF couldn’t go to the Trash: ' + errText(err), 6000); }
+}
+// Back from the Trash, where they were. Says whether they are.
+async function rvUntrashPdfs(x) {
+  const t = x && x.trashed;
+  if (!t) return true;
+  if (isOffline()) { toast('Its PDF is in the Trash; restoring it needs a connection.', 4500); return false; }
+  try {
+    trSet((await callServer('untrashThing', { id: t.id })).trash);
+  } catch (err) {
+    if (!/isn.t in the Trash/.test(errText(err))) { toast('Couldn’t restore its PDF from the Trash: ' + errText(err), 6000); return false; }
+    // (Not there: restored already, on another device or from the Trash
+    // itself; or, 45 days on, deleted for good. Its file ids are kept, as
+    // they may still be good.)
+    const y = RV.items[x.id];
+    if (y) rvSet(y, { trashed: null });
+    toast('It isn’t in the Trash any more: restored already, or deleted for good after 45 days.', 6000);
+    return true;
+  }
+  const y = RV.items[x.id];
+  if (y) rvSet(y, { trashed: null });
+  return true;
+}
+// (A draft whose PDF is in the Trash: said so, to put back and read.)
+function rvTrashedSay(x, then) {
+  toast('Its PDF is in the Trash, since it was archived.', 6000, { label: 'Restore', run: async () => { if (await rvUntrashPdfs(x)) { const y = RV.items[x.id]; if (y && then) then(y); } } });
 }
 let rvDetHeight = () => {};
 // The handle above the details pane: dragged (or Up and Down on it), the
@@ -1626,7 +1711,7 @@ function rvRemove(x) {
   rvSet(x, { gone: 1 });
   RV.sel = null;
   rvRender();
-  toast('Removed \u201c' + (x.title || 'the draft') + '\u201d. ' + (x.fileId ? 'Its PDF stays in LibLande \u203a Reviews.' : ''), 6000, { label: 'Undo', run: () => { const y = RV.items[x.id]; if (y) { rvSet(y, { gone: undefined }); RV.sel = x.id; rvRender(); } } });
+  toast('Removed \u201c' + (x.title || 'the draft') + '\u201d. ' + (x.trashed ? 'Its PDF is in the Trash.' : x.fileId ? 'Its PDF stays in LibLande \u203a Reviews.' : ''), 6000, { label: 'Undo', run: () => { const y = RV.items[x.id]; if (y) { rvSet(y, { gone: undefined }); RV.sel = x.id; rvRender(); } } });
 }
 function rvGroupNew() {
   const side = $('#rvSide'), row = document.createElement('div');
@@ -1747,13 +1832,14 @@ function rpRenderReferees() {
     const sel = opts => '<span class="rv-pick rp-ref-dec' + (r.decision ? '' : ' none') + '"><span class="rv-pick-t" aria-hidden="true">' + esc(r.decision ? RV_DEC[r.decision] : (rvRefIn(r) ? 'No recommendation' : 'Not in yet')) + '</span><select data-rp-ref-dec="' + esc(r.id) + '" aria-label="' + esc(r.label) + '\u2019s recommendation">' +
       opts.map(([v, t]) => '<option value="' + v + '"' + ((r.decision || '') === v ? ' selected' : '') + '>' + esc(t) + '</option>').join('') + '</select>' + ICON.chev + '</span>';
     const go = up ? '<span class="rp-ref-up">' + esc(up) + '</span>'
+      : !rvRefIn(r) ? '<span class="muted rp-ref-wait">Not in yet</span><button type="button" class="btn quiet rp-h-btn" data-rp-ref-more="' + esc(r.id) + '" aria-haspopup="menu">' + ICON.plus + '<span>Add\u2026</span></button>'
       : r.fileId ? '<button type="button" class="btn quiet rp-h-btn" data-rp-ref-read="' + esc(r.id) + '" title="Read it beside the manuscript">' + ICON.read + '<span>Read</span></button>'
       : r.text ? '<button type="button" class="btn quiet rp-h-btn" data-rp-ref-show="' + esc(r.id) + '" aria-expanded="' + !!shown + '">' + (shown ? 'Hide' : 'Show') + '</button>' : '';
-    return '<li class="rp-ref-row" data-rp-ref="' + esc(r.id) + '"><div class="rp-ref-top">' + name + sel(decOpts(r)) + go +
+    return '<li class="rp-ref-row" data-rp-ref="' + esc(r.id) + '"><div class="rp-ref-top">' + name + (rvRefIn(r) || up ? sel(decOpts(r)) : '') + go +
       '<button type="button" class="tb-btn rp-ref-more" data-rp-ref-more="' + esc(r.id) + '" aria-label="More for ' + esc(r.label) + '" aria-haspopup="menu" title="More"><svg class="i dots" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="18" cy="12" r="1.4"/></svg></button></div>' +
       (shown ? '<div class="rp-ref-text notes-rich">' + mdToHtml(r.text) + '</div>' : '') + '</li>';
   }).join('') + '</ul>';
-  if (RP_REF.paste) h += '<div class="rp-ref-paste"><textarea aria-label="' + esc(RP_REF.paste.label) + '\u2019s report" placeholder="' + esc(RP_REF.paste.label) + '\u2019s report, pasted\u2026">' + esc(RP_REF.paste.text || '') + '</textarea><div class="rp-ref-paste-go"><button type="button" class="btn quiet" data-rp-ref-paste="no">Cancel</button><button type="button" class="btn primary" data-rp-ref-paste="yes">' + (RP_REF.paste.rid ? 'Keep' : 'Add') + '</button></div></div>';
+  if (RP_REF.paste) h += '<div class="rp-ref-paste"><textarea aria-label="' + esc(RP_REF.paste.label) + '\u2019s report" placeholder="' + esc(RP_REF.paste.label) + '\u2019s report, pasted\u2026">' + esc(RP_REF.paste.text || '') + '</textarea><div class="rp-ref-paste-go"><button type="button" class="btn quiet" data-rp-ref-paste="no">Cancel</button><button type="button" class="btn primary" data-rp-ref-paste="yes">' + (RP_REF.paste.rid ? 'Save' : 'Add') + '</button></div></div>';
   else h += '<button type="button" class="btn quiet rp-ref-add" data-rp-ref-add aria-haspopup="menu">' + ICON.plus + '<span>Add a referee\u2019s report</span>' + ICON.chev + '</button>';
   box.innerHTML = h;
   const ta = box.querySelector('.rp-ref-paste textarea');
@@ -1762,6 +1848,7 @@ function rpRenderReferees() {
   if (ni) { ni.focus(); ni.select(); }
 }
 // (A PDF for a referee: uploaded to Editorial, named for the manuscript.)
+const rvRefWho = r => (/^Referee \d+$/.test(r.label) ? r.label.toLowerCase() : r.label);
 async function rvRefUpload(x, r, file) {
   if (!file) return;
   if (!/\.pdf$/i.test(file.name || '') && file.type !== 'application/pdf') { toast('Only a PDF can be a referee\u2019s report here; paste its text instead.', 4500); return; }
@@ -1784,7 +1871,7 @@ async function rvRefUpload(x, r, file) {
 // (Where a referee's PDF comes from: this device, or Google Drive.)
 function rvRefPick(x, r, from) {
   if (from === 'drive') {
-    callServer('pickFiles', { what: 'pdfs', title: 'Choose ' + r.label.toLowerCase() + '\u2019s report' }).then(async res => {
+    callServer('pickFiles', { what: 'pdfs', title: 'Choose ' + rvRefWho(r) + '\u2019s report' }).then(async res => {
       const d = res && res.docs && res.docs[0];
       if (!d) return;
       const b = await getPdfBytes({ id: d.id, n: d.name });
@@ -1799,6 +1886,7 @@ function rvRefPick(x, r, from) {
   inp.click();
 }
 function rvRefRead(x, r) {
+  if (x.trashed) { rvTrashedSay(x, y => { const s = (y.referees || []).find(z => z.id === r.id); if (s) rvRefRead(y, s); }); return; }
   rpFlush();
   const e = rvRefEntry(x, r);
   openPaper(e, e.files[0]);
@@ -1814,7 +1902,7 @@ function rvRefToLetter(x, r) {
   [...tmp.childNodes].forEach(n => ed.appendChild(n));
   ed.dispatchEvent(new Event('input'));
   rpFlush();
-  toast('Added ' + r.label.toLowerCase() + '\u2019s report to the end of the letter.', 3000);
+  toast('Added ' + rvRefWho(r) + '\u2019s report to the end of the letter.', 3000);
 }
 function rvRefRemove(x, r) {
   const was = (x.referees || []).slice();
@@ -1826,8 +1914,8 @@ function rvRefMenu(x, r, at) {
   const items = [{ head: r.label }]
     .concat(r.fileId ? [{ k: 'read', icon: ICON.read, title: 'Read', sub: 'Beside the manuscript' }] : [])
     .concat(r.text ? [{ k: 'letter', icon: ICON.plus, title: 'Add to the letter', sub: 'At its end, under the referee\u2019s name' }, { k: 'edit', icon: ICON.pencil, title: 'Change the text\u2026' }] : [])
-    .concat(!rvRefIn(r) ? [{ k: 'dev', icon: ICON.doc, title: 'Their PDF, from this device\u2026' }].concat(gs ? [{ k: 'drive', icon: ICON.drive, title: 'Their PDF, from Google Drive\u2026' }] : []).concat([{ k: 'paste', icon: ICON.copy, title: 'Paste their report\u2026' }]) : [])
-    .concat([{ k: 'rename', icon: ICON.pencil, title: 'Rename\u2026' }, { head: '' }, { k: 'remove', icon: ICON.trash, title: 'Take out', danger: true }]);
+    .concat(!rvRefIn(r) ? [{ k: 'dev', icon: ICON.doc, title: 'From this device\u2026' }].concat(gs ? [{ k: 'drive', icon: ICON.drive, title: 'From Google Drive\u2026' }] : []).concat([{ k: 'paste', icon: ICON.paste, title: 'Paste the report\u2026' }]) : [])
+    .concat([{ k: 'rename', icon: ICON.pencil, title: 'Rename\u2026' }, { head: '' }, { k: 'remove', icon: ICON.trash, title: 'Remove', danger: true }]);
   rvMenu('rpRefMenu', r.label, items, at, k => {
     const y = RV.items[x.id], s = y && (y.referees || []).find(z => z.id === r.id);
     if (!s) return;
@@ -1842,9 +1930,9 @@ function rvRefMenu(x, r, at) {
 }
 function rvRefAddMenu(x, btn) {
   const r = rvRefNext(x);
-  rvMenu('rpRefAdd', 'Add a referee\u2019s report', [{ head: r.label }, { k: 'dev', icon: ICON.doc, title: 'A PDF from this device\u2026' }]
-    .concat(gs ? [{ k: 'drive', icon: ICON.drive, title: 'A PDF from Google Drive\u2026' }] : [])
-    .concat([{ k: 'paste', icon: ICON.copy, title: 'Paste the report\u2026', sub: 'From an email or the journal\u2019s site' }, { k: 'wait', icon: ICON.plus, title: 'Not in yet', sub: 'Counted, to add the report when it comes' }]),
+  rvMenu('rpRefAdd', 'Add a referee\u2019s report', [{ head: r.label }, { k: 'dev', icon: ICON.doc, title: 'From this device\u2026' }]
+    .concat(gs ? [{ k: 'drive', icon: ICON.drive, title: 'From Google Drive\u2026' }] : [])
+    .concat([{ k: 'paste', icon: ICON.paste, title: 'Paste the report\u2026', sub: 'From an email or the journal\u2019s site' }, { k: 'wait', icon: ICON.clock, title: 'Not in yet', sub: 'Counted, to add the report when it comes' }]),
     btn, k => {
       const y = RV.items[x.id];
       if (!y) return;
@@ -1937,8 +2025,11 @@ document.addEventListener('focusout', ev => { const inp = ev.target.closest && e
     if (!f) return;
     if (to) rvAttach(to, f); else rvAddFile(f);
   });
+  // (Kept in reviews.json, for every device.)
+  $('#rvTrashBox').addEventListener('change', ev => rvPut({ id: 'archiveTrash', on: ev.target.checked }, 'prefs'));
   $('#reviewsBox').addEventListener('change', ev => {
     store.set('reviewsOn', ev.target.checked);
+    $('#rvTrashRow').hidden = !ev.target.checked;
     rvSwitch();
     if (ev.target.checked) rvLoad(true);
   });
