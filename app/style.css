@@ -372,7 +372,8 @@ svg.i { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor;
 .seg button { border: 0; background: none; min-height: 30px; padding: 4px 6px; font-size: 12.5px; font-weight: 500; color: var(--muted); text-align: center; min-width: 0; }
 .seg button + button { border-left: 1px solid var(--line); }
 .seg button[aria-checked="true"] { background: var(--accent-soft); color: var(--text); font-weight: 600; }
-@media (hover: hover) { .seg button:not([aria-checked="true"]):hover { background: var(--side-hover); } }
+@media (hover: hover) { .seg button:not([aria-checked="true"]):not(:disabled):hover { background: var(--side-hover); } }
+.seg button:disabled { opacity: .5; cursor: default; }
 /* (In Settings: a little larger, its own width.) */
 .seg.set-mode { width: 210px; flex: none; }
 .seg.set-mode button { padding: 6px 8px; font-size: 13px; }
@@ -3792,3 +3793,43 @@ button.rel-title, a.rel-title { cursor: pointer; }
 .rv-refsum { font: 13.5px var(--ui); color: var(--text); }
 @media (pointer: coarse) { .rp-ref-top { min-height: 44px; } .rp-ref-more { width: 44px; height: 44px; } .rp-ref-row .rp-h-btn { min-height: 44px; }
   .rv-table tbody tr { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; } .rp-ref-paste textarea, .rp-ref-name-in { font-size: 16px; } }
+
+/* ---- Print (reader.js: prRun): the pages and what goes with them, in a
+   layer only printing shows. Black on white whatever the theme. */
+.pr-sheet-mode .seg.sp-seg { width: 300px; }
+.seg.sp-seg.pr-seg3 { grid-template-columns: repeat(3, minmax(72px, 1fr)); }
+.seg.sp-seg.pr-seg3 button { padding: 0 8px; white-space: nowrap; }
+.pr-sheet-mode .pr-hint { margin: 6px 0 0; color: var(--muted); font-size: 12.5px; }
+.pr-ck { display: flex; gap: 10px; align-items: flex-start; padding: 4px 0; }
+.pr-ck input { margin-top: 3px; }
+.pr-ck span { display: grid; gap: 1px; }
+.pr-ck small { color: var(--muted); font-size: 12.5px; }
+@media (pointer: coarse) { .pr-ck { min-height: 44px; align-items: center; } .pr-ck input { width: 20px; height: 20px; margin-top: 0; } }
+.pr-root { display: none; color: #000; background: #fff; font: 11pt/1.45 Georgia, 'Times New Roman', serif; }
+.pr-root.pr-measure { display: block; position: fixed; left: -10000px; top: 0; width: 7in; visibility: hidden; }
+.pr-sheet { break-after: page; page-break-after: always; }
+.pr-sheet:last-child { break-after: auto; page-break-after: auto; }
+.pr-page { break-inside: avoid; page-break-inside: avoid; }
+.pr-img { position: relative; margin: 0 auto; }
+.pr-img img { display: block; width: 100%; height: auto; box-shadow: 0 0 0 0.5pt #bbb; }
+.pr-n { position: absolute; transform: translate(-30%, -60%); min-width: 11pt; padding: 0 2pt; border-radius: 3pt; background: #fff3c4; color: #000; border: 0.5pt solid #7a5c00; font: 700 8pt/11pt -apple-system, system-ui, sans-serif; text-align: center; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.pr-margin { display: flex; gap: 0.12in; align-items: flex-start; }
+.pr-margin .pr-img { margin: 0; flex: none; }
+.pr-cms { position: relative; flex: none; font: 8.5pt/1.35 -apple-system, system-ui, sans-serif; }
+.pr-cms.tight { font-size: 8pt; line-height: 1.25; }
+.pr-c { position: absolute; left: 0; right: 0; border-left: 1.5pt solid #c99700; padding-left: 5pt; white-space: pre-wrap; overflow-wrap: anywhere; }
+.pr-c b, .pr-e b { color: #7a5c00; }
+.pr-text h3 { font-size: 16pt; margin: 0 0 10pt; }
+.pr-text h2 { font-size: 13pt; margin: 12pt 0 6pt; }
+.pr-text > h2:first-child { font-size: 15pt; margin-top: 0; }
+.pr-e.pr-e1 { grid-template-columns: 1fr; }
+.pr-e { display: grid; grid-template-columns: 0.55in 1fr; gap: 0 8pt; margin-bottom: 8pt; break-inside: avoid; font: 10pt/1.4 -apple-system, system-ui, sans-serif; }
+.pr-e > div { white-space: pre-wrap; }
+.pr-p { color: #666; }
+.pr-q { color: #555; font-style: italic; margin-top: 2pt; white-space: normal; }
+@media print {
+  @page { margin: 0.5in; }
+  body.pr-printing > :not(#printRoot) { display: none !important; }
+  body.pr-printing { background: #fff !important; }
+  body.pr-printing #printRoot { display: block; }
+}

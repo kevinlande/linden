@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/tour.js'] = '2026-12-10.01';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/tour.js'] = '2026-12-10.02';
 /* -------------------------------------------------------------- features */
 // What Linden does, by area: each feature, what it's for, where to find
 // it, its icon (see featIcon), and other words it's found by (as "tag"
@@ -67,6 +67,7 @@ const FEATURES = [
     ['Where you left off', 'Each paper opens where you were. If you got further on another device, a button offers to go there; Back to page returns.', 'The button at the foot of the reader', 'ICON:history', 'position resume sync'],
     ['Share a copy', 'The PDF as it is or clean (without your marks), to Mail or any app with its citation as the message, or downloaded; or opened in Google Drive. A draft in Reviews can go with your report as its first page.', 'The share button in the reader (\u2325M, or \u2325S to download; add \u21e7 for clean); Share in the details', '#vShare summary', 'email mail send download clean'],
     ['Share pages', 'Some pages of a PDF as a PDF of their own: a chapter, a section or the page you\u2019re on, as they are or clean, shared with the citation and its pages, or downloaded. Printed page numbers are used when Linden is sure of them.', 'Pages\u2026 in the Share menu (\u2325\u21e7P in the reader); in the details too', '#vShare summary', 'pages range excerpt chapter extract part section'],
+    ['Print', 'Print a paper or a draft clean or with your marks, its comments written out in the margin beside each page or listed after them (numbered on the marks), with a draft\u2019s report first and the Notes tab\u2019s notes after; all pages, this page, a range or a chapter. Your choices are kept for next time.', 'Print\u2026 in the reader\u2019s Share menu or the details\u2019 (\u2318P)'],
   ] },
   { area: 'Marking up', items: [
     ['Highlight', 'Drag over the words; lines join into one block within the column. Drag from a highlight to lengthen it. Choose its colour: a mark\u2019s toolbar offers the three you used last, \u22ef the rest. Hold the highlighter for freehand. Or select a passage and choose a colour beside it, or press the highlighter: it\u2019s highlighted, and you go on reading.', 'The highlighter (H) in the markup toolbar; the colours beside a passage you select', '#vpMarkup', 'annotate mark color'],
@@ -212,7 +213,7 @@ const TOUR_STEPS = [
   { sel: '#vSide', title: 'Cited here and related', text: 'Every work the paper cites, yours marked, the others to add with +; and works like it, in your library and not. Select a passage, or click a highlight, for works related to just that. Or select a reference in the paper and choose Add to library. Rest the pointer or the Pencil on a citation for its card, or tap it to keep the card open.', before: () => readerSide('related') },
   { sel: '#vTools, .v-tools', title: 'Reading view', text: 'Search (\u2318F): the paper\u2019s text, highlights and your notes, in a panel on the right, with \u2039 \u203a to step through them. Light or dark pages, split screen, and the zoom: click or tap the percentage to fit the page or its width.' },
   { sel: '#vSide', title: 'Outline, pages and bookmarks', text: 'Jump by chapter; edit the outline, or make one from the Contents. Pages turns or splits pages; Bookmarks lists pages you\u2019ve marked.', before: () => readerSide('outline') },
-  { sel: '#vShare', title: 'Share', text: 'Send the PDF to Mail or any app with its citation, or download it. Clean leaves out your marks. Pages\u2026 sends just some pages: a chapter, say. For a draft in Reviews, With the report puts your report first.' },
+  { sel: '#vShare', title: 'Share', text: 'Send the PDF to Mail or any app with its citation, or download it. Clean leaves out your marks. Pages\u2026 sends just some pages: a chapter, say. For a draft in Reviews, With the report puts your report first. Print\u2026 (\u2318P) prints it, clean or with your marks and their comments written out.' },
   { title: 'That\u2019s the tour', text: 'Start by adding a paper with + (or drop a PDF on it), and open one with Read. To cite in Word (and add works found online as you write), install the add-in from Settings \u203a Extensions. Everything else is in Features, at the foot of the sidebar.' },
 ];
 function startTour() {

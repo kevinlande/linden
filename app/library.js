@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/library.js'] = '2026-12-10.01';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/library.js'] = '2026-12-10.02';
 const $ = s => document.querySelector(s);
 // The version, as the page gives it (index.html, the loading screen): the
 // one place the app's scripts take it from.
@@ -66,6 +66,7 @@ const ICON = {
   bookmark: '<svg class="i" viewBox="0 0 24 24"><path d="M7 4h10a1 1 0 0 1 1 1v15l-6-4-6 4V5a1 1 0 0 1 1-1z"/></svg>',
   bookmarkAdd: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h10a1 1 0 0 1 1 1v15l-6-4-6 4V5a1 1 0 0 1 1-1z"/><path d="M12 7.5v6M9 10.5h6"/></svg>',
   search: '<svg class="i" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg>',
+  print: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 9V3h10v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M7 14h10v7H7z"/></svg>',
   plus: '<svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>',
   citecheck: '<svg class="i" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M8.5 14.5l2.3 2.3 4.7-4.8"/></svg>',
   alert: '<svg class="i" viewBox="0 0 24 24"><path d="M12 4l9 16H3z"/><path d="M12 10v4.5M12 17.2v.3"/></svg>',
@@ -3562,6 +3563,7 @@ detailEl.addEventListener('click', ev => {
     sh.closest('details').open = false;
     const how = sh.dataset.how;
     if (how === 'p0') { openSharePages(e, e.files[+sh.dataset.share]); return; }
+    if (how === 'pr') { openSharePages(e, e.files[+sh.dataset.share], false, true); return; }
     prepareShare(e.files[+sh.dataset.share], how[1] === '1', how[0] === 'd' ? 'download' : mailOf(e), sh.closest('details').querySelector('summary'));
     return;
   }
@@ -3616,7 +3618,9 @@ function shareItems(attr, keys) {
     `<button type="button" role="menuitem" class="mi-side" ${attr(k + '1')} title="${clean}" aria-label="${clean}"${keys ? ` data-key-title="${id(k + '1')}"` : ''}>${ICON.eraser}<span>Clean</span></button></div>`;
   return row('s', ICON.share, 'Share\u2026', 'Share a clean copy (no annotations)') + row('d', ICON.download, 'Download', 'Download a clean copy (no annotations)') +
     `<div class="mi-row"><button type="button" role="menuitem" class="mi" ${attr('p0')} title="Share or download some of its pages">${ICON.pages}<span>Pages\u2026</span>` +
-    (keys ? `<kbd data-key-hint="sharePages"></kbd>` : '') + `</button></div>`;
+    (keys ? `<kbd data-key-hint="sharePages"></kbd>` : '') + `</button></div>` +
+    `<div class="mi-row"><button type="button" role="menuitem" class="mi" ${attr('pr')} title="Print it: clean or with your marks, its comments written out, your notes">${ICON.print}<span>Print\u2026</span>` +
+    (keys ? `<kbd>\u2318P</kbd>` : '') + `</button></div>`;
 }
 
 // A reference list as RTF, which Word, Pages, TextEdit and Google Docs open

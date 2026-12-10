@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reader.js'] = '2026-12-10.01';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reader.js'] = '2026-12-10.02';
 /* ------------------------------------------------------------ PDF reader */
 // The reader downloads a paper straight from Google Drive and shows it with
 // PDF.js 5 (the viewer inside Firefox), which draws highlights, pen marks and
@@ -8109,6 +8109,7 @@ $('#vShare').addEventListener('click', async ev => {
   $('#vShare').open = false;
   if (!V.file) return;
   if (b.dataset.vshare === 'p0') { openSharePages(V.entry, V.file, true); return; }
+  if (b.dataset.vshare === 'pr') { openSharePages(V.entry, V.file, true, true); return; }
   if (b.dataset.vshare[0] === 'r') {
     const x = vShareRev();
     if (!x) return;
@@ -8356,24 +8357,45 @@ $('#readyClose').addEventListener('click', () => { $('#readyBar').hidden = true;
 const SP = { tok: 0, own: null };
 // (inReader: from the reader's menu, the open paper: its page, and its
 // marks not yet saved.)
-async function openSharePages(entry, file, inReader) {
-  if (!file || !gs) return;
+async function openSharePages(entry, file, inReader, print) {
+  if (!file || (!gs && !print)) return;
   spClose();
   const here = !!(inReader && V.doc && V.file && V.file.id === file.id);
-  const my = SP.tok;
+  const my = SP.tok, po = prOpts();
   Object.assign(SP, { entry, file, here, doc: here ? V.doc : null, bytes: null, N: here ? V.doc.numPages : 0, labels: null,
-    picks: [], kind: '', pp: new Map(), clean: !!store.get('spClean', false), swapped: false, show: 0 });
+    picks: [], kind: '', pp: new Map(), clean: print ? po.clean : !!store.get('spClean', false), swapped: false, show: 0, print: !!print });
   sheet = { mode: 'pages' };
   const dl = `<button type="button" class="btn sheet-go sp-dl" data-sp-dl aria-label="Download" title="Download these pages">${ICON.download}<span>Download</span></button>`;
-  const head = sheetHead('Share pages', `${ICON.share}<span>Share\u2026</span>`).replace('<button type="submit"', dl + '<button type="submit"');
+  const head = print ? sheetHead('Print', `${ICON.print}<span>Print</span>`)
+    : sheetHead('Share pages', `${ICON.share}<span>Share\u2026</span>`).replace('<button type="submit"', dl + '<button type="submit"');
+  if (print) {
+    // (What can go with it: a draft's report, the Notes tab's notes.)
+    const ne = entry && (BYKEY.get(entry.k) || rvByKey(entry.k)), x = ne && !ne.referee && ne.review && (RV.items[ne.review.id] || ne.review);
+    SP.prRep = x && !rpDoc(x, false).empty ? x : null;
+    SP.prNotes = ne && String(notesOf(ne) || '').trim() ? ne : null;
+  }
+  const prMore = !print ? '' :
+    `<fieldset class="fld grp-fieldset"><legend>Comments, written out</legend><div class="seg sp-seg pr-seg3" role="radiogroup" aria-label="Comments, written out">` +
+    `<button type="button" role="radio" data-pr-cm="no">No</button><button type="button" role="radio" data-pr-cm="margin">In the margin</button><button type="button" role="radio" data-pr-cm="end">At the end</button></div>` +
+    `<p class="pr-hint" id="prCmHint"></p></fieldset>` +
+    (SP.prRep || SP.prNotes ? `<fieldset class="fld grp-fieldset"><legend>With it</legend>` +
+      (SP.prRep ? `<label class="pr-ck"><input type="checkbox" id="prRep"${po.rep ? ' checked' : ''}><span><b>The report</b><small>First, as you\u2019d send it (not what\u2019s for the editor)</small></span></label>` : '') +
+      (SP.prNotes ? `<label class="pr-ck"><input type="checkbox" id="prNotes"${po.notes ? ' checked' : ''}><span><b>Notes</b><small>From the Notes tab, after the pages</small></span></label>` : '') +
+      `</fieldset>` : '');
   showSheet(head +
     `<fieldset class="fld grp-fieldset"><legend>Pages</legend>` +
     `<div class="sp-range"><span class="sp-unit">PDF pages</span><input id="spFrom" type="text" inputmode="numeric" autocomplete="off" aria-label="First page">` +
     `<span class="sp-of">to</span><input id="spTo" type="text" inputmode="numeric" autocomplete="off" aria-label="Last page"><span class="sp-of" id="spOf"></span></div>` +
     `<p class="sp-printed" id="spPrinted" hidden></p><div class="sp-picks" id="spPicks"></div></fieldset>` +
-    `<fieldset class="fld grp-fieldset"><legend>Marks</legend><div class="seg sp-seg" role="radiogroup" aria-label="Marks">` +
-    `<button type="button" role="radio" data-sp-clean="0">As they are</button><button type="button" role="radio" data-sp-clean="1">Clean</button></div></fieldset>` +
-    `<div class="sp-sum" id="spSum" aria-live="polite"></div><div class="dup-note" id="spNote" hidden></div>`, 'Share\u2026');
+    `<fieldset class="fld grp-fieldset"><legend>The PDF</legend><div class="seg sp-seg" role="radiogroup" aria-label="The PDF">` +
+    `<button type="button" role="radio" data-sp-clean="0">With your marks</button><button type="button" role="radio" data-sp-clean="1">Clean</button></div></fieldset>` + prMore +
+    `<div class="sp-sum" id="spSum" aria-live="polite"></div><div class="dup-note" id="spNote" hidden></div>`, print ? 'Print' : 'Share\u2026');
+  if (print) {
+    $('#sheet').classList.add('pr-sheet-mode');
+    // (Which pages after what to print: as the mockup has it.)
+    const pages = $('#spFrom').closest('fieldset');
+    $('#spSum').before(pages);
+  }
   $('#sheet').classList.add('head-mode', 'compact');
   spSegs();
   spEnable(false);
@@ -8399,9 +8421,10 @@ async function openSharePages(entry, file, inReader) {
   }
   const cur = here ? V.viewer.currentPageNumber : 0;
   $('#spOf').textContent = 'of ' + SP.N;
-  $('#spFrom').value = here ? cur : 1;
-  $('#spTo').value = here ? cur : SP.N;
+  $('#spFrom').value = here && !print ? cur : 1;
+  $('#spTo').value = here && !print ? cur : SP.N;
   spEnable(true);
+  spSegs();
   spPicksHTML();
   spShow();
   if (!coarseMQ.matches) { $('#spFrom').focus(); $('#spFrom').select(); }
@@ -8425,6 +8448,11 @@ function spNote(msg, warn) {
 }
 function spSegs() {
   $('#sheetBody').querySelectorAll('[data-sp-clean]').forEach(b => b.setAttribute('aria-checked', String((b.dataset.spClean === '1') === SP.clean)));
+  if (!SP.print) return;
+  const po = prOpts();
+  $('#sheetBody').querySelectorAll('[data-pr-cm]').forEach(b => { b.setAttribute('aria-checked', String(!SP.clean && b.dataset.prCm === po.cm)); b.disabled = SP.clean; });
+  const h = $('#prCmHint');
+  if (h) h.textContent = SP.clean ? 'Only with your marks.' : po.cm === 'margin' ? 'Each page a little smaller, its comments beside it.' : po.cm === 'end' ? 'Numbers on the marks; the comments listed after the pages.' : 'The marks print; what you wrote in comments doesn\u2019t.';
 }
 // A page's printed number, {page, sure}, or null where it can't be told.
 async function spPrinted(n) {
@@ -8491,6 +8519,7 @@ async function spPicksHTML() {
   const el = $('#spPicks');
   if (!el) return;
   let h = '';
+  if (SP.print) h += `<button type="button" class="btn sp-pick" data-sp-all>All pages <small>${SP.N}</small></button>`;
   if (SP.here) {
     const cur = V.viewer.currentPageNumber, pr = await spPrinted(cur);
     h += `<button type="button" class="btn sp-pick" data-sp-here>This page <small>${esc(pr && pr.sure ? 'p. ' + pr.page : String(cur))}</small></button>`;
@@ -8545,6 +8574,7 @@ async function spShow() {
     ch.querySelectorAll('[data-sp-pick]').forEach(b => b.classList.toggle('cur', +b.dataset.spPick === i));
   }
   const n = r.to - r.from + 1, thumbs = innerWidth >= 700;
+  if (SP.print) { prSum(r, n); return; }
   $('#spSum').innerHTML = (thumbs ? `<span class="sp-thumbs" aria-hidden="true"><canvas data-sp-thumb="${r.from}"></canvas>` + (n > 1 ? `${n > 2 ? '<span class="sp-dots">\u00b7\u00b7\u00b7</span>' : ''}<canvas data-sp-thumb="${r.to}"></canvas>` : '') + `</span>` : '') +
     `<span class="sp-txt"><b>${n.toLocaleString()} ${n === 1 ? 'page' : 'pages'}</b>${SP.clean ? ', clean' : ''}<br><span class="sp-fn">${esc(spName(r, pr))}</span></span>`;
   spNote(r.from === 1 && r.to === SP.N && SP.N > 1 ? 'That\u2019s every page. Pick a range, or use Share in the Share menu for the whole PDF.' : '');
@@ -8573,6 +8603,7 @@ async function spGo(download) {
   const r = spFix();
   if (r.bad) { sheetMsg('Type page numbers, like 12 to 20.', true); return; }
   spShow();
+  if (SP.print) { prGo(r); return; }
   const t0 = performance.now(), file = SP.file, entry = SP.entry, clean = SP.clean;
   const btn = download ? $('#sheetBody [data-sp-dl]') : $('#sheetBody .sheet-go[type="submit"]');
   spBusy(btn, true);
@@ -8602,14 +8633,215 @@ $('#sheetBody').addEventListener('click', ev => {
   if (!sheet || sheet.mode !== 'pages') return;
   if (ev.target.closest('[data-sp-dl]')) { ev.preventDefault(); spGo(true); return; }
   const c = ev.target.closest('[data-sp-clean]');
-  if (c) { SP.clean = c.dataset.spClean === '1'; store.set('spClean', SP.clean); spSegs(); spShow(); return; }
+  if (c) { SP.clean = c.dataset.spClean === '1'; if (SP.print) prOpts({ clean: SP.clean }); else store.set('spClean', SP.clean); spSegs(); spShow(); return; }
+  const cm = ev.target.closest('[data-pr-cm]');
+  if (cm) { prOpts({ cm: cm.dataset.prCm }); spSegs(); spShow(); return; }
   const set = (a, b) => { $('#spFrom').value = a; $('#spTo').value = b; SP.swapped = false; spShow(); };
+  if (ev.target.closest('[data-sp-all]')) { set(1, SP.N); return; }
   if (ev.target.closest('[data-sp-here]')) { const n = V.viewer.currentPageNumber; set(n, n); return; }
   const p = ev.target.closest('[data-sp-pick]');
   if (p) { const x = SP.picks[+p.dataset.spPick]; p.closest('details').open = false; if (x) set(x.from, x.to); }
 });
 $('#sheetBody').addEventListener('input', ev => { if (sheet && sheet.mode === 'pages' && /^sp(From|To)$/.test(ev.target.id)) { SP.swapped = false; spShow(); } });
 $('#sheetBody').addEventListener('change', ev => {
+  if (!sheet || sheet.mode !== 'pages' || !SP.print) return;
+  if (ev.target.id === 'prRep') { prOpts({ rep: ev.target.checked }); spShow(); }
+  else if (ev.target.id === 'prNotes') { prOpts({ notes: ev.target.checked }); spShow(); }
+});
+$('#sheetBody').addEventListener('change', ev => {
   if (!sheet || sheet.mode !== 'pages' || !/^sp(From|To)$/.test(ev.target.id)) return;
   if (spFix().bad) sheetMsg('Type page numbers, like 12 to 20.', true); else spShow();
+});
+
+/* ------------------------------------------------------------ Print */
+// Share's Print...: the Pages sheet's choices (which pages, clean or with
+// your marks), and what you wrote in comments (beside each page or listed
+// after them), a draft's report (first) and the Notes tab's notes (after).
+// The pages are drawn here, as pictures for the printer, into a layer only
+// printing shows (#printRoot): Safari printing a PDF itself, in a web app,
+// prints blank or the app's page.
+const PR = { tok: 0, urls: [], root: null, timer: 0 };
+// (The last choices, kept.)
+function prOpts(set) {
+  const o = Object.assign({ clean: false, cm: 'margin', rep: true, notes: false }, store.get('printOpts', {}));
+  if (set) { Object.assign(o, set); store.set('printOpts', o); }
+  return o;
+}
+// What will come out, said under the choices.
+function prSum(r, n) {
+  const po = prOpts(), parts = [];
+  if (SP.prRep && po.rep) parts.push('the report first');
+  if (!SP.clean && po.cm === 'margin') parts.push('comments in the margin');
+  if (!SP.clean && po.cm === 'end') parts.push('comments after');
+  if (SP.prNotes && po.notes) parts.push('notes after');
+  $('#spSum').innerHTML = `<span class="sp-txt"><b>${n.toLocaleString()} ${n === 1 ? 'page' : 'pages'}</b>, ${SP.clean ? 'clean' : 'with your marks'}` +
+    (parts.length ? '<br><span class="sp-fn">' + esc(parts.join(', ').replace(/^./, c => c.toUpperCase())) + '</span>' : '') + '</span>';
+  spNote('');
+}
+async function prGo(r) {
+  const file = SP.file, clean = SP.clean, po = prOpts(), my = SP.tok;
+  const o = { r, clean, cm: clean ? 'no' : po.cm, rep: SP.prRep && po.rep ? SP.prRep : null, notes: SP.prNotes && po.notes ? SP.prNotes : null };
+  const btn = $('#sheetBody .sheet-go[type="submit"]');
+  spBusy(btn, true);
+  try {
+    // (As Share's: the marks as they are now, saved or not.)
+    if (SP.here && V.file && V.file.id === file.id && V.bytes) {
+      if (!clean && V.drawing) { await commitDrawing(); V.drawing = false; if (V.tool !== 'read') setTool(V.tool); }
+      o.src = !clean && (V.dirty || V.bmDirty) && V.doc ? await realLines(await withBookmarks(await V.doc.saveDocument()), file.id) : V.bytes;
+    } else o.src = SP.bytes || await getPdfBytes(file);
+  } catch (err) {
+    if (my !== SP.tok) return;
+    spBusy(btn, false);
+    sheetMsg('Couldn\u2019t get the PDF: ' + errText(err), true);
+    return;
+  }
+  // (The sheet closed meanwhile: nothing printed.)
+  if (my !== SP.tok) return;
+  spBusy(btn, false);
+  closeSheet();
+  return prRun(o);
+}
+function prClear() {
+  PR.tok++;
+  clearTimeout(PR.timer);
+  if (PR.root) { PR.root.remove(); PR.root = null; }
+  PR.urls.forEach(u => URL.revokeObjectURL(u));
+  PR.urls = [];
+  document.body.classList.remove('pr-printing');
+}
+// Each page at about 144 dpi, as a JPEG; the comments numbered in page
+// order, each placed by its mark's top right corner.
+async function prRun(o) {
+  prClear();
+  const my = PR.tok;
+  const cancel = { label: 'Cancel', run: () => { if (my === PR.tok) prClear(); } };
+  const say = t => toast(t, 0, cancel, true);
+  say('Getting the pages ready\u2026');
+  let doc = null, c = null;
+  try {
+    doc = await openPdf(await loadPdfJs(), { data: o.src.slice(0) }).promise;
+    if (my !== PR.tok) return;
+    const L = await doc.getPageLabels().catch(() => null);
+    const label = n => (L && L[n - 1]) || String(n);
+    const marks = o.cm === 'no' ? [] : ((await collectMarks(doc, null)) || []).filter(m => m.page >= o.r.from && m.page <= o.r.to && String(m.note || '').trim());
+    if (my !== PR.tok) return;
+    marks.forEach((m, i) => { m.n = i + 1; });
+    const total = o.r.to - o.r.from + 1, pages = [];
+    // (Long prints a little coarser: the iPad keeps every picture.)
+    const px = total > 120 ? 1100 : total > 40 ? 1400 : 1700;
+    // (No comments in these pages: full size, nothing beside them.)
+    if (o.cm === 'margin' && !marks.length) o.cm = 'no';
+    c = document.createElement('canvas');
+    for (let n = o.r.from; n <= o.r.to; n++) {
+      if (my !== PR.tok) return;
+      if (total > 1) say(`Getting page ${(n - o.r.from + 1).toLocaleString()} of ${total.toLocaleString()} ready\u2026`);
+      const page = await doc.getPage(n), v1 = page.getViewport({ scale: 1 });
+      const vp = page.getViewport({ scale: Math.min(2, px / Math.max(v1.width, v1.height)) });
+      c.width = Math.round(vp.width); c.height = Math.round(vp.height);
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
+      // (Clean: no marks drawn; else the marks as saved.)
+      await page.render({ canvasContext: ctx, viewport: vp, annotationMode: o.clean ? 0 : 1 }).promise;
+      const blob = await new Promise(res => c.toBlob(res, 'image/jpeg', 0.88));
+      page.cleanup();
+      if (my !== PR.tok) return;
+      const url = URL.createObjectURL(blob);
+      PR.urls.push(url);
+      // (A mark with no place: no number on the page; its comment at the top.)
+      const on = marks.filter(m => m.page === n).map(m => {
+        if (!m.rect) return Object.assign({}, m, { left: -1, top: 0 });
+        const rc = m.rect, a = vp.convertToViewportPoint(rc[0], rc[1]), b = vp.convertToViewportPoint(rc[2], rc[3]);
+        return Object.assign({}, m, { left: Math.min(97, Math.max(a[0], b[0]) / vp.width * 100), top: Math.max(0, Math.min(a[1], b[1]) / vp.height * 100) });
+      });
+      pages.push({ url, on, ratio: vp.height / vp.width, n });
+    }
+    c.width = c.height = 0;
+    closePdf(doc).catch(() => {});
+    doc = null;
+    // (Sizes in inches, to fit A4 and Letter with half-inch margins, and
+    // some room to spare where a browser keeps wider ones.)
+    const W = 7.0, H = 9.4;
+    let h = o.rep ? `<section class="pr-sheet pr-text">${rpDoc(o.rep, false).html}</section>` : '';
+    for (const pg of pages) {
+      const w = o.cm === 'margin' ? Math.min(4.65, H / pg.ratio) : Math.min(W, H / pg.ratio);
+      const nums = o.cm === 'no' ? '' : pg.on.filter(m => m.left >= 0).map(m => `<span class="pr-n" style="left:${m.left.toFixed(2)}%;top:${m.top.toFixed(2)}%">${m.n}</span>`).join('');
+      const img = `<div class="pr-img" style="width:${w.toFixed(3)}in"><img src="${pg.url}" alt="" style="aspect-ratio:1/${pg.ratio.toFixed(5)}">${nums}</div>`;
+      h += o.cm === 'margin'
+        ? `<section class="pr-sheet pr-page pr-margin" data-label="${esc(label(pg.n))}">${img}<aside class="pr-cms" style="width:${(W - w - 0.12).toFixed(3)}in;height:${(w * pg.ratio).toFixed(3)}in">` +
+          pg.on.map(m => `<div class="pr-c" data-top="${m.top.toFixed(2)}"><b>${m.n}</b> ${esc(String(m.note).trim())}</div>`).join('') + `</aside></section>`
+        : `<section class="pr-sheet pr-page">${img}</section>`;
+    }
+    if (o.cm === 'end' && marks.length) {
+      h += `<section class="pr-sheet pr-text"><h2>Comments</h2>` + marks.map(m => `<div class="pr-e"><span class="pr-p">p.\u00a0${esc(label(m.page))}</span><div><b>${m.n}</b> ${esc(String(m.note).trim())}` +
+        (m.text ? `<div class="pr-q">\u201c${esc(m.text.length > 240 ? m.text.slice(0, 240) + '\u2026' : m.text)}\u201d</div>` : '') + `</div></div>`).join('') + `</section>`;
+    }
+    if (o.notes) h += `<section class="pr-sheet pr-text"><h2>Notes</h2>${mdToHtml(notesPlain(notesOf(o.notes)))}</section>`;
+    const root = PR.root = document.createElement('div');
+    root.id = 'printRoot';
+    root.className = 'pr-root pr-measure';
+    root.innerHTML = h;
+    document.body.appendChild(root);
+    // (Beside its mark, else just below the comment before it; what
+    // still doesn't fit, listed on a sheet after that page.)
+    root.querySelectorAll('.pr-cms').forEach(a => {
+      const place = () => {
+        const Hpx = a.offsetHeight;
+        let below = 0;
+        for (const c of a.children) {
+          const y = Math.max(+c.dataset.top / 100 * Hpx, below);
+          c.style.top = (y / Hpx * 100).toFixed(2) + '%';
+          below = y + c.offsetHeight + 4;
+        }
+        return below <= Hpx;
+      };
+      if (place()) return;
+      a.classList.add('tight');
+      const more = [];
+      while (!place() && a.children.length > 1) { const last = a.lastElementChild; last.remove(); more.unshift(last); }
+      if (!more.length) return;
+      const sec = a.closest('section'), ex = document.createElement('section');
+      ex.className = 'pr-sheet pr-text';
+      ex.innerHTML = `<h2>Page ${esc(sec.dataset.label)}: more comments</h2>`;
+      more.forEach(c => { const d = document.createElement('div'); d.className = 'pr-e pr-e1'; d.innerHTML = '<div>' + c.innerHTML + '</div>'; ex.appendChild(d); });
+      sec.after(ex);
+    });
+    root.classList.remove('pr-measure');
+    document.body.classList.add('pr-printing');
+    toast('', 1);
+    window.print();
+    // (Kept a while: Safari can say it's done before the printer has the
+    // pages, and in a web app on the iPad print() may do nothing at all.)
+    PR.timer = setTimeout(() => { if (my === PR.tok) prClear(); }, 10 * 60000);
+  } catch (err) {
+    if (my !== PR.tok) return;
+    prClear();
+    toast('Couldn\u2019t get it ready to print: ' + errText(err), 6000);
+  } finally {
+    if (c) c.width = c.height = 0;
+    if (doc) closePdf(doc).catch(() => {});
+  }
+}
+// (Gone a minute after printing; the next print clears it at once.)
+window.addEventListener('afterprint', () => {
+  if (!PR.root) return;
+  const my = PR.tok;
+  clearTimeout(PR.timer);
+  PR.timer = setTimeout(() => { if (my === PR.tok) prClear(); }, 60000);
+});
+// Cmd-P: the sheet, for the paper in the reader or chosen in the library
+// (not the browser printing the app's page).
+// (Cmd on a Mac or iPad; Ctrl elsewhere.)
+document.addEventListener('keydown', ev => {
+  const mod = /Mac|iP(hone|ad|od)/.test(navigator.platform || '') ? ev.metaKey && !ev.ctrlKey : ev.ctrlKey && !ev.metaKey;
+  if (!mod || ev.altKey || ev.shiftKey || ev.code !== 'KeyP' || ev.repeat) return;
+  ev.preventDefault();
+  if (sheet) return;
+  if (!$('#viewer').hidden) {
+    if (V.file) openSharePages(V.entry, V.file, true, true);
+    return;
+  }
+  const rev = $('#reviews');
+  const e = (!rev || rev.hidden) && state.selKey && BYKEY.get(state.selKey), f = e && (e.files || []).find(x => /\.pdf$/i.test(x.n || ''));
+  if (f) openSharePages(e, f, false, true);
+  else toast(rev && !rev.hidden ? 'Open a draft to print it.' : 'Choose a paper with a PDF to print it.', 3000);
 });
