@@ -180,7 +180,7 @@
     if (!CSLW.loading.has(id)) {
       const p = (async () => {
         if (!CSLW.lib) {
-          const r = await fetch('../vendor/citeproc/2.4.63/citeproc_commonjs.js');
+          const r = await fetch('../vendor/citeproc/2.5.0/citeproc_commonjs.js');
           if (!r.ok) throw new Error('the style engine didn\u2019t load (' + r.status + ').');
           CSLW.lib = new Function('module', (await r.text()) + '\n;return CSL;')({});
         }
@@ -267,8 +267,9 @@
   //  refresh(render, force): its citations found (render(ids) gives their
   //    texts and the References list) and those changed rewritten; the
   //    list rewritten if what it says changed (or force). Answers {hasRefs};
-  //  insert(id, text): a citation at the selection (never inside another),
-  //    the cursor after it;
+  //  insert(id, text, after): a citation at the selection (never inside
+  //    another), the cursor after it; after (where D.after): after the
+  //    words selected, which stay;
   //  quote(id, passage, text): a passage in quotation marks there, then
   //    its citation;
   //  goAfter(id): the cursor after a citation;
@@ -501,13 +502,16 @@
         if (list && (force || flat(list.text) !== flat(out.refs.length ? out.refs.map(r => r.text).join(' ') : NO_REFS))) await writeRefs(ctx, list, out.refs);
         return { hasRefs: !!list };
       }),
-      insert: (id, text) => Word.run(async ctx => {
+      after: true,
+      insert: (id, text, after) => Word.run(async ctx => {
         const sel = ctx.document.getSelection();
         const inside = sel.parentContentControlOrNullObject;
         inside.load('tag');
+        if (after) sel.load('text');
         await ctx.sync();
-        // (Never inside another citation, or inside the list: after it.)
-        const at = !inside.isNullObject && /^LL:/.test(inside.tag) ? inside.getRange('After') : sel;
+        // (Never inside another citation, or inside the list: after it.
+        // After the words selected: a space, unless they end in one, then it.)
+        const at = !inside.isNullObject && /^LL:/.test(inside.tag) ? inside.getRange('After') : after ? (/\s$/.test(sel.text) ? sel.getRange('End') : sel.insertText(' ', 'End').getRange('After')) : sel;
         const r = at.insertText(text, 'Replace');
         const cc = r.insertContentControl();
         cc.tag = 'LL:' + id;
@@ -788,7 +792,7 @@
     };
   }
 
-  async function insertCitation(given) {
+  async function insertCitation(given, after) {
     const c = given || currentCite();
     if (!c.items.length) return;
     hideErr('citeErr');
@@ -798,7 +802,7 @@
     const text = renderAll(all, S.byKey).texts[id];
     try {
       if (!D) throw new Error('there\u2019s no document to put it in.');
-      await D.insert(id, text);
+      await D.insert(id, text, after);
     } catch (e) { showErr('citeErr', 'Couldn\u2019t insert it: ' + wordError(e)); return null; }
     S.cites[id] = c;
     if (S.present) S.present.push(id);
@@ -894,7 +898,7 @@
     } else if (w.text.trim().length >= 3 && w.text.trim().length <= 200 && !/\r|\n/.test(w.text.trim())) {
       const text = w.text.trim();
       if (SEL.card && SEL.card.kind === 'text' && SEL.card.text === text) return;
-      SEL.card = { kind: 'text', text, hits: byRelevance(matches(text), text).slice(0, 5) };
+      SEL.card = { kind: 'text', text, hits: byRelevance(matches(text), text).slice(0, 5), before: w.para.slice(0, s0) };
       if (!SEL.card.hits.length) findOnline(text, () => { if (SEL.card && SEL.card.kind === 'text' && SEL.card.text === ONLINE.q) paintSelCard(); });
     } else { hideSelCard(); return; }
     paintSelCard();
@@ -938,7 +942,17 @@
     } else {
       label = 'Selected text';
       shown = '\u201c' + c.text + '\u201d';
-      body = c.hits.length ? '<p class="note">Not a citation. Searched for in your library:</p>' + c.hits.map(e => workRow(e, -1, 0, false, 'Cite here')).join('')
+      // (Words all in a work's names and title name it: Replace them, Burge
+      // (2010); other words, a topic: its citation after them. The other
+      // way beside it; Google Docs only replaces.)
+      const named = e => { const h = norm(String(e.f.title || '') + ' ' + (e.a && e.a.length ? e.a : e.e || []).map(n => n[0]).join(' ') + ' ' + (e.f.year || '')); return norm(c.text).split(/[^a-z0-9\u00c0-\u024f]+/).filter(x => x.length > 1).every(x => h.includes(x)); };
+      const row = e => {
+        const first = !D || !D.after || named(e) ? 'replace' : 'after', other = first === 'replace' ? 'after' : 'replace';
+        return '<div class="cand"><div class="tx"><div class="t">' + esc(e.f.title || e.k) + '</div><div class="m">' + esc(metaOf(e)) + '</div></div>' +
+          '<button type="button" class="lk p" data-k="' + esc(e.k) + '" data-how="' + first + '">' + (first === 'replace' ? 'Replace' : 'Cite after it') + '</button>' +
+          (D && D.after ? '<button type="button" class="lk" data-k="' + esc(e.k) + '" data-how="' + other + '" title="' + (other === 'replace' ? 'The words replaced by its citation' : 'Its citation after the words, which stay') + '">' + (other === 'replace' ? 'Replace' : 'Cite after it') + '</button>' : '') + '</div>';
+      };
+      body = c.hits.length ? '<p class="note">Not a citation. In your library:</p>' + c.hits.map(row).join('')
         : '<p class="note">Not a citation, and not in your library.</p>' + (ONLINE.q === c.text ? onlineHtml() : '');
       body += '<div class="alt"><button type="button" class="go" data-addtext>' + (c.hits.length ? 'Add to Linden\u2026' : 'More in Linden\u2026') + '</button></div>';
     }
@@ -987,7 +1001,12 @@
     if (b.dataset.search != null) { c.items[+b.dataset.search].finding = true; paintSelCard(); const f = document.querySelector('[data-find="' + b.dataset.search + '"]'); if (f) f.focus(); return; }
     if (b.classList.contains('lk')) {
       const k = b.dataset.k;
-      if (c.kind === 'text') { insertCitation({ items: [{ k, page: '' }], form: 'paren', own: false }).then(hideSelCard); return; }
+      if (c.kind === 'text') {
+        // (In place of the words, the narrative form, Burge (2010), unless in brackets.)
+        const after = b.dataset.how === 'after', narr = !after && !/[(\[;]\s*$/.test(c.before || '');
+        insertCitation({ items: [{ k, page: '' }], form: narr ? 'narr' : 'paren', own: false }, after).then(hideSelCard);
+        return;
+      }
       const it = c.items[+b.dataset.i];
       if (!it.cands.some(e => e.k === k) && S.byKey.get(k)) it.cands.push(S.byKey.get(k));
       it.k = k;
@@ -2209,6 +2228,7 @@
       else if (which === 'notes') { paintLists(); paintNotesList(); }
       else $('q').focus();
     };
+    S.tab = tab;
     $('tNotes').addEventListener('click', () => tab('notes'));
     $('nOnly').checked = !!store.get('notesOnly', false);
     $('nOnly').addEventListener('change', () => { store.set('notesOnly', $('nOnly').checked); NOTE.shown = 100; paintNotesList(); });
@@ -2337,8 +2357,23 @@
 
   // In Word: Office.js says so. (Opened in a browser, as when testing,
   // without it: the panel works, with nothing to insert into.)
+  // Ctrl-Cmd-C in Word (shortcuts.json): the panel shown, Cite's search
+  // ready, the cursor in the document left where it was, for the citation.
+  // (Once Office.js is ready.)
+  const shortcut = () => {
+    if (!(window.Office && Office.actions && Office.actions.associate)) return;
+    try {
+      Office.actions.associate('Cite', () => Office.addin.showAsTaskpane().then(() => {
+        if (S.editing) leaveEdit();
+        if (S.tab && !$('vMain').hidden) S.tab('cite');
+        const q = $('q');
+        if (q) { q.focus(); q.select(); }
+      }).catch(err => err && err.code));
+    } catch (err) { /* (an older Word: no shortcuts) */ }
+  };
   if (window.Office && Office.onReady) {
     Office.onReady(info => {
+      shortcut();
       S.inWord = info.host === Office.HostType.Word;
       start();
     });

@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/notes.js'] = '2026-12-10.04';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/notes.js'] = '2026-12-10.05';
 /* ------------------------------------------------------------ notes */
 // The details pane shows Details or Notes (a switch at its top, or Alt-N;
 // the choice kept). Notes has your notes, in a box you type in, formatted
@@ -581,7 +581,7 @@ function notesMount(e) {
     if (ev.relatedTarget && ev.relatedTarget.closest && ev.relatedTarget.closest('[data-nvt]')) return;
     save();
     // (What was put off while typing: drawn now.)
-    if (NOTES.redraw) setTimeout(() => { if (NOTES.redraw && !box.contains(document.activeElement)) renderDetail(); }, 0);
+    if (NOTES.redraw) setTimeout(() => { if (NOTES.redraw && !box.contains(document.activeElement) && !CI.f) renderDetail(); }, 0);
   });
   const tools = detailEl.querySelector('.nv-tools');
   if (tools) {
@@ -798,7 +798,8 @@ const NV_TOP = (b, sep) => b('undo', 'Undo (\u2318Z)', UNDO_ICON) + b('redo', 'R
   b('bold', 'Bold (\u2318B)', '<b>B</b>') + b('italic', 'Italic (\u2318I)', '<i>I</i>') + b('h', 'Heading', '<b>H</b>') + sep;
 // Cite (app/citein.js): the same button in every notes and report toolbar,
 // after the formatting.
-const NV_CITE = () => '<button type="button" class="nv-cite" data-ci-cite title="' + esc('Cite (\u2303\u2318C, or type ((): a work\u2019s citation where you\u2019re writing') + '">' + RP_CITE_ICON + '<span>Cite</span></button>';
+const ciToField = ev => !!(ev.relatedTarget && ev.relatedTarget.closest && ev.relatedTarget.closest('.ci-field'));
+const NV_CITE = () => '<button type="button" class="nv-cite" data-ci-cite aria-label="Cite" title="' + esc('Cite (\u2303\u2318C, or type ((): a work\u2019s citation where you\u2019re writing') + '">' + RP_CITE_ICON + '<span>Cite</span></button>';
 const NV_LISTS = (b, I) => b('quote', 'Quotation', I('<path d="M5 17c2.5-.4 4-2.2 4-5V7H5v5h3"/><path d="M14 17c2.5-.4 4-2.2 4-5V7h-4v5h3"/>')) +
   b('ul', 'Bulleted list', I('<path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/>')) +
   b('ol', 'Numbered list', I('<path d="M10 6h10M10 12h10M10 18h10M4 5h1.5v4M4 9h3M4 14.5c0-1 2.5-1.5 2.5 0S4 17 4 18h3"/>')) +
@@ -857,7 +858,8 @@ function rnMount(host, e, where) {
     RN.timer = setTimeout(() => { if (st) rnState(st, 'Saving\u2026'); rnFlush(); }, 1500);
   }, e.k);
   nvTagPages(ed);
-  ed.addEventListener('blur', () => { if (RN.ed === ed) { nvTagPages(ed); rnFlush(); } });
+  // (Not to the Cite field: its place in the text kept as it is.)
+  ed.addEventListener('blur', ev => { if (RN.ed === ed) { if (!ciToField(ev)) nvTagPages(ed); rnFlush(); } });
   // (Where the caret was, for the buttons and Add to notes, which take the focus.)
   ['input', 'keyup', 'mouseup', 'touchend', 'focus'].forEach(t => ed.addEventListener(t, rnKeep));
   // Alt-N closes them again, from inside too (the editor keeps its keys).

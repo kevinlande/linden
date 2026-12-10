@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/library.js'] = '2026-12-10.04';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/library.js'] = '2026-12-10.05';
 const $ = s => document.querySelector(s);
 // The version, as the page gives it (index.html, the loading screen): the
 // one place the app's scripts take it from.
@@ -3101,7 +3101,8 @@ function renderDetail() {
   // (Your notes being written here: not drawn again under you as they're
   // saved; once you leave the box.)
   const nvBox = detailEl.querySelector('[data-nv-box]');
-  if (nvBox && nvBox.contains(document.activeElement) && state.selKey === NOTES.boxFor) { NOTES.redraw = true; return; }
+  // (Nor while citing in them: the Cite field has the focus.)
+  if (nvBox && (nvBox.contains(document.activeElement) || (CI.f && nvBox.contains(CI.f.ed))) && state.selKey === NOTES.boxFor) { NOTES.redraw = true; return; }
   NOTES.redraw = false;
   if (state.picking && state.picked.size && !phoneMQ.matches) {
     detailEl.innerHTML = selectionHTML();

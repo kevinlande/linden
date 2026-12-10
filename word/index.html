@@ -200,6 +200,7 @@ if (/[?&]host=gdocs\b/.test(location.search)) document.documentElement.classList
   .cand .tx { flex: 1; min-width: 0; }
   .cand .lk { border: 1px solid var(--accent); color: var(--accent); background: var(--field); border-radius: 6px; padding: 2px 9px; font-size: 12px; white-space: nowrap; cursor: pointer; }
   .cand .lk.p { background: var(--accent); color: var(--accent-ink); }
+  .cand .lk + .lk { margin-left: -4px; }
   .sbd .alt { display: flex; gap: 8px; margin-top: 8px; }
   .sbd .alt button { flex: 1; border: 1px solid var(--line); border-radius: 8px; padding: 6px; font-size: 12px; background: var(--field); cursor: pointer; }
   .sbd .alt button.go { color: var(--accent); border-color: var(--accent); }
@@ -347,11 +348,11 @@ const NP_OA = 'https://api.openalex.org';
 const npFetch = (u, o) => fetch(u, o);
 const npDoi = d => String(d || '').trim().replace(/^https?:\/\/(dx\.)?doi\.org\//i, '').replace(/^doi:\s*/i, '').toLowerCase();
 </script>
-<script src="../app/apa.js?v=2026-12-10.04"></script>
-<script src="../app/csl.js?v=2026-12-10.04"></script>
-<script src="../app/marks.js?v=2026-12-10.04"></script>
-<script src="../app/titlesearch.js?v=2026-12-10.04"></script>
-<script src="../app/typed.js?v=2026-12-10.04"></script>
-<script src="../lookup.js?v=2026-12-10.04"></script>
-<script src="engine.js?v=2026-12-10.04"></script>
-<script src="panel.js?v=2026-12-10.04"></script>
+<script src="../app/apa.js?v=2026-12-10.05"></script>
+<script src="../app/csl.js?v=2026-12-10.05"></script>
+<script src="../app/marks.js?v=2026-12-10.05"></script>
+<script src="../app/titlesearch.js?v=2026-12-10.05"></script>
+<script src="../app/typed.js?v=2026-12-10.05"></script>
+<script src="../lookup.js?v=2026-12-10.05"></script>
+<script src="engine.js?v=2026-12-10.05"></script>
+<script src="panel.js?v=2026-12-10.05"></script>

@@ -10,7 +10,7 @@
            xmlns:ov="http://schemas.microsoft.com/office/taskpaneappversionoverrides"
            xsi:type="TaskPaneApp">
   <Id>55318a69-6af9-44a2-a8a3-cc069fedbeef</Id>
-  <Version>1.4.0.0</Version>
+  <Version>1.5.0.0</Version>
   <ProviderName>Kevin Lande</ProviderName>
   <DefaultLocale>en-US</DefaultLocale>
   <DisplayName DefaultValue="Linden"/>
@@ -32,6 +32,11 @@
   <VersionOverrides xmlns="http://schemas.microsoft.com/office/taskpaneappversionoverrides" xsi:type="VersionOverridesV1_0">
     <Hosts>
       <Host xsi:type="Document">
+        <!-- (The panel's page kept running, for the keyboard shortcut in
+             shortcuts.json: Word 16.88 or later; older Word, a plain panel.) -->
+        <Runtimes>
+          <Runtime resid="Panel.Url" lifetime="long"/>
+        </Runtimes>
         <DesktopFormFactor>
           <FunctionFile resid="Panel.Url"/>
           <ExtensionPoint xsi:type="PrimaryCommandSurface">
@@ -55,7 +60,6 @@
                     <bt:Image size="80" resid="Icon.80"/>
                   </Icon>
                   <Action xsi:type="ShowTaskpane">
-                    <TaskpaneId>LibLande.Panel</TaskpaneId><!-- keep-name -->
                     <SourceLocation resid="Panel.Url"/>
                   </Action>
                 </Control>
@@ -83,4 +87,6 @@
       </bt:LongStrings>
     </Resources>
   </VersionOverrides>
+  <!-- Ctrl-Cmd-C (Ctrl-Alt-Shift-C elsewhere): the panel's search, to cite. -->
+  <ExtendedOverrides Url="https://kevinlande.github.io/linden/word/shortcuts.json"></ExtendedOverrides>
 </OfficeApp>

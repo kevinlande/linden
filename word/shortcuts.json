@@ -1,0 +1,18 @@
+{
+  "actions": [
+    {
+      "id": "Cite",
+      "type": "ExecuteFunction",
+      "name": "Cite: find a work to cite where the cursor is"
+    }
+  ],
+  "shortcuts": [
+    {
+      "action": "Cite",
+      "key": {
+        "default": "Ctrl+Alt+Shift+C",
+        "mac": "Ctrl+Command+C"
+      }
+    }
+  ]
+}

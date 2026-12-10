@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/cite.js'] = '2026-12-10.04';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/cite.js'] = '2026-12-10.05';
 /* ------------------------------------------------------------ citation styles */
 // Your citation style, chosen in Settings > Citing, kept with your account:
 // APA by default, which Linden formats itself (apaCitation, apaInText:
@@ -14,7 +14,7 @@
 // after. Everything that cites goes through citeRef, citeInText,
 // citeInTextMany and citeList; until a style has downloaded they give APA
 // (and say so). BibTeX and the .bib are never touched.
-const CSL_LIB = './vendor/citeproc/2.4.63/citeproc_commonjs.js';
+const CSL_LIB = './vendor/citeproc/2.5.0/citeproc_commonjs.js';
 const CSL_RAW = 'https:\/\/raw.githubusercontent.com/citation-style-language/';
 const CSL_INDEX = 'https:\/\/www.zotero.org/styles-files/styles.json';
 const CITE = {

@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reviews.js'] = '2026-12-10.04';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reviews.js'] = '2026-12-10.05';
 /* ------------------------------------------------------------ Reviews */
 // See docs/reviews-plan.md. A third side of the switch (Reader | Library
 // | Reviews), there when Settings > Reviews is on. Each draft is kept in
@@ -310,14 +310,14 @@ function rpMount(host, x0) {
     ed.addEventListener('input', () => ed.querySelectorAll('p[data-ph]').forEach(p => { if (p.textContent.trim()) p.removeAttribute('data-ph'); }));
     nvTagPages(ed);
     ed.addEventListener('focus', () => { RP.last = k; });
-    ed.addEventListener('blur', () => { nvTagPages(ed); rpFlush(); });
+    ed.addEventListener('blur', ev => { if (!ciToField(ev)) nvTagPages(ed); rpFlush(); });
   });
   rpRenderRefs();
   rpRenderReferees();
   // (The style's formatter, if it isn't APA, fetched the first time.)
   citeLoad(rpStyle(x)).then(() => { if (RP.id === x.id) rpRenderRefs(); }, () => {});
 }
-const RP_CITE_ICON = '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h10M4 18h6"/></svg>';
+const RP_CITE_ICON = '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4c-3.5 4-3.5 12 0 16M16 4c3.5 4 3.5 12 0 16M10 12h4"/></svg>';
 // Pop out: the report large, in a window over the reader; the sidebar's
 // Report tab says where it is. Closed (x or Esc), it's back in the sidebar.
 function rpPopOut() {

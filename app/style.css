@@ -142,7 +142,7 @@
 :root[data-glass] .v-tabs { background: linear-gradient(to bottom, color-mix(in srgb, var(--panel) 80%, transparent), color-mix(in srgb, var(--panel) 55%, transparent)); }
 /* (The light rim along a glass top edge only on what floats: on the bars
    at the top of the screen it drew a thin line under the status bar.) */
-:root[data-glass] .v-palette, :root[data-glass] .vp-show, :root[data-glass] .menu-list, :root[data-glass] .quote-bar, :root[data-glass] .ref-card, :root[data-glass] .rel-card, :root[data-glass] .cc-card, :root[data-glass] #vPages .editToolbar, :root[data-glass] .listwrap > .pick-bar, :root[data-glass] .vp-panel, :root[data-glass] .v-comment, :root[data-glass] .np, :root[data-glass] .access-card, :root[data-glass] .v-ocr, :root[data-glass] .v-tone {
+:root[data-glass] .v-palette, :root[data-glass] .vp-show, :root[data-glass] .menu-list, :root[data-glass] .quote-bar, :root[data-glass] .ref-card, :root[data-glass] .rel-card, :root[data-glass] .cc-card, :root[data-glass] #vPages .editToolbar, :root[data-glass] .listwrap > .pick-bar, :root[data-glass] .vp-panel, :root[data-glass] .v-comment, :root[data-glass] .np, :root[data-glass] .access-card, :root[data-glass] .v-ocr, :root[data-glass] .v-tone, :root[data-glass] .ci-list:not(.ci-strip), :root[data-glass] .ci-sel {
   background: color-mix(in srgb, var(--panel) 62%, transparent);
   -webkit-backdrop-filter: saturate(190%) blur(26px); backdrop-filter: saturate(190%) blur(26px);
   border-color: var(--glass-edge); box-shadow: inset 0 1px 0 var(--glass-rim), inset 0 0 0 .5px var(--glass-rim), var(--shadow);
@@ -3821,7 +3821,7 @@ button.rel-title, a.rel-title { cursor: pointer; }
 /* Citing as you write (citein.js): the Cite field at the caret, its list
    (a strip above the keyboard on a touch screen); the chip by words
    selected, and its card (the citation card's look, .cc-card). */
-.ci-field { position: fixed; z-index: 95; display: inline-flex; align-items: center; gap: 4px; max-width: min(420px, calc(100vw - 16px)); min-width: 200px; height: 28px; padding: 0 6px; border: 1.5px solid var(--accent); border-radius: var(--r-s); background: color-mix(in srgb, var(--accent) 8%, var(--bg)); box-shadow: var(--shadow); font: 13px/1.4 var(--ui); }
+.ci-field { position: fixed; z-index: 95; display: inline-flex; align-items: center; gap: 4px; max-width: min(420px, calc(100vw - 16px)); min-width: 200px; height: 28px; padding: 0 6px; border: 1.5px solid var(--accent); border-radius: 8px; background: color-mix(in srgb, var(--accent) 8%, var(--bg)); box-shadow: var(--shadow); font: 13px/1.4 var(--ui); }
 .ci-chips { display: contents; }
 .ci-chip-w { flex: none; padding: 0 5px; border-radius: 4px; background: var(--accent-soft); color: var(--text); font-weight: 600; white-space: nowrap; }
 .ci-chip-w::after { content: ';'; color: var(--muted); font-weight: 400; margin-left: 2px; }
@@ -3836,7 +3836,7 @@ button.rel-title, a.rel-title { cursor: pointer; }
 .ci-on { color: var(--accent); }
 .ci-pill { flex: none; padding: 0 5px; border-radius: 5px; background: var(--accent-soft); color: var(--accent); font: 600 10.5px/1.6 var(--ui); white-space: nowrap; }
 .ci-none { margin: 0; padding: 6px 8px; color: var(--muted); }
-.ci-ft { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 4px 0 0; padding: 6px 8px 3px; border-top: 1px solid var(--line); font-size: 11.5px; color: var(--muted); }
+.ci-ft { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 4px 0 0; padding: 6px 8px 3px; border-top: 1px solid var(--line); font-size: 11px; color: var(--muted); }
 .ci-ft kbd { font: 600 11px var(--ui); color: var(--text); }
 @media (hover: hover) { .ci-it:hover { background: var(--side-hover); } .ci-it.cur:hover { background: var(--accent-soft); } }
 .ci-list.ci-strip { left: 0 !important; right: 0; width: auto; max-height: none; display: flex; gap: 6px; align-items: center; overflow-x: auto; overflow-y: hidden; padding: 6px 8px; border: 0; border-top: 1px solid var(--line); border-radius: 0; background: var(--panel); box-shadow: none; }
@@ -3872,4 +3872,5 @@ button.rel-title, a.rel-title { cursor: pointer; }
 @media (pointer: fine) { .ci-tight > button { min-width: 28px; } .ci-tight > .rn-sep { margin-left: 2px; margin-right: 2px; } }
 /* A citation with its work, in notes or a report: dotted underneath. */
 ::highlight(ci-cited) { text-decoration: underline dotted; text-decoration-color: var(--accent); text-decoration-thickness: 1.5px; }
-:root[data-glass] .ci-list:not(.ci-strip), :root[data-glass] .ci-sel { background: color-mix(in srgb, var(--panel) 86%, transparent); -webkit-backdrop-filter: blur(18px) saturate(1.4); backdrop-filter: blur(18px) saturate(1.4); }
+/* (A list to choose from, nearly solid, as the menus.) */
+:root[data-glass] .ci-list:not(.ci-strip), :root[data-glass] .ci-sel { background: color-mix(in srgb, var(--panel) 90%, transparent); }

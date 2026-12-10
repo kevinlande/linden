@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/citein.js'] = '2026-12-10.04';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/citein.js'] = '2026-12-10.05';
 // Where you can cite: a report's sections, a publication's notes (in the
 // details, beside the paper, popped out) and your notes on a draft.
 const CI_ED = '.notes-rich[data-rp-sec], .notes-rich[data-notes-key], .rv-nedit';
@@ -74,14 +74,17 @@ const ciKeep = keys => store.set('citeRecent', keys.concat(ciRecent().filter(k =
 // (Another work in the library with its first author and year; and a
 // work's address, to link to.)
 const ciTwins = e => { const w = tyWho(e)[0], y = e.f.year; return !!(w && y) && ciLib().some(x => x !== e && x.f.year === y && tyWho(x)[0] && norm(tyWho(x)[0][0]) === norm(w[0])); };
-const ciUrl = e => e.f.doi ? 'https://doi.org/' + npDoi(e.f.doi) : safeUrl(String(e.f.url || '').trim()) || '';
+const ciUrl = e => (e.f.doi ? 'https://doi.org/' + npDoi(e.f.doi) : safeUrl(String(e.f.url || '').trim()) || '').replace(/\(/g, '%28').replace(/\)/g, '%29');
 
 /* ---- putting a citation in */
 // The works (each { e } from the library or a report, or { c } found
 // online), where the range is: in place of it, or after it.
 function ciPut(ed, range, items, o = {}) {
-  if (!ed || !ed.isConnected || !range || !items.length) return false;
+  if (!range || !items.length) return false;
+  if (!ed || !ed.isConnected) { toast('Not cited: the notes were drawn again as they saved. Try again.', 4000); return false; }
   const c = ciCtx(ed);
+  // (By key: the library may have been built again since the list.)
+  items = items.map(it => it.e && BYKEY.get(it.e.k) ? { e: BYKEY.get(it.e.k) } : it);
   const snaps = items.map(it => it.c ? rpSnapFound(it.c) : rpSnap(it.e));
   const list = items.map((it, i) => it.e && BYKEY.get(it.e.k) === it.e ? it.e : rpCited(snaps[i]));
   ed.focus();
@@ -97,9 +100,14 @@ function ciPut(ed, range, items, o = {}) {
   // (In notes, one of several works by an author in a year: kept as a link
   // to it, so its card knows which.)
   const url = !c.rp && !o.after && list.length === 1 && ciTwins(list[0]) ? ciUrl(list[0]) : '';
-  if (url) nvExec('insertHTML', esc(text.slice(0, text.length - text.trimStart().length)) + '<a href="' + esc(url) + '">' + esc(text.trim()) + '</a>');
-  else nvExec('insertText', text);
+  if (url) {
+    nvExec('insertHTML', esc(text.slice(0, text.length - text.trimStart().length)) + '<a href="' + esc(url) + '">' + esc(text.trim()) + '</a>');
+    // (The caret after the link, not in it: what's typed next isn't part of it.)
+    const s2 = getSelection(), n = s2.anchorNode, a = n && (n.nodeType === 1 ? n : n.parentElement).closest('a');
+    if (a && ed.contains(a)) { const r2 = document.createRange(); r2.setStartAfter(a); r2.collapse(true); s2.removeAllRanges(); s2.addRange(r2); }
+  } else nvExec('insertText', text);
   ed.dispatchEvent(new Event('input'));
+  const done = { ed, text: ed.textContent, rp: c.rp, x: c.x, cites: c.cites };
   if (c.rp) {
     const add = {};
     snaps.forEach(sn => { if (!c.cites[sn.k]) add[sn.k] = sn; });
@@ -108,29 +116,39 @@ function ciPut(ed, range, items, o = {}) {
   ciKeep(list.filter(e => BYKEY.get(e.k) === e).map(e => e.k));
   // (Notes keep the citation as text: one found online can be added.)
   const out = !c.rp && gs && items.find(it => it.c && !it.c.have);
-  if (out) toast('Cited. \u201c' + shortTitle(out.c.title || '') + '\u201d isn\u2019t in your library.', 7000, [{ label: 'Add\u2026', run: () => { if (NOTES.pop) NOTES.pop.close(); relAddFrom(out.c); } }]);
-  return true;
+  if (out) toast('Cited. \u201c' + shortTitle(out.c.title || '') + '\u201d isn\u2019t in your library.', 7000, [{ label: 'Add to library\u2026', run: () => { if (NOTES.pop) NOTES.pop.close(); relAddFrom(out.c); } }]);
+  return done;
+}
+// "Cited." with Undo: the text as it was, and a report's References.
+function ciCited(done) {
+  if (!done) return;
+  toast('Cited.', 4000, [{ label: 'Undo', run: () => {
+    const ed = done.ed;
+    if (!ed.isConnected || ed.textContent !== done.text) { toast('Written in since: use Edit \u203a Undo.', 3000); return; }
+    ed.focus(); nvExec('undo'); ed.dispatchEvent(new Event('input'));
+    if (done.rp && RV.items[done.x.id]) { rpSetReport(RV.items[done.x.id], { cites: done.cites }); rpRenderRefs(); }
+  } }]);
 }
 
 /* ---- the Cite field */
 // Put where you're typing; your library's works as you type (those
 // already cited first), Find online last. Return cites, ";" adds another,
 // Tab switches (Burge, 2010) and Burge (2010), Esc leaves it as it was.
-function ciField(ed, range) {
+function ciField(ed, range, parens) {
   if (!gs || !ed || !range) return;
   ciClose(); ciChipClose(); ciCardClose();
   const replacing = !range.collapsed;
   const { before, after } = ciAround(ed, range);
   const el = document.createElement('div');
   el.className = 'ci-field';
-  el.innerHTML = '<span class="ci-chips"></span><input type="text" class="ci-in" role="combobox" aria-expanded="true" aria-autocomplete="list" aria-controls="ciList" aria-label="Cite: a name, title words or a year" placeholder="Name, title or year" autocomplete="off" autocapitalize="off" spellcheck="false">';
+  el.innerHTML = '<span class="ci-chips"></span><input type="text" class="ci-in" role="combobox" aria-expanded="true" aria-autocomplete="list" aria-controls="ciList" aria-label="Cite: a name, title words or a year" placeholder="Name, title or year" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">';
   const list = document.createElement('div');
   list.className = 'ci-list' + (handheld() || matchMedia('(pointer: coarse)').matches ? ' ci-strip' : '');
   list.id = 'ciList';
   list.setAttribute('role', 'listbox');
   list.setAttribute('aria-label', 'Works to cite');
   document.body.append(el, list);
-  const f = CI.f = { ed, range: range.cloneRange(), el, list, input: el.querySelector('input'), picks: [], items: [], at: 0, narr: ciNarrHere(before, after, replacing), found: null, seq: 0 };
+  const f = CI.f = { ed, range: range.cloneRange(), el, list, input: el.querySelector('input'), picks: [], items: [], at: 0, narr: ciNarrHere(before, after, replacing), found: null, seq: 0, parens: !!parens };
   if (replacing) f.input.value = range.toString().trim().slice(0, 120);
   ciPlace();
   f.input.focus({ preventScroll: true });
@@ -144,7 +162,10 @@ function ciClose(back) {
   if (back && f.ed.isConnected) {
     f.ed.focus({ preventScroll: true });
     const s = getSelection(); s.removeAllRanges(); s.addRange(f.range);
+    if (f.parens) { nvExec('insertText', '(('); f.ed.dispatchEvent(new Event('input')); }
   }
+  // (The details' notes, put off being drawn again while it was open.)
+  if (NOTES.redraw) setTimeout(() => { if (NOTES.redraw && !CI.f) renderDetail(); }, 0);
 }
 // (At the caret: an empty line has no box of its own, so its block's.)
 function ciRect(range) {
@@ -219,18 +240,18 @@ function ciDrawList(heads, typed) {
   let h = '';
   f.items.forEach((it, i) => {
     const hd = heads.find(x => x[0] === i);
-    if (hd && !f.list.classList.contains('ci-strip')) h += '<p class="ci-hd">' + esc(hd[1]) + '</p>';
+    if (hd && !f.list.classList.contains('ci-strip')) h += '<p class="ci-hd" role="presentation">' + esc(hd[1]) + '</p>';
     const id = 'ciIt' + i, cur = i === f.at ? ' cur' : '';
     if (it.online != null) { h += '<button type="button" class="ci-it ci-on' + cur + '" id="' + id + '" role="option" aria-selected="' + !!cur + '" data-ci-at="' + i + '">' + (f.found && f.found.wait ? 'Looking online\u2026' : 'Find \u201c' + esc(it.online) + '\u201d online\u2026') + '</button>'; return; }
     const pill = it.c ? '<span class="ci-pill">online</span>' : it.e && !BYKEY.get(it.e.k) ? '<span class="ci-pill">in the References</span>' : '';
     h += '<button type="button" class="ci-it' + cur + '" id="' + id + '" role="option" aria-selected="' + !!cur + '" data-ci-at="' + i + '"><b>' + esc(name(it)) + '</b><span class="ci-t">' + esc(title(it)) + '</span>' + pill + '</button>';
   });
-  if (!f.items.length) h += '<p class="ci-none">' + (typed ? 'Nothing found.' : 'Type a name, title words or a year.') + '</p>';
-  if (f.found && f.found.none && !f.found.wait) h += '<p class="ci-none">Nothing found online.</p>';
+  if (!f.items.length) h += '<p class="ci-none" role="presentation">' + (typed ? 'Nothing found.' : 'Type a name, title words or a year. (Also \u2303\u2318C, or typing ((.)') + '</p>';
+  if (f.found && f.found.none && !f.found.wait) h += '<p class="ci-none" role="presentation">Nothing found online.</p>';
   if (!f.list.classList.contains('ci-strip')) {
     const one = f.items[f.at];
     const alt = one && one.e && !f.picks.length ? ciText([one.e], f.page, !f.narr, c.st) : '';
-    h += '<p class="ci-ft"><span><kbd>\u2191\u2193</kbd> choose</span><span><kbd>Return</kbd> cite' + (f.picks.length ? ' ' + (f.picks.length + 1 > 2 ? 'them' : 'both') : '') + '</span><span><kbd>;</kbd> and another</span>' +
+    h += '<p class="ci-ft" aria-hidden="true"><span><kbd>\u2191\u2193</kbd> choose</span><span><kbd>Return</kbd> cite' + (f.picks.length ? ' ' + (f.picks.length + 1 > 2 ? 'them' : 'both') : '') + '</span><span><kbd>;</kbd> and another</span>' +
       (alt && alt !== ciText([one.e], f.page, f.narr, c.st) ? '<span><kbd>Tab</kbd> ' + esc(alt) + '</span>' : '') + '<span><kbd>Esc</kbd> cancel</span></p>';
   }
   f.list.innerHTML = h;
@@ -251,7 +272,7 @@ async function ciOnline(q) {
   try { r = await tsFind(q); } catch (err) { r = { list: [] }; }
   if (CI.f !== f || my !== f.seq) return;
   f.found = { q, list: r.list || [], none: !(r.list || []).length };
-  const n = f.items.findIndex(it => it.c || (it.e && r.list.some(x => x.have && x.have.k === it.e.k)));
+  const n = f.items.findIndex(it => it.c || (it.e && (r.list || []).some(x => x.have && x.have.k === it.e.k)));
   ciFind();
   if (n >= 0) { f.at = f.items.findIndex(it => it.c) >= 0 ? f.items.findIndex(it => it.c) : f.at; ciDrawList([], true); }
 }
@@ -292,7 +313,7 @@ document.addEventListener('click', ev => {
   if (b && CI.f.list.contains(b)) ciPick(+b.dataset.ciAt);
 });
 window.addEventListener('resize', () => { ciPlace(); if (CI.card) ciCardPlace(); });
-if (window.visualViewport) visualViewport.addEventListener('resize', ciPlace);
+if (window.visualViewport) { visualViewport.addEventListener('resize', ciPlace); visualViewport.addEventListener('scroll', ciPlace); }
 document.addEventListener('scroll', ev => {
   if (CI.f && !CI.f.list.contains(ev.target)) ciPlace();
   if (CI.chip) ciChipClose();
@@ -331,7 +352,7 @@ document.addEventListener('click', ev => {
 // report or notes open.
 const ciMac = /Mac|iP(hone|ad|od)/.test(navigator.platform || '');
 document.addEventListener('keydown', ev => {
-  if (ev.code !== 'KeyC' || !ev.ctrlKey || ev.shiftKey || !(ciMac ? ev.metaKey && !ev.altKey : ev.altKey && !ev.metaKey)) return;
+  if (ev.code !== 'KeyC' || !ev.ctrlKey || ev.shiftKey || !(ciMac ? ev.metaKey && !ev.altKey : ev.altKey && !ev.metaKey && !(ev.getModifierState && ev.getModifierState('AltGraph')))) return;
   const s = getSelection(), ed = s.rangeCount && ciEditor(s.anchorNode);
   let target = ed;
   if (!target) {
@@ -361,7 +382,7 @@ document.addEventListener('input', ev => {
     s.removeAllRanges(); s.addRange(del);
     nvExec('delete');
     ed.dispatchEvent(new Event('input'));
-    ciField(ed, getSelection().getRangeAt(0).cloneRange());
+    ciField(ed, getSelection().getRangeAt(0).cloneRange(), true);
   });
 });
 // (Where you were, in which: for the buttons, which take the focus.)
@@ -414,7 +435,8 @@ function ciSelSettled() {
   const ed = ciEditor(s.anchorNode);
   if (!ed || !ed.contains(s.focusNode)) return;
   const range = s.getRangeAt(0).cloneRange(), info = ciSelInfo(ed, range);
-  if (!info) return;
+  // (Nothing in the library: no chip, for words selected to bold or copy.)
+  if (!info || info.kind === 'online') return;
   ciChip(ed, range, info);
 }
 // The chip, by the selection: what it found; a tap opens the card. Link
@@ -433,24 +455,29 @@ function ciChip(ed, range, info) {
   if (one) label = shortTitle(String(one.f.title || one.k).replace(/[{}]/g, ''));
   const el = document.createElement('div');
   el.className = 'ci-sel';
-  el.innerHTML = '<button type="button" class="ci-sel-b" data-ci-sel aria-haspopup="dialog">' + (info.kind === 'typed' ? RP_CITE_ICON : '') + '<span>' + esc(label) + '</span></button>' + (link ? '<button type="button" class="ci-sel-link" data-ci-link>Link</button>' : one ? '<button type="button" class="ci-sel-link" data-ci-rep>Replace</button>' : '');
+  el.setAttribute('aria-live', 'polite');
+  el.innerHTML = '<button type="button" class="ci-sel-b" data-ci-sel aria-haspopup="dialog" title="' + esc(ciMac ? 'Option-Return' : 'Alt-Enter') + '">' + (info.kind === 'typed' ? RP_CITE_ICON : '') + '<span>' + esc(label) + '</span></button>' + (link ? '<button type="button" class="ci-sel-link" data-ci-link>Link</button>' : one ? '<button type="button" class="ci-sel-link" data-ci-rep>Replace</button>' : '');
   document.body.appendChild(el);
   CI.chip = { el, ed, range, info };
   const rs = [...range.getClientRects()].filter(r => r.width || r.height), last = rs[rs.length - 1] || ed.getBoundingClientRect(), first = rs[0] || last;
   const h = el.offsetHeight, w = el.offsetWidth;
   const box = (ed.closest('.rp-popbody, .np, #vSideBody, #vPeekNotes, .nv-wrap, .rv-notes') || ed).getBoundingClientRect();
-  el.style.left = Math.max(8, Math.min(innerWidth - w - 8, last.right - w / 2)) + 'px';
+  // (On a touch screen, clear of the end handle: beside it, else before
+  // the last line's words.)
+  const touch = matchMedia('(pointer: coarse)').matches;
+  const tl = last.right + 18 + w <= innerWidth - 8 ? last.right + 18 : last.left - 18 - w >= 8 ? last.left - 18 - w : last.right - w / 2;
+  el.style.left = Math.max(8, Math.min(innerWidth - w - 8, touch ? tl : last.right - w / 2)) + 'px';
   el.style.top = (last.bottom + 6 + h <= Math.min(innerHeight, box.bottom + 40) - 8 ? last.bottom + 6 : Math.max(8, first.top - h - 6)) + 'px';
 }
 function ciChipClose() { if (CI.chip) { CI.chip.el.remove(); CI.chip = null; } }
-document.addEventListener('mousedown', ev => { if ((CI.chip && CI.chip.el.contains(ev.target)) || (CI.card && CI.card.contains(ev.target))) ev.preventDefault(); }, true);
+['pointerdown', 'mousedown'].forEach(t => document.addEventListener(t, ev => { if ((CI.chip && CI.chip.el.contains(ev.target)) || (CI.card && CI.card.contains(ev.target))) ev.preventDefault(); }, true));
 document.addEventListener('click', ev => {
   const ch = CI.chip;
   if (!ch || !ch.el.contains(ev.target)) return;
   if (ev.target.closest('[data-ci-link]')) { ciLink(ch, ch.info.parts.map(p => p.pick)); ciChipClose(); return; }
   if (ev.target.closest('[data-ci-rep]')) {
     ciChipClose();
-    if (ciPut(ch.ed, ch.range, ch.info.list, {})) toast('Cited.', 4000, [{ label: 'Undo', run: () => { ch.ed.focus(); nvExec('undo'); ch.ed.dispatchEvent(new Event('input')); } }]);
+    ciCited(ciPut(ch.ed, ch.range, ch.info.list, {}));
     return;
   }
   if (ev.target.closest('[data-ci-sel]')) ciSelCard(ch);
@@ -554,11 +581,11 @@ function ciSelDraw() {
       else h += '<p class="ci-sub">' + (p.cands.length > 1 ? p.cands.length + ' works could be this one:' : p.cands.length ? 'In your library:' : 'Not in your library.') + '</p>';
       p.cands.slice(0, 4).forEach(e => {
         const i = cf.rows.push({ e, part: pi }) - 1, chosen = p.pick === e;
-        h += row({ e }, i, many ? '<button type="button" class="btn' + (chosen ? ' on' : '') + '" data-ci="choose" data-ci-i="' + i + '" aria-pressed="' + chosen + '">' + (chosen ? 'Chosen' : 'This one') + '</button>' : c.cites[e.k] ? '<span class="ci-pill">in the References</span>' : ciB('link', 'Link', true, i));
+        h += row({ e }, i, many ? '<button type="button" class="btn' + (chosen ? ' on' : '') + '" data-ci="choose" data-ci-i="' + i + '" aria-pressed="' + chosen + '">' + (chosen ? 'Chosen' : 'Choose') + '</button>' : c.cites[e.k] ? '<span class="ci-pill">in the References</span>' : ciB('link', 'Link', true, i));
       });
       if (!p.cands.length && many) h += '<p class="ci-sub">Not in your library.</p>';
     });
-    h += '</div><div class="cc-acts">' + (many ? ciB('linkall', info.parts.length === 2 ? 'Link both' : 'Link all', true) : '') + ciB('search', 'Search for another\u2026') + '</div>';
+    h += '</div><div class="cc-acts">' + (many ? ciB('linkall', info.parts.length === 2 ? 'Link both' : 'Link all', true) : '') + ciB('search', 'Search\u2026') + '</div>';
   } else {
     const replace = info.kind === 'name';
     h += '<p class="cc-kind">Selected \u201c' + esc(info.text.length > 50 ? info.text.slice(0, 48) + '\u2026' : info.text) + '\u201d</p>';
@@ -570,14 +597,14 @@ function ciSelDraw() {
       const other = replace ? ciB('after', 'Cite after it', false, i) : ciB('replace', 'Replace', false, i);
       h += row(it, i, main + (open ? other : '<button type="button" class="cc-ib" data-ci="more" data-ci-i="' + i + '" aria-label="More ways to cite it" title="More">\u22ef</button>'));
     });
-    h += '</div><div class="cc-acts">' + ciB('search', 'Search\u2026') + (!cf.online && !cf.wait && info.list.length ? ciB('online', 'Look online') : '') + '</div>';
+    h += '</div><div class="cc-acts">' + ciB('search', 'Search\u2026') + (!cf.online && !cf.wait && info.list.length ? ciB('online', 'Find online') : '') + '</div>';
   }
   el.innerHTML = h;
   ciCardPlace();
 }
 // A citation in the text: its works (in your library, or a report's),
 // as a citation's card in a PDF; Read, or Show in library.
-function ciCiteCard(t, pinned) {
+function ciCiteCard(t, pinned, keepFocus) {
   const c = ciCtx(t.ed);
   let list = [];
   // (Linked to a work: that one only.)
@@ -593,7 +620,7 @@ function ciCiteCard(t, pinned) {
   CI.cardPinned = !!pinned;
   CI.cardAt = t.rect;
   ciCiteDraw();
-  if (pinned) { const b = el.querySelector('.cc-acts .btn'); if (b) b.focus({ preventScroll: true }); }
+  if (pinned && !keepFocus) { const b = el.querySelector('.cc-acts .btn'); if (b) b.focus({ preventScroll: true }); }
 }
 function ciCiteDraw() {
   const cf = CI.cardFor, el = CI.card, e = cf.list[cf.i];
@@ -601,7 +628,7 @@ function ciCiteDraw() {
   let h;
   if (!e) {
     h = '<div class="cc-bd"><p class="cc-kind">Not found</p><p class="cc-m">Not in your library' + (ciCtx(cf.cite.ed).rp ? ' or the References' : '') + '.</p></div>' +
-      (gs ? '<div class="cc-acts">' + ciB('find', 'Find\u2026') + '</div>' : '');
+      (gs ? '<div class="cc-acts">' + ciB('find', 'Find online\u2026') + '</div>' : '');
   } else {
     const n = cf.list.length, mine = BYKEY.get(e.k) === e;
     const pager = n > 1 ? '<span class="cc-pager"><button type="button" data-ci="prev" aria-label="Previous">' + ccIcon('l') + '</button>' + (cf.i + 1) + ' of ' + n + '<button type="button" data-ci="next" aria-label="Next">' + ccIcon('r') + '</button></span>' : '';
@@ -609,13 +636,13 @@ function ciCiteDraw() {
     const kind = mine ? '<span class="cc-dot"></span>' + (n > 1 && cf.amb ? n + ' works in your library' : 'In your library') + (stars ? ' <span class="cc-stars" aria-label="' + stars + ' stars">' + '\u2605'.repeat(stars) + '\u2606'.repeat(5 - stars) + '</span>' : '') + (e.f.read === '1' ? ' \u00b7 Read' : '') : 'In the References, not in your library';
     const abs = mine ? String(e.f.abstract || '').replace(/[{}]/g, '').trim() : '';
     let acts = '';
-    const ib = (act, label) => '<button type="button" class="btn primary" data-ci="' + act + '">' + ccIcon('read') + '<span>' + label + '</span></button>';
+    const ib = (act, label) => '<button type="button" class="btn primary" data-ci="' + act + '">' + (act === 'read' ? ccIcon('read') : '') + '<span>' + label + '</span></button>';
     if (mine) acts += readablePdfs(e).length ? ib('read', 'Read') : ib('show', 'Show in library');
     if (mine && readablePdfs(e).length) acts += ciB('show', 'Show in library');
     // (Notes keep text: two works with one author and year, the one meant
     // kept as a link to it.)
     const url = ciUrl(e);
-    if (cf.amb && !ciCtx(cf.cite.ed).rp && url && cf.cite.ed.isContentEditable && cf.cite.range) acts += ciB('thisone', 'This one');
+    if (cf.amb && !ciCtx(cf.cite.ed).rp && url && cf.cite.ed.isContentEditable && cf.cite.range) acts += ciB('thisone', 'Keep this one');
     acts += '<span class="cc-sp"></span><button type="button" class="cc-ib" data-ci="copy" title="Copy the reference" aria-label="Copy the reference">' + ICON.copy + '</button>';
     h = '<div class="cc-bd"><p class="cc-kind">' + kind + pager + '</p><p class="cc-t">' + esc(ciTitle({ e })) + '</p><p class="cc-m">' + esc(ciMeta({ e })) + '</p>' +
       (abs ? '<p class="cc-abs">' + esc(abs) + '</p>' : '') + '</div><div class="cc-acts">' + acts + '</div>';
@@ -630,7 +657,7 @@ function ciCardClick(ev) {
   const act = b.dataset.ci, i = +b.dataset.ciI;
   if (cf.cite) {
     const t = cf.cite, e = cf.list[cf.i];
-    if (act === 'prev' || act === 'next') { cf.i = (cf.i + (act === 'next' ? 1 : -1) + cf.list.length) % cf.list.length; ciCiteDraw(); return; }
+    if (act === 'prev' || act === 'next') { cf.i = (cf.i + (act === 'next' ? 1 : -1) + cf.list.length) % cf.list.length; ciCiteDraw(); ciRefocus('[data-ci="' + act + '"]'); return; }
     ciCardClose();
     if ((act === 'read' || act === 'show') && e) {
       if (NOTES.pop) NOTES.pop.close();
@@ -644,26 +671,31 @@ function ciCardClick(ev) {
       nvExec('createLink', url);
       s.collapseToEnd();
       t.ed.dispatchEvent(new Event('input'));
-      toast('Kept: this citation is \u201c' + shortTitle(e.f.title || e.k) + '\u201d.', 3000);
+      toast('Linked to \u201c' + shortTitle(e.f.title || e.k) + '\u201d.', 3000);
     }
     return;
   }
   const ch = cf.ch, it = cf.rows[i];
-  if (act === 'more') { CI.at = i; ciSelDraw(); return; }
-  if (act === 'choose') { ch.info.parts[it.part].pick = it.e; ciSelDraw(); return; }
+  if (act === 'more') { CI.at = i; ciSelDraw(); ciRefocus('[data-ci-i="' + i + '"]:not(.primary)'); return; }
+  if (act === 'choose') { ch.info.parts[it.part].pick = it.e; ciSelDraw(); ciRefocus('[data-ci="choose"][data-ci-i="' + i + '"]'); return; }
   if (act === 'online') { ciSelOnline(); return; }
   ciCardClose();
-  if (act === 'link' && it) ciLink(ch, [it.e]);
-  else if (act === 'linkall') ciLink(ch, ch.info.parts.map(p => p.pick));
+  if (act === 'link' || act === 'linkall') {
+    ciLink(ch, act === 'link' ? [it && it.e] : ch.info.parts.map(p => p.pick));
+    // (Back where you were, after the words.)
+    if (ch.ed.isConnected) { ch.ed.focus({ preventScroll: true }); const s = getSelection(), r = ch.range.cloneRange(); r.collapse(false); s.removeAllRanges(); s.addRange(r); }
+  }
   else if (act === 'search') {
     const info = ch.info, q = info.kind === 'typed' ? info.parts.map(p => p.label.replace(/ & /g, ' ')).join(' ') : info.text;
     const r = ch.range.cloneRange();
     ciField(ch.ed, r);
     if (CI.f) { CI.f.input.value = q; ciFind(); }
   } else if ((act === 'replace' || act === 'after') && it) {
-    if (ciPut(ch.ed, ch.range, [it], { after: act === 'after' })) toast('Cited.', 4000, [{ label: 'Undo', run: () => { ch.ed.focus(); nvExec('undo'); ch.ed.dispatchEvent(new Event('input')); } }]);
+    ciCited(ciPut(ch.ed, ch.range, [it], { after: act === 'after' }));
   }
 }
+// (A button drawn again: the focus on it as it was.)
+const ciRefocus = sel => { const b = CI.card && CI.card.querySelector(sel); if (b) b.focus({ preventScroll: true }); };
 document.addEventListener('keydown', ev => {
   if (ev.key === 'Escape' && (CI.card || CI.chip)) { ev.preventDefault(); ev.stopImmediatePropagation(); const back = CI.card && CI.card.contains(document.activeElement) && (CI.cardFor && (CI.cardFor.ch || CI.cardFor.cite) || {}).ed; ciCardClose(); ciChipClose(); if (back) back.focus({ preventScroll: true }); return; }
   // (With the chip: Alt-Return opens the card.)
@@ -742,15 +774,18 @@ document.addEventListener('pointermove', ev => {
     ciCiteCard(t, false);
   }, 500);
 }, { passive: true });
-// (A tap: the card, the caret left where it went.)
+// (A tap: the card, the caret left where it went. Not when writing there
+// already: a tap is then to put the caret in it, to change it.)
+document.addEventListener('pointerdown', ev => { CI.wasIn = ev.pointerType !== 'mouse' && document.activeElement && document.activeElement.closest ? document.activeElement.closest(CI_ED) : null; }, true);
 document.addEventListener('pointerup', ev => {
   if (ev.pointerType === 'mouse' || CI.f || !ev.target.closest || !ev.target.closest('.notes-rich')) return;
+  if (CI.wasIn && CI.wasIn.contains(ev.target)) return;
   const x = ev.clientX, y = ev.clientY;
   setTimeout(() => {
     if (!getSelection().isCollapsed) return;
     let t = null;
     try { t = ciCiteAt(x, y); } catch (err) { t = null; }
-    if (t) ciCiteCard(t, true);
+    if (t) ciCiteCard(t, true, true);
   }, 30);
 });
 
