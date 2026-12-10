@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reader.js'] = '2026-12-10.02';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reader.js'] = '2026-12-10.03';
 /* ------------------------------------------------------------ PDF reader */
 // The reader downloads a paper straight from Google Drive and shows it with
 // PDF.js 5 (the viewer inside Firefox), which draws highlights, pen marks and
@@ -8089,17 +8089,22 @@ $('#vFSideBody').addEventListener('click', ev => {
   if (hit) srchGo(srchRows().indexOf(hit), false);
 });
 // (Its items, as the details' Share menu has them, before Google Drive.)
-$('#vDrive').insertAdjacentHTML('beforebegin', shareItems(k => `data-vshare="${k}"`, true) +
-  // (A draft in Reviews: with your marks and the report as its first pages.)
-  `<div id="vShareRep" hidden><hr class="mi-sep"><div class="mi-row"><button type="button" role="menuitem" class="mi" data-vshare="r0" title="The draft with your marks, and the report as its first page">${ICON.share}<span>Share with the report\u2026</span></button></div>` +
-  `<div class="mi-row"><button type="button" role="menuitem" class="mi" data-vshare="r1" title="The draft with your marks, and the report as its first page">${ICON.download}<span>Download with the report</span></button></div></div>` +
-  '<hr class="mi-sep">');
+$('#vDrive').insertAdjacentHTML('beforebegin', shareItems(k => `data-vshare="${k}"`, true) + '<hr class="mi-sep">');
 // (The draft itself, not a referee's report.)
 const vShareRev = () => { const x = V.entry && !V.entry.referee && V.entry.review; return x && V.file && V.file.id === x.fileId ? x : null; };
+// Share and Download follow the paper: a Feedback or Supervision draft
+// with a report goes with the report as its first page (Clean: the draft
+// without your marks, the report still first). Journals' drafts don't:
+// their reports go through the journal's forms.
+const vShareWithRep = () => { const x = vShareRev(), y = x && (RV.items[x.id] || x); return y && !rvJournal(y.kind) && !rpDoc(y, false).empty ? y : null; };
 // (Its shortcuts, yours as they are now, each time it opens.)
 $('#vShare').addEventListener('toggle', () => {
   if (!$('#vShare').open) return;
-  $('#vShareRep').hidden = !vShareRev();
+  const rep = !!vShareWithRep();
+  $('#vShare [data-vshare="s0"] span').textContent = rep ? 'Share with the report\u2026' : 'Share\u2026';
+  $('#vShare [data-vshare="d0"] span').textContent = rep ? 'Download with the report' : 'Download';
+  $('#vShare [data-vshare="s1"]').setAttribute('aria-label', rep ? 'Share the draft clean (no marks), with the report' : 'Share a clean copy (no annotations)');
+  $('#vShare [data-vshare="d1"]').setAttribute('aria-label', rep ? 'Download the draft clean (no marks), with the report' : 'Download a clean copy (no annotations)');
   $('#vShare').querySelectorAll('[data-key-hint]').forEach(k => { k.textContent = keyHint(k.dataset.keyHint); });
   $('#vShare').querySelectorAll('[data-key-title]').forEach(b => { b.title = b.getAttribute('aria-label') + ' (' + keyHint(b.dataset.keyTitle) + ')'; });
 });
@@ -8108,15 +8113,9 @@ $('#vShare').addEventListener('click', async ev => {
   if (!b) return;
   $('#vShare').open = false;
   if (!V.file) return;
-  if (b.dataset.vshare === 'p0') { openSharePages(V.entry, V.file, true); return; }
-  if (b.dataset.vshare === 'pr') { openSharePages(V.entry, V.file, true, true); return; }
-  if (b.dataset.vshare[0] === 'r') {
-    const x = vShareRev();
-    if (!x) return;
-    if (rpDoc(RV.items[x.id] || x, false).empty) { toast('The report is empty so far: Share or Download gives the draft with your marks.', 4000); return; }
-    rpAnnotated(x, null, b.dataset.vshare === 'r0' ? 'share' : 'download');
-    return;
-  }
+  if (b.dataset.vshare === 'pr') { openSharePages(V.entry, V.file, true); return; }
+  const rep = vShareWithRep();
+  if (rep) { rpAnnotated(rep, null, b.dataset.vshare[0] === 'd' ? 'download' : 'share', b.dataset.vshare[1] === '1'); return; }
   const mail = b.dataset.vshare[0] === 'd' ? 'download' : V.entry ? mailOf(V.entry) : null;
   if (b.dataset.vshare[1] === '1') { prepareShare(V.file, true, mail, $('#vShare summary')); return; }
   if (!V.bytes) { toast('The paper is still downloading.', 2000); return; }
@@ -8345,8 +8344,8 @@ async function prepareShare(file, clean, mail, anchor) {
 }
 $('#readyClose').addEventListener('click', () => { $('#readyBar').hidden = true; });
 
-// Share pages: some of a PDF's pages, shared or downloaded as a PDF of
-// their own (made here, with pdf-lib; the file in Drive is untouched).
+// Print or export: some or all of a PDF's pages, downloaded, shared or
+// printed (made here; the file in Drive is untouched).
 // The range is in the PDF's own page numbers; the printed ones are shown,
 // and go in the file's name and the message, only when they're known for
 // sure (the PDF's page labels or, in the reader, printedPage's sure ones).
@@ -8356,25 +8355,26 @@ $('#readyClose').addEventListener('click', () => { $('#readyBar').hidden = true;
 // and opened for the sheet (SP.own), closed with it.
 const SP = { tok: 0, own: null };
 // (inReader: from the reader's menu, the open paper: its page, and its
-// marks not yet saved.)
-async function openSharePages(entry, file, inReader, print) {
-  if (!file || (!gs && !print)) return;
+// marks not yet saved. at: 'page', just the page you're on.)
+// Its choices are kept, for a draft in Reviews and for the rest apart.
+async function openSharePages(entry, file, inReader, at) {
+  if (!file) return;
   spClose();
   const here = !!(inReader && V.doc && V.file && V.file.id === file.id);
+  // (What can go with it: a draft's report, the Notes tab's notes.)
+  const ne = entry && (BYKEY.get(entry.k) || rvByKey(entry.k)), x = ne && !ne.referee && ne.review && (RV.items[ne.review.id] || ne.review);
+  SP.optKey = x ? 'printOptsRv' : 'printOpts';
   const my = SP.tok, po = prOpts();
   Object.assign(SP, { entry, file, here, doc: here ? V.doc : null, bytes: null, N: here ? V.doc.numPages : 0, labels: null,
-    picks: [], kind: '', pp: new Map(), clean: print ? po.clean : !!store.get('spClean', false), swapped: false, show: 0, print: !!print });
+    picks: [], kind: '', pp: new Map(), clean: po.clean, swapped: false, show: 0 });
+  SP.prRep = x && !rpDoc(x, false).empty ? x : null;
+  SP.prNotes = ne && String(notesOf(ne) || '').trim() ? ne : null;
   sheet = { mode: 'pages' };
-  const dl = `<button type="button" class="btn sheet-go sp-dl" data-sp-dl aria-label="Download" title="Download these pages">${ICON.download}<span>Download</span></button>`;
-  const head = print ? sheetHead('Print', `${ICON.print}<span>Print</span>`)
-    : sheetHead('Share pages', `${ICON.share}<span>Share\u2026</span>`).replace('<button type="submit"', dl + '<button type="submit"');
-  if (print) {
-    // (What can go with it: a draft's report, the Notes tab's notes.)
-    const ne = entry && (BYKEY.get(entry.k) || rvByKey(entry.k)), x = ne && !ne.referee && ne.review && (RV.items[ne.review.id] || ne.review);
-    SP.prRep = x && !rpDoc(x, false).empty ? x : null;
-    SP.prNotes = ne && String(notesOf(ne) || '').trim() ? ne : null;
-  }
-  const prMore = !print ? '' :
+  // (Download and Share... beside Print; on a narrow screen, as icons.)
+  const acts = (gs ? `<button type="button" class="btn sheet-go sp-dl" data-sp-dl aria-label="Download" title="Download it, as a PDF">${ICON.download}<span>Download</span></button>` +
+    `<button type="button" class="btn sheet-go sp-dl" data-sp-sh aria-label="Share" title="Share it, as a PDF">${ICON.share}<span>Share\u2026</span></button>` : '');
+  const head = sheetHead('Print or export', `${ICON.print}<span>Print</span>`).replace('<button type="submit"', acts + '<button type="submit"');
+  const prMore =
     `<fieldset class="fld grp-fieldset"><legend>Comments, written out</legend><div class="seg sp-seg pr-seg3" role="radiogroup" aria-label="Comments, written out">` +
     `<button type="button" role="radio" data-pr-cm="no">No</button><button type="button" role="radio" data-pr-cm="margin">In the margin</button><button type="button" role="radio" data-pr-cm="end">At the end</button></div>` +
     `<p class="pr-hint" id="prCmHint"></p></fieldset>` +
@@ -8389,13 +8389,10 @@ async function openSharePages(entry, file, inReader, print) {
     `<p class="sp-printed" id="spPrinted" hidden></p><div class="sp-picks" id="spPicks"></div></fieldset>` +
     `<fieldset class="fld grp-fieldset"><legend>The PDF</legend><div class="seg sp-seg" role="radiogroup" aria-label="The PDF">` +
     `<button type="button" role="radio" data-sp-clean="0">With your marks</button><button type="button" role="radio" data-sp-clean="1">Clean</button></div></fieldset>` + prMore +
-    `<div class="sp-sum" id="spSum" aria-live="polite"></div><div class="dup-note" id="spNote" hidden></div>`, print ? 'Print' : 'Share\u2026');
-  if (print) {
-    $('#sheet').classList.add('pr-sheet-mode');
-    // (Which pages after what to print: as the mockup has it.)
-    const pages = $('#spFrom').closest('fieldset');
-    $('#spSum').before(pages);
-  }
+    `<div class="sp-sum" id="spSum" aria-live="polite"></div><div class="dup-note" id="spNote" hidden></div>`, 'Print');
+  $('#sheet').classList.add('pr-sheet-mode');
+  // (Which pages after what to make: as the mockup has it.)
+  $('#spSum').before($('#spFrom').closest('fieldset'));
   $('#sheet').classList.add('head-mode', 'compact');
   spSegs();
   spEnable(false);
@@ -8421,8 +8418,8 @@ async function openSharePages(entry, file, inReader, print) {
   }
   const cur = here ? V.viewer.currentPageNumber : 0;
   $('#spOf').textContent = 'of ' + SP.N;
-  $('#spFrom').value = here && !print ? cur : 1;
-  $('#spTo').value = here && !print ? cur : SP.N;
+  $('#spFrom').value = here && at === 'page' ? cur : 1;
+  $('#spTo').value = here && at === 'page' ? cur : SP.N;
   spEnable(true);
   spSegs();
   spPicksHTML();
@@ -8448,11 +8445,11 @@ function spNote(msg, warn) {
 }
 function spSegs() {
   $('#sheetBody').querySelectorAll('[data-sp-clean]').forEach(b => b.setAttribute('aria-checked', String((b.dataset.spClean === '1') === SP.clean)));
-  if (!SP.print) return;
   const po = prOpts();
   $('#sheetBody').querySelectorAll('[data-pr-cm]').forEach(b => { b.setAttribute('aria-checked', String(!SP.clean && b.dataset.prCm === po.cm)); b.disabled = SP.clean; });
   const h = $('#prCmHint');
-  if (h) h.textContent = SP.clean ? 'Only with your marks.' : po.cm === 'margin' ? 'Each page a little smaller, its comments beside it.' : po.cm === 'end' ? 'Numbers on the marks; the comments listed after the pages.' : 'The marks print; what you wrote in comments doesn\u2019t.';
+  if (h) h.textContent = SP.clean ? 'Only with your marks.' : (po.cm === 'margin' ? 'Each page with its comments beside it.' : po.cm === 'end' ? 'Numbers on the marks, the comments listed after.' : 'Printed: the marks, not the comments.') +
+    (gs ? ' Downloads keep them as PDF comments.' : '');
 }
 // A page's printed number, {page, sure}, or null where it can't be told.
 async function spPrinted(n) {
@@ -8519,7 +8516,7 @@ async function spPicksHTML() {
   const el = $('#spPicks');
   if (!el) return;
   let h = '';
-  if (SP.print) h += `<button type="button" class="btn sp-pick" data-sp-all>All pages <small>${SP.N}</small></button>`;
+  h += `<button type="button" class="btn sp-pick" data-sp-all>All pages <small>${SP.N}</small></button>`;
   if (SP.here) {
     const cur = V.viewer.currentPageNumber, pr = await spPrinted(cur);
     h += `<button type="button" class="btn sp-pick" data-sp-here>This page <small>${esc(pr && pr.sure ? 'p. ' + pr.page : String(cur))}</small></button>`;
@@ -8549,10 +8546,10 @@ function spFix() {
   SP.swapped = r.swapped;
   return r;
 }
-function spName(r, pr) {
-  const base = SP.file.n.replace(/\s*\.pdf$/i, '');
-  const part = pr ? (pr.a === pr.b ? 'p. ' + pr.a : 'pp. ' + pr.a + '-' + pr.b) : r.from === r.to ? 'PDF page ' + r.from : 'PDF pages ' + r.from + '-' + r.to;
-  return base + ', ' + part + (SP.clean ? ' (clean)' : '') + '.pdf';
+function spName(r, pr, o) {
+  const base = o && o.rep ? rpAnnotName(o.rep).replace(/\.pdf$/, '') : SP.file.n.replace(/\s*\.pdf$/i, '');
+  const part = r.from === 1 && r.to === SP.N ? '' : ', ' + (pr ? (pr.a === pr.b ? 'p. ' + pr.a : 'pp. ' + pr.a + '-' + pr.b) : r.from === r.to ? 'PDF page ' + r.from : 'PDF pages ' + r.from + '-' + r.to);
+  return base + part + (SP.clean ? ' (clean)' : '') + '.pdf';
 }
 // What will be made: the printed pages, the chosen pick, the count and the
 // file's name (and, with room, its first and last pages).
@@ -8573,49 +8570,35 @@ async function spShow() {
     ch.querySelector('.sp-ch-p').textContent = i >= 0 ? SP.picks[i].pages : '';
     ch.querySelectorAll('[data-sp-pick]').forEach(b => b.classList.toggle('cur', +b.dataset.spPick === i));
   }
-  const n = r.to - r.from + 1, thumbs = innerWidth >= 700;
-  if (SP.print) { prSum(r, n); return; }
-  $('#spSum').innerHTML = (thumbs ? `<span class="sp-thumbs" aria-hidden="true"><canvas data-sp-thumb="${r.from}"></canvas>` + (n > 1 ? `${n > 2 ? '<span class="sp-dots">\u00b7\u00b7\u00b7</span>' : ''}<canvas data-sp-thumb="${r.to}"></canvas>` : '') + `</span>` : '') +
-    `<span class="sp-txt"><b>${n.toLocaleString()} ${n === 1 ? 'page' : 'pages'}</b>${SP.clean ? ', clean' : ''}<br><span class="sp-fn">${esc(spName(r, pr))}</span></span>`;
-  spNote(r.from === 1 && r.to === SP.N && SP.N > 1 ? 'That\u2019s every page. Pick a range, or use Share in the Share menu for the whole PDF.' : '');
-  if (thumbs) $('#spSum').querySelectorAll('canvas').forEach(c => spThumb(c, +c.dataset.spThumb, my));
-}
-async function spThumb(c, n, my) {
-  try {
-    const page = await SP.doc.getPage(n);
-    if (my !== SP.show) return;
-    const v0 = page.getViewport({ scale: 1 }), dpr = Math.min(2, devicePixelRatio || 1);
-    const vp = page.getViewport({ scale: 52 * dpr / v0.height });
-    c.width = Math.round(vp.width); c.height = Math.round(vp.height);
-    c.style.width = Math.round(vp.width / dpr) + 'px'; c.style.height = '52px';
-    await page.render({ canvasContext: c.getContext('2d'), viewport: vp, annotationMode: 0 }).promise;
-  } catch (err) { /* (No picture: just the count.) */ }
+  prSum(r, r.to - r.from + 1, pr);
 }
 function spBusy(btn, on) {
   spEnable(!on);
+  if (!on) spSegs();
   $('#sheetCancel').disabled = on;
   const x = $('#sheetBody .sheet-x');
   if (x) x.disabled = on;
   if (btn) btn.classList.toggle('busy', on);
 }
-async function spGo(download) {
+// (how: 'print', 'download' or 'share'.)
+async function spGo(how) {
   if (!sheet || sheet.mode !== 'pages' || !SP.N) return;
   const r = spFix();
   if (r.bad) { sheetMsg('Type page numbers, like 12 to 20.', true); return; }
   spShow();
-  if (SP.print) { prGo(r); return; }
-  const t0 = performance.now(), file = SP.file, entry = SP.entry, clean = SP.clean;
-  const btn = download ? $('#sheetBody [data-sp-dl]') : $('#sheetBody .sheet-go[type="submit"]');
+  if (how === 'print') { prGo(r); return; }
+  const download = how === 'download', my = SP.tok;
+  const t0 = performance.now(), file = SP.file, entry = SP.entry, clean = SP.clean, po = prOpts();
+  const o = { r, N: SP.N, clean, cm: clean ? 'no' : po.cm, rep: SP.prRep && po.rep ? SP.prRep : null, notes: SP.prNotes && po.notes ? SP.prNotes : null,
+    label: n => (SP.labels && SP.labels[n - 1]) || String(n) };
+  const btn = $(download ? '#sheetBody [data-sp-dl]' : '#sheetBody [data-sp-sh]');
   spBusy(btn, true);
   try {
-    let src;
-    if (SP.here && V.file && V.file.id === file.id && V.bytes) {
-      if (!clean && V.drawing) { await commitDrawing(); V.drawing = false; if (V.tool !== 'read') setTool(V.tool); }
-      src = !clean && (V.dirty || V.bmDirty) && V.doc ? await realLines(await V.doc.saveDocument(), file.id) : V.bytes;
-    } else src = SP.bytes || await getPdfBytes(file);
-    let bytes = await pagesPdf(src, r.from, r.to);
-    if (clean) bytes = (await cleanPdf(bytes)).bytes;
-    const pr = await spPrintedRange(r), name = spName(r, pr);
+    o.src = await prSrc(file, clean);
+    if (my !== SP.tok) return;
+    const bytes = await exMake(o);
+    if (my !== SP.tok) return;
+    const pr = r.from === 1 && r.to === SP.N ? null : await spPrintedRange(r), name = spName(r, pr, o);
     spBusy(btn, false);
     closeSheet();
     if (download) { openIn(bytes, name, null, null, 'download'); return; }
@@ -8625,15 +8608,17 @@ async function spGo(download) {
     // (As prepareShare: soon enough after the click, the share sheet at once.)
     if (performance.now() - t0 < (window.LIBLANDE_SHARE_WAIT == null ? 800 : window.LIBLANDE_SHARE_WAIT)) openIn(bytes, name, null, null, mail, ready); else ready();
   } catch (err) {
+    if (my !== SP.tok) return;
     spBusy(btn, false);
     sheetMsg('Couldn\u2019t make the PDF: ' + errText(err), true);
   }
 }
 $('#sheetBody').addEventListener('click', ev => {
   if (!sheet || sheet.mode !== 'pages') return;
-  if (ev.target.closest('[data-sp-dl]')) { ev.preventDefault(); spGo(true); return; }
+  if (ev.target.closest('[data-sp-dl]')) { ev.preventDefault(); spGo('download'); return; }
+  if (ev.target.closest('[data-sp-sh]')) { ev.preventDefault(); spGo('share'); return; }
   const c = ev.target.closest('[data-sp-clean]');
-  if (c) { SP.clean = c.dataset.spClean === '1'; if (SP.print) prOpts({ clean: SP.clean }); else store.set('spClean', SP.clean); spSegs(); spShow(); return; }
+  if (c) { SP.clean = c.dataset.spClean === '1'; prOpts({ clean: SP.clean }); spSegs(); spShow(); return; }
   const cm = ev.target.closest('[data-pr-cm]');
   if (cm) { prOpts({ cm: cm.dataset.prCm }); spSegs(); spShow(); return; }
   const set = (a, b) => { $('#spFrom').value = a; $('#spTo').value = b; SP.swapped = false; spShow(); };
@@ -8644,7 +8629,7 @@ $('#sheetBody').addEventListener('click', ev => {
 });
 $('#sheetBody').addEventListener('input', ev => { if (sheet && sheet.mode === 'pages' && /^sp(From|To)$/.test(ev.target.id)) { SP.swapped = false; spShow(); } });
 $('#sheetBody').addEventListener('change', ev => {
-  if (!sheet || sheet.mode !== 'pages' || !SP.print) return;
+  if (!sheet || sheet.mode !== 'pages') return;
   if (ev.target.id === 'prRep') { prOpts({ rep: ev.target.checked }); spShow(); }
   else if (ev.target.id === 'prNotes') { prOpts({ notes: ev.target.checked }); spShow(); }
 });
@@ -8663,20 +8648,29 @@ $('#sheetBody').addEventListener('change', ev => {
 const PR = { tok: 0, urls: [], root: null, timer: 0 };
 // (The last choices, kept.)
 function prOpts(set) {
-  const o = Object.assign({ clean: false, cm: 'margin', rep: true, notes: false }, store.get('printOpts', {}));
-  if (set) { Object.assign(o, set); store.set('printOpts', o); }
+  const k = SP.optKey || 'printOpts', o = Object.assign({ clean: false, cm: 'margin', rep: true, notes: false }, store.get(k, {}));
+  if (set) { Object.assign(o, set); store.set(k, o); }
   return o;
 }
 // What will come out, said under the choices.
-function prSum(r, n) {
+function prSum(r, n, pr) {
   const po = prOpts(), parts = [];
   if (SP.prRep && po.rep) parts.push('the report first');
   if (!SP.clean && po.cm === 'margin') parts.push('comments in the margin');
   if (!SP.clean && po.cm === 'end') parts.push('comments after');
   if (SP.prNotes && po.notes) parts.push('notes after');
   $('#spSum').innerHTML = `<span class="sp-txt"><b>${n.toLocaleString()} ${n === 1 ? 'page' : 'pages'}</b>, ${SP.clean ? 'clean' : 'with your marks'}` +
-    (parts.length ? '<br><span class="sp-fn">' + esc(parts.join(', ').replace(/^./, c => c.toUpperCase())) + '</span>' : '') + '</span>';
+    (parts.length ? '<br><span class="sp-fn">' + esc(parts.join(', ').replace(/^./, c => c.toUpperCase())) + '</span>' : '') +
+    (gs ? '<br><span class="sp-fn">' + esc(spName(r, r.from === 1 && r.to === SP.N ? null : pr, { rep: SP.prRep && po.rep ? SP.prRep : null })) + '</span>' : '') + '</span>';
   spNote('');
+}
+// The PDF as it is now: in the reader, your marks saved or not.
+async function prSrc(file, clean) {
+  if (SP.here && V.file && V.file.id === file.id && V.bytes) {
+    if (!clean && V.drawing) { await commitDrawing(); V.drawing = false; if (V.tool !== 'read') setTool(V.tool); }
+    return !clean && (V.dirty || V.bmDirty) && V.doc ? realLines(await withBookmarks(await V.doc.saveDocument()), file.id) : V.bytes;
+  }
+  return SP.bytes || getPdfBytes(file);
 }
 async function prGo(r) {
   const file = SP.file, clean = SP.clean, po = prOpts(), my = SP.tok;
@@ -8684,11 +8678,7 @@ async function prGo(r) {
   const btn = $('#sheetBody .sheet-go[type="submit"]');
   spBusy(btn, true);
   try {
-    // (As Share's: the marks as they are now, saved or not.)
-    if (SP.here && V.file && V.file.id === file.id && V.bytes) {
-      if (!clean && V.drawing) { await commitDrawing(); V.drawing = false; if (V.tool !== 'read') setTool(V.tool); }
-      o.src = !clean && (V.dirty || V.bmDirty) && V.doc ? await realLines(await withBookmarks(await V.doc.saveDocument()), file.id) : V.bytes;
-    } else o.src = SP.bytes || await getPdfBytes(file);
+    o.src = await prSrc(file, clean);
   } catch (err) {
     if (my !== SP.tok) return;
     spBusy(btn, false);
@@ -8821,6 +8811,99 @@ async function prRun(o) {
     if (doc) closePdf(doc).catch(() => {});
   }
 }
+// Download and Share...: a real PDF, made with pdf-lib. The pages chosen
+// (clean, or with your marks, which stay PDF comments); comments written
+// out: numbers on the marks and, in the margin, a wider page with each
+// comment beside its mark (what doesn't fit, and a turned page's, listed
+// after), or all listed after the pages; a draft's report before, notes
+// after.
+async function exMake(o) {
+  let bytes = o.r.from === 1 && o.r.to === o.N ? o.src : await pagesPdf(o.src, o.r.from, o.r.to);
+  if (o.clean) bytes = (await cleanPdf(bytes)).bytes;
+  let marks = [];
+  if (o.cm !== 'no') {
+    const pj = await openPdf(await loadPdfJs(), { data: bytes.slice(0) }).promise;
+    try { marks = ((await collectMarks(pj, null)) || []).filter(m => String(m.note || '').trim()); } finally { closePdf(pj).catch(() => {}); }
+    marks.forEach((m, i) => { m.n = i + 1; });
+  }
+  const page = m => o.label(m.page + o.r.from - 1);
+  let listed = [], head = '';
+  if (marks.length) {
+    const P = await loadPdfLib(), doc = await pdfLibOpen(bytes);
+    const F = await doc.embedFont(P.StandardFonts.Helvetica), FB = await doc.embedFont(P.StandardFonts.HelveticaBold);
+    const ink = P.rgb(0.478, 0.361, 0), black = P.rgb(0, 0, 0);
+    doc.getPages().forEach((pg, i) => {
+      const on = marks.filter(m => m.page === i + 1);
+      if (!on.length) return;
+      const box = pg.getCropBox(), k = Math.max(0.7, Math.min(1.6, Math.min(box.width, box.height) / 612));
+      // (Each number at its mark's top right corner, inside the page.)
+      const badges = () => on.forEach(m => {
+        if (!m.rect) return;
+        const t = String(m.n), sz = 8 * k, w = FB.widthOfTextAtSize(t, sz) + 4 * k, h = 10.5 * k;
+        const x = Math.max(box.x, Math.min(box.x + box.width - w, Math.max(m.rect[0], m.rect[2]) - w * 0.3));
+        const y = Math.max(box.y, Math.min(box.y + box.height - h, Math.max(m.rect[1], m.rect[3]) - h * 0.4));
+        pg.drawRectangle({ x, y, width: w, height: h, color: P.rgb(1, 0.953, 0.769), borderColor: ink, borderWidth: 0.5 });
+        pg.drawText(t, { x: x + 2 * k, y: y + 2.6 * k, size: sz, font: FB, color: black });
+      });
+      if (o.cm !== 'margin' || pg.getRotation().angle % 360) { badges(); if (o.cm === 'margin') listed.push(...on); return; }
+      // (The page made wider at the right, the page itself and its marks
+      // as they were; each comment level with its mark, else just below
+      // the one before.)
+      const extra = Math.round(Math.max(200, box.width * 0.5)), right = box.x + box.width, mb = pg.getMediaBox();
+      pg.setMediaBox(mb.x, mb.y, Math.max(mb.x + mb.width, right + extra) - mb.x, mb.height);
+      pg.setCropBox(box.x, box.y, box.width + extra, box.height);
+      ['TrimBox', 'BleedBox', 'ArtBox'].forEach(b => pg.node.delete(P.PDFName.of(b)));
+      pg.drawRectangle({ x: right, y: box.y, width: extra, height: box.height, color: P.rgb(1, 1, 1) });
+      pg.drawLine({ start: { x: right, y: box.y }, end: { x: right, y: box.y + box.height }, thickness: 0.5, color: P.rgb(0.75, 0.75, 0.75) });
+      const sz = 8.5 * k, ld = sz * 1.3, x0 = right + 14 * k, width = extra - 26 * k, foot = box.y + 18 * k;
+      let below = box.y + box.height - 18 * k;
+      for (let j = 0; j < on.length; j++) {
+        const m = on[j], num = m.n + '  ', nw = FB.widthOfTextAtSize(num, sz);
+        const lines = pdfWrap(String(m.note).trim(), F, sz, width - nw), h = lines.length * ld;
+        // (Level with its mark; near the foot, up as far as it must, but
+        // not over the comment before it.)
+        let top = Math.min(m.rect ? Math.max(m.rect[1], m.rect[3]) : below, below);
+        if (top - h < foot) top = Math.min(below, foot + h);
+        if (top - h < foot) { listed.push(...on.slice(j)); break; }
+        pg.drawLine({ start: { x: x0 - 6 * k, y: top }, end: { x: x0 - 6 * k, y: top - h + 2 * k }, thickness: 1.5 * k, color: P.rgb(0.886, 0.761, 0) });
+        pg.drawText(num, { x: x0, y: top - sz, size: sz, font: FB, color: ink });
+        lines.forEach((l, li) => pg.drawText(l, { x: x0 + nw, y: top - sz - li * ld, size: sz, font: F, color: black }));
+        below = top - h - 5 * k;
+      }
+      badges();
+    });
+    bytes = await doc.save();
+    if (o.cm === 'end') { listed = marks; head = 'Comments'; } else head = 'More comments';
+  }
+  const item = m => `<p><b>p. ${esc(page(m))}, ${m.n}.</b> ${esc(String(m.note).trim())}</p>` +
+    (m.text ? `<blockquote><p><i>\u201c${esc(m.text.length > 240 ? m.text.slice(0, 240) + '\u2026' : m.text)}\u201d</i></p></blockquote>` : '');
+  let back = listed.length ? `<h3>${head}</h3>` + listed.map(item).join('') : '';
+  if (o.notes) back += `<h3>Notes</h3>` + mdToHtml(notesPlain(notesOf(o.notes)));
+  if (!back && !o.rep) return bytes;
+  return aroundPdf(o.rep ? await rpPdfBytes(o.rep) : null, bytes, back ? await htmlPdfBytes(back, '') : null);
+}
+// Words in lines of a width, in the letters the PDF's fonts have (lines
+// kept where the text breaks them; a word too long for a line, cut).
+function pdfWrap(text, font, size, width) {
+  const out = [], fits = t => font.widthOfTextAtSize(t, size) <= width;
+  String(text).split('\n').forEach(par => {
+    let line = '';
+    rpWin(par).split(/ +/).forEach(w => {
+      while (w && !fits(w)) {
+        if (line) { out.push(line); line = ''; }
+        let n = w.length - 1;
+        while (n > 1 && !fits(w.slice(0, n))) n--;
+        out.push(w.slice(0, n)); w = w.slice(n);
+      }
+      if (!w) return;
+      const t = line ? line + ' ' + w : w;
+      if (fits(t)) { line = t; return; }
+      out.push(line); line = w;
+    });
+    out.push(line);
+  });
+  return out;
+}
 // (Gone a minute after printing; the next print clears it at once.)
 window.addEventListener('afterprint', () => {
   if (!PR.root) return;
@@ -8837,11 +8920,11 @@ document.addEventListener('keydown', ev => {
   ev.preventDefault();
   if (sheet) return;
   if (!$('#viewer').hidden) {
-    if (V.file) openSharePages(V.entry, V.file, true, true);
+    if (V.file) openSharePages(V.entry, V.file, true);
     return;
   }
   const rev = $('#reviews');
   const e = (!rev || rev.hidden) && state.selKey && BYKEY.get(state.selKey), f = e && (e.files || []).find(x => /\.pdf$/i.test(x.n || ''));
-  if (f) openSharePages(e, f, false, true);
+  if (f) openSharePages(e, f, false);
   else toast(rev && !rev.hidden ? 'Open a draft to print it.' : 'Choose a paper with a PDF to print it.', 3000);
 });

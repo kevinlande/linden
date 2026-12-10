@@ -3408,9 +3408,6 @@ button.rel-title, a.rel-title { cursor: pointer; }
 .sp-ch .menu-list .mi.cur { background: var(--accent-soft); font-weight: 600; }
 .seg.sp-seg { grid-template-columns: repeat(2, minmax(0, 1fr)); width: 240px; max-width: 100%; margin-top: 4px; }
 .sp-sum { display: flex; align-items: center; gap: 10px; margin-top: 14px; min-height: 52px; }
-.sp-thumbs { display: flex; align-items: center; gap: 6px; flex: none; }
-.sp-thumbs canvas { height: 52px; border-radius: 2px; background: #fff; box-shadow: 0 0 0 .5px rgba(0, 0, 0, .25), 0 1px 3px rgba(0, 0, 0, .12); }
-.sp-dots { color: var(--muted); letter-spacing: 2px; }
 .sp-txt { font-size: 13px; line-height: 1.5; min-width: 0; }
 .sp-fn { color: var(--muted); font-size: 12.5px; overflow-wrap: anywhere; }
 #spNote { margin-top: 12px; }
@@ -3422,6 +3419,7 @@ button.rel-title, a.rel-title { cursor: pointer; }
 }
 @media (max-width: 699px) {
   .sheet-head .sp-dl { width: 44px; padding: 0; justify-content: center; }
+  .pr-sheet-mode .sheet-head h2 { font-size: 15px; line-height: 1.15; min-width: 0; }
   .sheet-head .sp-dl span { display: none; }
   .seg.sp-seg { width: 100%; }
 }
@@ -3797,6 +3795,7 @@ button.rel-title, a.rel-title { cursor: pointer; }
 /* ---- Print (reader.js: prRun): the pages and what goes with them, in a
    layer only printing shows. Black on white whatever the theme. */
 .pr-sheet-mode .seg.sp-seg { width: 300px; }
+@media (pointer: coarse) { .pr-sheet-mode .sheet-head .btn { min-height: 44px; } }
 .seg.sp-seg.pr-seg3 { grid-template-columns: repeat(3, minmax(72px, 1fr)); }
 .seg.sp-seg.pr-seg3 button { padding: 0 8px; white-space: nowrap; }
 .pr-sheet-mode .pr-hint { margin: 6px 0 0; color: var(--muted); font-size: 12.5px; }

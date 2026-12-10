@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/pdflib.js'] = '2026-12-10.02';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/pdflib.js'] = '2026-12-10.03';
 // Clean copies: the same PDF with markup annotations (highlights, pen
 // marks, notes, shapes) removed, using pdf-lib. Links and form fields stay.
 // Marks that an app has flattened into the page itself can't be removed.
@@ -130,6 +130,17 @@ async function frontPagesPdf(front, bytes, title) {
   (await out.copyPages(src, src.getPageIndices())).forEach(p => out.addPage(p));
   const t = title || (src.getTitle && src.getTitle());
   if (t) out.setTitle(t);
+  return await out.save();
+}
+// A PDF with pages put before it (a report) and after it (comments, notes):
+// the PDF itself kept as it is (its outline, links and marks), the others'
+// pages added around it.
+async function aroundPdf(front, bytes, back) {
+  const { PDFDocument } = await loadPdfLib();
+  const open = data => PDFDocument.load(data, { updateMetadata: false, throwOnInvalidObject: false });
+  const out = await pdfLibOpen(bytes);
+  if (back) { const b = await open(back); (await out.copyPages(b, b.getPageIndices())).forEach(pg => out.addPage(pg)); }
+  if (front) { const f = await open(front); (await out.copyPages(f, f.getPageIndices())).forEach((pg, i) => out.insertPage(i, pg)); }
   return await out.save();
 }
 // A fresh copy of a PDF whose structure is damaged, rebuilt from its

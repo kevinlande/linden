@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reviews.js'] = '2026-12-10.02';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reviews.js'] = '2026-12-10.03';
 /* ------------------------------------------------------------ Reviews */
 // See docs/reviews-plan.md. A third side of the switch (Reader | Library
 // | Reviews), there when Settings > Reviews is on. Each draft is kept in
@@ -680,18 +680,27 @@ async function rvDraftBytes(x) {
 }
 // (how: 'share', the share sheet (on the Mac too); 'download'; else as
 // openIn does: the share sheet on touch, a download on the Mac.)
-async function rpAnnotated(x, btn, how) {
+// (clean: the draft without your marks, the report still first.)
+async function rpAnnotated(x, btn, how, clean) {
   rpFlush();
   x = x ? RV.items[x.id] || x : RP.id && RV.items[RP.id];
   if (!x) return;
   if (!x.fileId) { toast('This draft has no PDF.', 2500); return; }
   if (btn) btn.disabled = true;
+  const t0 = performance.now();
   try {
-    const bytes = await rvDraftBytes(x);
+    let bytes = await rvDraftBytes(x);
+    if (clean) bytes = (await cleanPdf(bytes)).bytes;
     const out = rpDoc(x, false).empty ? bytes : await frontPagesPdf(await rpPdfBytes(x), bytes, x.title || '');
-    if (how === 'share') openIn(out, rpAnnotName(x), null);
-    else if (how === 'download') openIn(out, rpAnnotName(x), 'application/pdf', null, 'download');
-    else openIn(out, rpAnnotName(x), 'application/pdf');
+    const name = clean ? rpAnnotName(x).replace(/\.pdf$/, ' (clean).pdf') : rpAnnotName(x);
+    // (As prepareShare: soon enough after the click, the share sheet at
+    // once; else "ready", whose click opens it.)
+    if (how === 'share') {
+      const ready = () => showReady('Ready', name, 'Share', () => openIn(out, name, null), null);
+      if (performance.now() - t0 < (window.LIBLANDE_SHARE_WAIT == null ? 800 : window.LIBLANDE_SHARE_WAIT)) openIn(out, name, null, null, null, ready); else ready();
+    }
+    else if (how === 'download') openIn(out, name, 'application/pdf', null, 'download');
+    else openIn(out, name, 'application/pdf');
   } catch (err) { toast('Couldn\u2019t make the annotated PDF: ' + errText(err), 5000); }
   finally { if (btn) btn.disabled = false; }
 }
@@ -736,7 +745,10 @@ function rpBlocks(html) {
   walk(body, 0, false);
   return out.filter(b => b.runs.some(r => r.t.trim()));
 }
-async function rpPdfBytes(x) {
+const rpPdfBytes = x => htmlPdfBytes(rpDoc(x, false).html, rpDoc(x, false).plain.split('\n')[0]);
+// Plain HTML (headings, paragraphs, lists, bold and italic) as Letter
+// pages in Times: the report, and Print or export's comments and notes.
+async function htmlPdfBytes(html, title) {
   const P = await loadPdfLib(), doc = await P.PDFDocument.create();
   const F = {
     r: await doc.embedFont(P.StandardFonts.TimesRoman), b: await doc.embedFont(P.StandardFonts.TimesRomanBold),
@@ -746,7 +758,7 @@ async function rpPdfBytes(x) {
   let page = null, y = 0;
   const newPage = () => { page = doc.addPage([W, H]); pages.push(page); y = H - M; };
   newPage();
-  rpBlocks(rpDoc(x, false).html).forEach(blk => {
+  rpBlocks(html).forEach(blk => {
     const sz = blk.size || 11, ld = Math.round(sz * 1.4), left = M + (blk.indent || 0), hang = blk.hang || 0;
     const toks = [];
     blk.runs.forEach(r => {
@@ -776,7 +788,7 @@ async function rpPdfBytes(x) {
     if (line.length) put();
   });
   if (pages.length > 1) pages.forEach((p, i) => { const s = String(i + 1); p.drawText(s, { x: (W - F.r.widthOfTextAtSize(s, 9)) / 2, y: M / 2, size: 9, font: F.r }); });
-  doc.setTitle(rpDoc(x, false).plain.split('\n')[0]);
+  if (title) doc.setTitle(title);
   doc.setCreator('Linden');
   doc.setProducer('Linden');
   return doc.save();
@@ -975,6 +987,24 @@ function rvSlide(sw, from, to, ms = 240) {
     setTimeout(end, ms + 250);
   });
 }
+
+// Library and Reviews, one for the other: while the switch's thumb
+// slides, the sidebar's lists and the main list go out the way it goes
+// (Reviews is to the right of Library), a short way and fading; the
+// other's come in from the other side. (Not with less motion asked for.)
+const RV_LIB_PANES = () => [$('#groups'), $('#list'), $('#detail')];
+const RV_PANES = () => [$('#rvSide'), $('#reviews .rv-main')];
+function rvPanesOut(els, dir) {
+  if (!motionOK()) return [];
+  return els.filter(el => el && el.offsetParent !== null).map(el => el.animate([{ transform: 'none', opacity: 1 }, { transform: `translateX(${-24 * dir}px)`, opacity: 0 }],
+    { duration: 240, easing: 'cubic-bezier(.4, 0, 1, 1)', fill: 'forwards' }));
+}
+function rvPanesIn(els, dir) {
+  if (!motionOK()) return;
+  els.filter(el => el && el.offsetParent !== null).forEach(el => el.animate([{ transform: `translateX(${24 * dir}px)`, opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 200, easing: EASE }));
+}
+// (The ones gone out put back, once hidden.)
+const rvPanesBack = out => out.forEach(a => a.cancel());
 
 /* ---- the list */
 const RV_COLS = [
@@ -1991,12 +2021,21 @@ document.addEventListener('focusout', ev => { const inp = ev.target.closest && e
   if (!v) return;
   $('#reviewsBtn').addEventListener('click', async () => {
     if (!$('#viewer').hidden) { rvFromReader(); return; }
-    await rvSlide($('#readerPair'), $('#modeLib'), $('#reviewsBtn'));
-    showReviews();
+    const out = rvPanesOut(RV_LIB_PANES(), 1);
+    try { await rvSlide($('#readerPair'), $('#modeLib'), $('#reviewsBtn')); } finally {
+      try { showReviews(); } finally { rvPanesBack(out); }
+    }
+    rvPanesIn(RV_PANES(), 1);
   });
   $('#vReviews').addEventListener('click', rvFromReader);
   const here = () => $('.rv-switch .rv-th.on');
-  $('#rvToLib').addEventListener('click', async () => { await rvSlide($('.rv-switch'), here(), $('#rvToLib')); hideReviews(); });
+  $('#rvToLib').addEventListener('click', async () => {
+    const out = rvPanesOut(RV_PANES(), -1);
+    try { await rvSlide($('.rv-switch'), here(), $('#rvToLib')); } finally {
+      try { hideReviews(); } finally { rvPanesBack(out); }
+    }
+    rvPanesIn(RV_LIB_PANES(), -1);
+  });
   // (The reader opens over Reviews, its switch sliding once, as Read's does.)
   $('#rvToReader').addEventListener('click', () => showViewer());
   $('#rvSettings').addEventListener('click', () => $('#settingsBtn').click());
