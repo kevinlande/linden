@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reader.js'] = '2026-12-09.10';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reader.js'] = '2026-12-10.01';
 /* ------------------------------------------------------------ PDF reader */
 // The reader downloads a paper straight from Google Drive and shows it with
 // PDF.js 5 (the viewer inside Firefox), which draws highlights, pen marks and
@@ -8089,10 +8089,17 @@ $('#vFSideBody').addEventListener('click', ev => {
   if (hit) srchGo(srchRows().indexOf(hit), false);
 });
 // (Its items, as the details' Share menu has them, before Google Drive.)
-$('#vDrive').insertAdjacentHTML('beforebegin', shareItems(k => `data-vshare="${k}"`, true) + '<hr class="mi-sep">');
+$('#vDrive').insertAdjacentHTML('beforebegin', shareItems(k => `data-vshare="${k}"`, true) +
+  // (A draft in Reviews: with your marks and the report as its first pages.)
+  `<div id="vShareRep" hidden><hr class="mi-sep"><div class="mi-row"><button type="button" role="menuitem" class="mi" data-vshare="r0" title="The draft with your marks, and the report as its first page">${ICON.share}<span>Share with the report\u2026</span></button></div>` +
+  `<div class="mi-row"><button type="button" role="menuitem" class="mi" data-vshare="r1" title="The draft with your marks, and the report as its first page">${ICON.download}<span>Download with the report</span></button></div></div>` +
+  '<hr class="mi-sep">');
+// (The draft itself, not a referee's report.)
+const vShareRev = () => { const x = V.entry && !V.entry.referee && V.entry.review; return x && V.file && V.file.id === x.fileId ? x : null; };
 // (Its shortcuts, yours as they are now, each time it opens.)
 $('#vShare').addEventListener('toggle', () => {
   if (!$('#vShare').open) return;
+  $('#vShareRep').hidden = !vShareRev();
   $('#vShare').querySelectorAll('[data-key-hint]').forEach(k => { k.textContent = keyHint(k.dataset.keyHint); });
   $('#vShare').querySelectorAll('[data-key-title]').forEach(b => { b.title = b.getAttribute('aria-label') + ' (' + keyHint(b.dataset.keyTitle) + ')'; });
 });
@@ -8102,6 +8109,13 @@ $('#vShare').addEventListener('click', async ev => {
   $('#vShare').open = false;
   if (!V.file) return;
   if (b.dataset.vshare === 'p0') { openSharePages(V.entry, V.file, true); return; }
+  if (b.dataset.vshare[0] === 'r') {
+    const x = vShareRev();
+    if (!x) return;
+    if (rpDoc(RV.items[x.id] || x, false).empty) { toast('The report is empty so far: Share or Download gives the draft with your marks.', 4000); return; }
+    rpAnnotated(x, null, b.dataset.vshare === 'r0' ? 'share' : 'download');
+    return;
+  }
   const mail = b.dataset.vshare[0] === 'd' ? 'download' : V.entry ? mailOf(V.entry) : null;
   if (b.dataset.vshare[1] === '1') { prepareShare(V.file, true, mail, $('#vShare summary')); return; }
   if (!V.bytes) { toast('The paper is still downloading.', 2000); return; }

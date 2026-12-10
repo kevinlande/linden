@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reviews.js'] = '2026-12-09.10';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reviews.js'] = '2026-12-10.01';
 /* ------------------------------------------------------------ Reviews */
 // See docs/reviews-plan.md. A third side of the switch (Reader | Library
 // | Reviews), there when Settings > Reviews is on. Each draft is kept in
@@ -284,7 +284,6 @@ function rpMount(host, x0) {
     (popped || handheld() ? '' : '<span class="rp-sp"></span>' + mv + fb('pop', 'Pop out', POP_ICON)) + '</div><div class="rp"><div class="rp-tools">' +
     tb('copy', '', ICON.copy, 'Copy', 'Copy the report: formatted (for email or Word) and as plain text (for a journal\u2019s form)') +
     tb('pdf', 'quiet', ICON.download, 'PDF', 'The report as a PDF, to send or upload (never what\u2019s for the editor)') +
-    (!j && x.fileId ? tb('annot', 'quiet', ICON.download, 'Annotated PDF', 'The draft with your marks, and the report as its first page') : '') +
     tb('cite', 'quiet', RP_CITE_ICON, 'Cite', 'Cite a work: its citation where you\u2019re writing, and the work in the References') +
     '<span class="rn-state rp-state" aria-live="polite" data-ok>Saved</span></div>' +
     '<div class="rp-cite" hidden><input type="search" placeholder="A title or author: your library, or online" aria-label="Find a work to cite" autocomplete="off" spellcheck="false"><div class="rp-cite-list"></div></div>';
@@ -492,7 +491,7 @@ document.addEventListener('click', ev => {
     return;
   }
   const b = ev.target.closest('[data-rp]');
-  if (b) { const w = b.dataset.rp; if (w === 'cite') rpCiteOpen(); else if (w === 'pdf') rpPdf(); else if (w === 'annot') rpAnnotated(null, b); else rpCopy(w === 'copyEd'); return; }
+  if (b) { const w = b.dataset.rp; if (w === 'cite') rpCiteOpen(); else if (w === 'pdf') rpPdf(); else rpCopy(w === 'copyEd'); return; }
   const un = ev.target.closest('[data-rp-unref]'), x = RP.id && RV.items[RP.id];
   if (un && x) {
     const cites = Object.assign({}, (x.report && x.report.cites) || {});
@@ -679,7 +678,9 @@ async function rvDraftBytes(x) {
   }
   return getPdfBytes({ id: x.fileId, n: x.fileName || '' });
 }
-async function rpAnnotated(x, btn) {
+// (how: 'share', the share sheet (on the Mac too); 'download'; else as
+// openIn does: the share sheet on touch, a download on the Mac.)
+async function rpAnnotated(x, btn, how) {
   rpFlush();
   x = x ? RV.items[x.id] || x : RP.id && RV.items[RP.id];
   if (!x) return;
@@ -688,7 +689,9 @@ async function rpAnnotated(x, btn) {
   try {
     const bytes = await rvDraftBytes(x);
     const out = rpDoc(x, false).empty ? bytes : await frontPagesPdf(await rpPdfBytes(x), bytes, x.title || '');
-    openIn(out, rpAnnotName(x), 'application/pdf');
+    if (how === 'share') openIn(out, rpAnnotName(x), null);
+    else if (how === 'download') openIn(out, rpAnnotName(x), 'application/pdf', null, 'download');
+    else openIn(out, rpAnnotName(x), 'application/pdf');
   } catch (err) { toast('Couldn\u2019t make the annotated PDF: ' + errText(err), 5000); }
   finally { if (btn) btn.disabled = false; }
 }
@@ -1162,7 +1165,7 @@ function rvRenderDetail() {
   const rep = mi('copyrep', ICON.copy, 'Copy the report', 'Copy the report: formatted (for email or Word) and as plain text (for a journal\u2019s form)') +
     (x.kind === 'peer' ? mi('copyed', ICON.copy, 'Copy for the editor', 'Your recommendation and what\u2019s for the editor only') : '') +
     mi('pdfrep', ICON.download, 'PDF of the report', 'The report as a PDF (never what\u2019s for the editor)') +
-    (x.fileId && !j ? mi('annot', ICON.download, 'Annotated PDF', 'The draft with your marks, and the report as its first page') : '');
+    (x.fileId && !j ? mi('annot', ICON.download, 'PDF with the report', 'The draft with your marks, and the report as its first page') : '');
   const more = (x.fileId ? '<div class="menu-head">PDF in LibLande \u203a Reviews \u203a ' + esc(rvFolderName(x.kind)) + '</div>' : mi('attach', ICON.clip, 'Attach a PDF\u2026')) +
     '<button type="button" role="menuitem" class="mi mi-danger" data-rv-act="remove">' + ICON.trash + '<span>Remove from Reviews</span></button>';
   h += '</div><aside class="d-side rv-det-r">' +
@@ -1568,7 +1571,7 @@ function rvRowMenu(x, at) {
   const items = [{ head: x.title || 'Untitled draft' }]
     .concat(x.fileId ? [{ k: 'read', icon: ICON.read, title: 'Read' }] : [{ k: 'attach', icon: ICON.clip, title: 'Attach a PDF\u2026' }])
     .concat([{ k: 'copyrep', icon: ICON.copy, title: 'Copy the report' }, { k: 'pdfrep', icon: ICON.download, title: 'PDF of the report' }])
-    .concat(x.fileId && !j ? [{ k: 'annot', icon: ICON.download, title: 'Annotated PDF' }] : [])
+    .concat(x.fileId && !j ? [{ k: 'annot', icon: ICON.download, title: 'PDF with the report' }] : [])
     .concat([{ k: 'done', icon: RV_ARCH_ICON, title: x.done ? 'Take out of the Archive' : 'Archive' }])
     .concat(rvGroups().length ? [{ head: 'Groups' }].concat(rvGroups().map(g => ({ k: 'g:' + g.id, icon: ICON.folder, title: g.name, check: (x.groups || []).includes(g.id) }))) : [])
     .concat([{ head: '' }, { k: 'remove', icon: ICON.trash, title: 'Remove from Reviews', danger: true }]);
