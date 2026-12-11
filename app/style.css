@@ -1343,7 +1343,6 @@ button.fileicon { border: 0; background: none; cursor: pointer; }
 /* (A draft's report: its sections written as notes are.) */
 .rp { display: flex; flex-direction: column; gap: 10px; padding: 10px 12px 16px; }
 .rp-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.rp-tools .rp-state { margin-left: auto; }
 .rp-dec { display: flex; align-items: center; gap: 8px; font: 600 11px var(--ui); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
 .rp-dec select { font: 13px var(--ui); letter-spacing: 0; text-transform: none; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 7px; padding: 3px 6px; min-height: 30px; }
 .rp-sec h4 { margin: 4px 0 4px; font: 600 11px var(--ui); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
@@ -2284,6 +2283,16 @@ a.ms-ib { text-decoration: none; }
 .v-side-tabs button[aria-selected="true"] { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
 /* (Three groups: getting around the paper; your marks and notes; about it.) */
 .v-side-sep { flex: none; align-self: center; width: 1px; height: 16px; margin: 0 3px; background: var(--line); }
+/* A tab of another width: the edge slides, and the page beside it
+   (SIDE.width in reader.js). Wider 220ms ease-out, narrower 180ms; the
+   tab's content keeps the width it ends at (clipped on the way) and fades
+   in. Not while the edge is dragged; none with Reduce motion. */
+.viewer.side-anim .v-side { overflow: hidden; transition: width .22s cubic-bezier(.2, .8, .2, 1); }
+.viewer.side-anim.side-open .v-scroll, .viewer.side-anim.side-open .v-peek { transition: left .22s cubic-bezier(.2, .8, .2, 1); }
+.viewer.side-anim.side-shrink .v-side, .viewer.side-anim.side-shrink.side-open .v-scroll, .viewer.side-anim.side-shrink.side-open .v-peek { transition-duration: .18s; transition-timing-function: cubic-bezier(.4, 0, .6, 1); }
+.viewer.side-anim .v-side > :not(.v-side-grip) { --side-w: var(--side-to); width: var(--side-to); }
+.viewer.side-anim .v-side-body { animation: thumbIn .16s ease-out; }
+@media (prefers-reduced-motion: reduce) { .viewer.side-anim .v-side, .viewer.side-anim .v-scroll, .viewer.side-anim .v-peek { transition: none; } .viewer.side-anim .v-side-body { animation: none; } }
 .v-side-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
 .v-side-note { margin: 0; padding: 14px; font-size: 13px; line-height: 1.45; color: var(--muted); }
 /* Citation: the paper's entry, to read and copy. */
@@ -3528,7 +3537,12 @@ button.rel-title, a.rel-title { cursor: pointer; }
 @media (max-width: 699px) { .rv-tab:not([aria-selected="true"]) { display: none; } }
 /* (The report: the notes' toolbar over it, kept in view.) */
 .rp-fmt { position: sticky; top: 0; z-index: 2; }
-.rp-fmt .rp-sp { flex: 1; }
+/* The report's toolbar: Saved as a dot when narrow, as the notes'. */
+.rp-fmt { container: rpf / inline-size; }
+@container rpf (max-width: 420px) {
+  .rp-fmt .rn-state[data-ok] { font-size: 0; padding: 0 8px; }
+  .rp-fmt .rn-state[data-ok]::before { content: ''; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); opacity: .7; }
+}
 .rp-tools .btn { display: inline-flex; align-items: center; gap: 5px; }
 .rp-tools .btn .i { width: 15px; height: 15px; flex: none; }
 /* Insert all: over the highlights to insert, under their chips. */

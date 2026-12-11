@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reviews.js'] = '2026-12-11.07';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reviews.js'] = '2026-12-11.08';
 /* ------------------------------------------------------------ Reviews */
 // See docs/reviews-plan.md. A third side of the switch (Reader | Library
 // | Reviews), there when Settings > Reviews is on. Each draft is kept in
@@ -329,10 +329,11 @@ function rpMount(host, x0) {
   const mv = at && !handheld() ? fb('move', RN_MOVE[at === 'bottom' ? 'side' : 'bottom'][0].replace('your notes', 'the report'), RN_MOVE[at === 'bottom' ? 'side' : 'bottom'][1]) : '';
   const tb = (k, cls, icon, label, title) => '<button type="button" class="btn ' + cls + '" data-rp="' + k + '" title="' + esc(title) + '">' + icon + '<span>' + label + '</span></button>';
   let h = '<div class="rn-tools rp-fmt">' + NV_TOP(fb, '<span class="rn-sep"></span>') + NV_LISTS(fb, fi) + NV_CITE() +
-    (popped || handheld() ? '' : '<span class="rp-sp"></span>' + mv + fb('pop', 'Pop out', POP_ICON)) + '</div><div class="rp"><div class="rp-tools">' +
+    // (Saved at the right, before where it goes, as in the notes.)
+    '<span class="rn-state rp-state" aria-live="polite" data-ok>Saved</span>' +
+    (popped || handheld() ? '' : mv + fb('pop', 'Pop out', POP_ICON)) + '</div><div class="rp"><div class="rp-tools">' +
     tb('copy', '', ICON.copy, 'Copy', 'Copy the report: formatted (for email or Word) and as plain text (for a journal\u2019s form)') +
-    tb('pdf', 'quiet', ICON.download, 'PDF', 'The report as a PDF, to send or upload (never what\u2019s for the editor)') +
-    '<span class="rn-state rp-state" aria-live="polite" data-ok>Saved</span></div>' ;
+    tb('pdf', 'quiet', ICON.download, 'PDF', 'The report as a PDF, to send or upload (never what\u2019s for the editor)') + '</div>';
   // (A later round or version: your last report on it, folded, read only;
   // a point ticked off as addressed (kept with that one, never copied).)
   if (prev && rpHasText(rpBody(prev))) h += '<details class="rp-prev"' + (RP.prevOpen ? ' open' : '') + '><summary>' + ICON.chev + '<span>Your ' + (rvStepWord(prev.kind) === 'round' ? 'round ' : 'feedback on version ') + esc(rvStepNo(prev)) + (rvStepWord(prev.kind) === 'round' ? ' report' : '') +

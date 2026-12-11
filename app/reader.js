@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reader.js'] = '2026-12-11.07';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reader.js'] = '2026-12-11.08';
 /* ------------------------------------------------------------ PDF reader */
 // The reader downloads a paper straight from Google Drive and shows it with
 // PDF.js 5 (the viewer inside Firefox), which draws highlights, pen marks and
@@ -6357,16 +6357,31 @@ $('#vSideBtn').addEventListener('click', () => toggleSide());
   const grip = $('#vSideGrip'), viewer = $('#viewer'), SIDE_W = 200;
   const clamp = w => Math.round(Math.max(160, Math.min(w, Math.max(160, Math.min(480, window.innerWidth * 0.5)))));
   const set = w => { const c = clamp(w); viewer.style.setProperty('--side-w', c + 'px'); grip.setAttribute('aria-valuenow', c); grip.setAttribute('aria-valuetext', c + ' pixels wide'); return c; };
-  // (Notes keep a width of their own: wider, to write in.)
-  // (Notes and Related wider, each its own width.)
-  const wide = () => SIDE.tab === 'related';
-  const writes = () => SIDE.tab === 'notes' || SIDE.tab === 'report';
-  const key = () => writes() ? 'notesSideW' : wide() ? 'relSideW' : 'sideW', usual = () => writes() ? 380 : wide() ? 320 : SIDE_W;
+  // (Two widths: narrow for Pages, Contents and Bookmarks; wide, to read
+  // and write in, for Notes, the Report, Citation, Annotations and
+  // Related, one width kept for them all, so going between them doesn't
+  // move the page.)
+  const wide = () => ['notes', 'report', 'info', 'marks', 'related'].includes(SIDE.tab);
+  const key = () => wide() ? 'notesSideW' : 'sideW', usual = () => wide() ? 380 : SIDE_W;
   const done = w => { store.set(key(), w); refit(); placePalette(); railSoon(); thumbsResized(); };
   set(store.get(key(), usual()));
+  // (A tab of another width, as Pages to Notes: the edge slides there,
+  // the page beside it with it, and the pages refit once it's there. The
+  // tab's content is laid out at the width it ends at, so it never
+  // rewraps on the way; with Reduce motion, at once.)
+  let anim = 0;
   SIDE.width = () => {
-    const was = viewer.style.getPropertyValue('--side-w'), now = set(store.get(key(), usual())) + 'px';
-    if (was !== now && sideOpen() && !sidePhone()) { refit(); placePalette(); railSoon(); }
+    const was = viewer.style.getPropertyValue('--side-w'), now = clamp(store.get(key(), usual())) + 'px';
+    if (was === now || !sideOpen() || sidePhone()) { set(parseFloat(now)); return; }
+    const after = () => { anim = 0; viewer.classList.remove('side-anim', 'side-shrink'); refit(); placePalette(); railSoon(); };
+    clearTimeout(anim);
+    if (!was || matchMedia('(prefers-reduced-motion: reduce)').matches) { set(parseFloat(now)); after(); return; }
+    // (The slide turned on at the width it's at, then the new width set.)
+    viewer.style.setProperty('--side-to', now);
+    viewer.classList.toggle('side-shrink', parseFloat(now) < parseFloat(was));
+    viewer.classList.remove('side-anim'); void viewer.offsetWidth; viewer.classList.add('side-anim');
+    set(parseFloat(now));
+    anim = setTimeout(after, 240);
   };
   let drag = null, frame = 0;
   grip.addEventListener('pointerdown', ev => {
@@ -6376,6 +6391,8 @@ $('#vSideBtn').addEventListener('click', () => toggleSide());
     drag = { id: ev.pointerId, left: $('#vSide').getBoundingClientRect().left, w: $('#vSide').offsetWidth };
     try { grip.setPointerCapture(ev.pointerId); } catch (err) { /* fine without */ }
     grip.classList.add('dragging');
+    // (Dragged as it slides: it goes where it's dragged at once.)
+    clearTimeout(anim); anim = 0; viewer.classList.remove('side-anim', 'side-shrink');
     viewer.classList.add('side-sizing');
   });
   grip.addEventListener('pointermove', ev => {
