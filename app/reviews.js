@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reviews.js'] = '2026-12-11.06';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reviews.js'] = '2026-12-11.07';
 /* ------------------------------------------------------------ Reviews */
 // See docs/reviews-plan.md. A third side of the switch (Reader | Library
 // | Reviews), there when Settings > Reviews is on. Each draft is kept in
@@ -121,7 +121,7 @@ const toNotesWord = () => (rpShown() ? 'Add to report' : 'Add to notes');
 const rvTabStep = (x, i) => rvLineOf(x).length > 1 ? '<button type="button" class="v-tab-rd" data-ptab-rd="' + i + '" aria-haspopup="menu" aria-expanded="false" title="Its ' + rvStepWord(x.kind) + 's">' + esc(rvStepChip(x)) + ICON.chev + '</button>' : '';
 // The menu: each one (a tap opens it in this tab; New tab, or a
 // Cmd-click, in a tab of its own); then New round (or version).
-function rvTabRounds(x, btn) {
+function rvTabRounds(x, btn, at) {
   if (RVM.el && RVM.el.id === 'rvRoundsMenu') { rvMenuClose(); return; }
   const line = rvLineOf(x), word = rvStepWord(x.kind), Word = word[0].toUpperCase() + word.slice(1);
   const items = [{ head: x.title || 'Untitled draft' }].concat(line.map(y => {
@@ -136,7 +136,7 @@ function rvTabRounds(x, btn) {
     if (!y || y === x) return;
     if (!y.fileId || y.trashed) { toast(Word + ' ' + rvStepNo(y) + ' has no PDF.', 3000); return; }
     const e = rvEntry(y);
-    if (side) openPaper(e, e.files[0]); else replacePaperTab(e, e.files[0]);
+    if (side) openPaper(e, e.files[0]); else replacePaperTab(e, e.files[0], at);
   }, { btn, cls: 'rv-rounds-menu' });
 }
 const rvTabDot = x => '<span class="v-tab-rv ' + (RV_KINDS[x.kind] || RV_KINDS.colleague).cls + '" aria-hidden="true"></span>';
@@ -153,7 +153,7 @@ function rvOpen(x) {
 // Reviews was asked for. Says whether it's there.)
 function rvAfterReader() {
   if ($('#reviews').hidden) return false;
-  if (RV.back || (V.entry && V.entry.review)) return true;
+  if (!RV.toLib && (RV.back || (V.entry && V.entry.review))) return true;
   hideReviews();
   return false;
 }
@@ -447,10 +447,10 @@ const rpAddrKey = el => String(el.textContent || '').replace(/\s+/g, ' ').trim()
 function rpPrevFill(host) {
   const box = host.querySelector('[data-rp-prev]'), y = box && RV.items[box.dataset.rpPrev];
   if (!y) return;
-  box.innerHTML = mdToHtml(rpBody(y));
+  box.innerHTML = '<p class="rp-prev-hint">Tap a point to mark it addressed.</p>' + mdToHtml(rpBody(y));
   const done = new Set(y.addressed || []);
   box.querySelectorAll('li, p').forEach(el => {
-    if (el.tagName === 'P' && el.closest('li')) return;
+    if ((el.tagName === 'P' && el.closest('li')) || el.classList.contains('rp-prev-hint')) return;
     if (!rpAddrKey(el)) return;
     el.classList.add('rp-pt');
     el.setAttribute('role', 'button');
@@ -488,7 +488,7 @@ async function rpMarks() {
     try { labels = await doc.getPageLabels(); } catch (err) { labels = null; }
     if (!box.isConnected) return;
     RP.marks = { marks, labels };
-    box.innerHTML = marks.length ? nvMarksHTML(RP.marks, true) : '<p class="nv-none">No saved highlights or notes yet.</p>';
+    box.innerHTML = marks.length ? nvMarksHTML(RP.marks, true) : '<p class="nv-none">No highlights or comments saved in the PDF yet.</p>';
   } catch (err) { if (box.isConnected) box.innerHTML = '<p class="nv-none">Couldn\u2019t read them: ' + esc(errText(err)) + '</p>'; }
 }
 function rpPutMarks(marks, labels, what) {
@@ -1062,7 +1062,7 @@ function rvAskDone() {
 function rvSwitch() {
   const on = reviewsOn(), n = rvLive().filter(rvSoon).length;
   ['#reviewsBtn', '#vReviews'].forEach(s => { const b = $(s); if (b) b.hidden = !on; });
-  ['#reviewsCt', '#rvReviewsCt'].forEach(s => { const ct = $(s); if (ct) ct.textContent = on && n ? String(n) : ''; });
+  ['#reviewsCt', '#rvReviewsCt', '#vReviewsCt'].forEach(s => { const ct = $(s); if (ct) ct.textContent = on && n ? String(n) : ''; });
   const lbl = n ? 'Reviews (' + n + ' due within a week)' : 'Reviews';
   ['#reviewsBtn', '#vReviews'].forEach(s => { const b = $(s); if (b) { b.title = lbl; b.setAttribute('aria-label', lbl); } });
   if (!on && !$('#reviews').hidden) hideReviews();
@@ -1729,7 +1729,11 @@ function rvLineBack(was) {
 function rvRenumber(line) {
   const l = rvLive().filter(y => y.line === line).sort((a, b) => rvLineOrder(a) - rvLineOrder(b));
   if (l.length < 2) { l.forEach(y => rvSet(y, { line: undefined, lineAt: undefined })); return; }
-  l.forEach((y, i) => { if (rvJournal(y.kind) && y.round !== String(i + 1)) rvSet(y, { round: String(i + 1) }); });
+  // (A journal's rounds as you typed them, if they go up in order (2, 3
+  // when you didn't have round 1); otherwise numbered from 1.)
+  const j = l.filter(y => rvJournal(y.kind)), nums = j.map(y => parseInt(y.round, 10));
+  if (nums.every((n, i) => n > 0 && (i === 0 || n > nums[i - 1]))) return;
+  j.forEach((y, i) => { if (y.round !== String(i + 1)) rvSet(y, { round: String(i + 1) }); });
 }
 // moved (and its line, if it's in one) joined to target's line: after its
 // latest, or (earlier) before its first. Said, with Undo and the other way.
@@ -1871,17 +1875,25 @@ function rvAct(k, x) {
 // A line archived (or taken out) as one: its latest said, with Undo; the
 // earlier ones with it, quietly.
 function rvDoneLine(x, on) {
-  const line = rvLineOf(x);
-  line.filter(y => y !== x && !!y.done !== on).forEach(y => rvDone(y, on, true));
-  return rvDone(RV.items[x.id] || x, on);
+  const others = rvLineOf(x).filter(y => y !== x && !!y.done !== on);
+  Promise.all(others.map(y => rvDone(y, on, true))).catch(err => toast('Couldn\u2019t move an earlier one\u2019s PDF: ' + errText(err), 5000));
+  return rvDone(RV.items[x.id] || x, on, false, others.map(y => y.id));
 }
 // Archived (or taken out), with Undo.
-function rvDone(x, on, quiet) {
+function rvDone(x, on, quiet, also) {
   // (Settings > Reviews: a journal draft archived, its PDFs go to the Trash;
   // taken out of the Archive, they come back first, so a draft in your
   // reviews never has its PDF in the Trash.)
   const trash = on && rvArchiveTrash() && rvJournal(x.kind) && rvPdfsOf(x).length > 0 && !x.trashed;
-  const undo = { label: 'Undo', run: async () => { await going; const y = RV.items[x.id]; if (!y) return; await rvDone(y, !on, true); RV.sel = x.id; rvRender(); } };
+  const undo = { label: 'Undo', run: async () => {
+    await going;
+    const y = RV.items[x.id];
+    if (!y) return;
+    await rvDone(y, !on, true);
+    // (Its line's others, archived with it, back with it.)
+    for (const id of also || []) { const z = RV.items[id]; if (z && !!z.done === on) await rvDone(z, !on, true); }
+    RV.sel = x.id; rvRender();
+  } };
   let going;
   if (on) {
     rvSet(x, { done: Date.now() });
@@ -2071,7 +2083,7 @@ function rvSearch(on) {
   else $('#rvList').focus({ preventScroll: true });
 }
 // (A hold on a touch screen: its timer, where, and whether it came.)
-const RVH = { t: 0, x: 0, y: 0, held: false };
+const RVH = { held: false };
 const RVD = { id: null };
 // The row a draft would join marked, and what dropping it there does said
 // (at the top, as the library's).
@@ -2084,7 +2096,7 @@ function rvJoinMark(r, target, moved) {
   r.classList.add('join-on');
   const word = rvStepWord(target.kind), n = rvLineOf(target).length + 1;
   hint.dataset.rv = '1';
-  hint.textContent = 'Drop to make it ' + word + ' ' + (rvJournal(target.kind) ? n : n) + ' of \u201c' + (rvLineOf(target)[0].title || 'Untitled draft') + '\u201d';
+  hint.textContent = 'Drop to make it ' + word + ' ' + n + ' of \u201c' + (rvLineOf(target)[0].title || 'Untitled draft') + '\u201d';
   hint.hidden = false;
 }
 // On a touch screen, as the library's rows: hold a draft, then drag it onto
@@ -2351,7 +2363,18 @@ document.addEventListener('focusout', ev => { const inp = ev.target.closest && e
     rvPanesIn(RV_LIB_PANES(), -1);
   });
   // (The reader opens over Reviews, its switch sliding once, as Read's does.)
-  $('#rvToReader').addEventListener('click', () => showViewer());
+  // (As the library's Reader: its count lists the open papers.)
+  $('#rvToReader').addEventListener('click', ev => {
+    if (ev.target.closest('#rvReaderCt') && !phoneMQ.matches && PTABS.list.length) {
+      clearTimeout(RB.t);
+      if ($('#openMenu') && !RB.hov) { closeOpenMenu(); return; }
+      RB.hov = false;
+      if (!$('#openMenu')) openPapersMenu(ev.detail === 0);
+      return;
+    }
+    closeOpenMenu();
+    showViewer();
+  });
   $('#rvSettings').addEventListener('click', () => $('#settingsBtn').click());
   $('#rvBrand').innerHTML = $('#sidebar .side-head h1').innerHTML;
   $('#rvSideBtn').addEventListener('click', () => {
@@ -2541,6 +2564,8 @@ document.addEventListener('focusout', ev => { const inp = ev.target.closest && e
   // ("move": Safari doesn't drop a "copy" drag on a row.)
   list.addEventListener('dragstart', ev => { const r = ev.target.closest && ev.target.closest('tr[data-rv]'); if (r) { RVD.id = r.dataset.rv; ev.dataTransfer.setData('text/x-rv', r.dataset.rv); ev.dataTransfer.effectAllowed = 'copyMove'; } });
   list.addEventListener('dragend', () => { RVD.id = null; rvJoinMark(null); });
+  // (Its row redrawn while dragged, its dragend may never come here.)
+  document.addEventListener('dragend', () => { if (RVD.id) { RVD.id = null; rvJoinMark(null); } }, true);
   const hasFile = ev => [...(ev.dataTransfer && ev.dataTransfer.types || [])].includes('Files');
   // (A draft dragged over another: that row marked, and what dropping does
   // said; Safari takes it as a place to drop only if told so as it enters.)
@@ -2576,6 +2601,7 @@ document.addEventListener('focusout', ev => { const inp = ev.target.closest && e
     if (!g || !id || !RV.items[id]) return;
     ev.preventDefault();
     const gid = g.dataset.rvView.slice(2);
+    RVD.id = null; rvJoinMark(null);
     rvToGroup(RV.items[id], gid, true);
     toast('Added to \u201c' + ((RV.groups[gid] || {}).name || 'the group') + '\u201d.');
   });

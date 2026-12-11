@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reader.js'] = '2026-12-11.06';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reader.js'] = '2026-12-11.07';
 /* ------------------------------------------------------------ PDF reader */
 // The reader downloads a paper straight from Google Drive and shows it with
 // PDF.js 5 (the viewer inside Firefox), which draws highlights, pen marks and
@@ -1304,12 +1304,22 @@ async function closePaperTab(i) {
 }
 // Open a paper in place of the one in front (a draft's other round): in
 // its tab instead, if it has one.
-async function replacePaperTab(entry, file) {
+async function replacePaperTab(entry, file, at) {
   noteSeen(entry.k);
   const i = PTABS.list.findIndex(t => t.fileId === file.id);
   if (i >= 0 || PTABS.active < 0) { openPaper(entry, file); return; }
+  // (A tab behind: its paper changed, then gone to.)
+  if (at != null && at !== PTABS.active && PTABS.list[at]) {
+    noteClosed(PTABS.list[at].key, PTABS.list[at].fileId);
+    PTABS.list[at] = { key: entry.k, fileId: file.id };
+    switchPaperTab(at);
+    return;
+  }
+  const front = PTABS.active;
   if (V.doc) {
     if (!keptNote(await saveNow())) return;
+    // (Another tab gone to while it saved: this one left as it is.)
+    if (PTABS.active !== front) return;
     rememberTab();
     unloadDoc();
   }
@@ -1457,7 +1467,7 @@ function rvTabRdClick(ev) {
   const b = ev.target.closest('[data-ptab-rd]');
   if (!b) return false;
   const x = tabEntry(PTABS.list[+b.dataset.ptabRd]);
-  if (x && x.e.review) rvTabRounds(x.e.review, b);
+  if (x && x.e.review) rvTabRounds(x.e.review, b, +b.dataset.ptabRd);
   return true;
 }
 $('#vTitleRd').addEventListener('click', rvTabRdClick);
@@ -1489,10 +1499,11 @@ $('#readerBtn').addEventListener('click', ev => {
 // one picked is gone to. The list stays while the pointer is over
 // it, and goes once it leaves both, or on a tap elsewhere or Esc.
 const RB = { t: 0, hide: 0, long: false, x: 0, y: 0 };
-function closeOpenMenu() { RB.hov = false; clearTimeout(RB.hide); const m = $('#openMenu'); if (m) m.remove(); $('#readerMore').setAttribute('aria-expanded', 'false'); $('#vReaderCt').setAttribute('aria-expanded', 'false'); }
+function closeOpenMenu() { RB.hov = false; clearTimeout(RB.hide); const m = $('#openMenu'); if (m) m.remove(); $('#readerMore').setAttribute('aria-expanded', 'false'); $('#vReaderCt').setAttribute('aria-expanded', 'false'); $('#rvToReader').setAttribute('aria-expanded', 'false'); }
 // (Under the library's Reader button; or, in the reader, under the count
-// on the Reader half of its switch.)
-const openMenuAt = () => $('#viewer').hidden ? $('#readerBtn') : $('#vReaderCt');
+// on the Reader half of its switch.
+// In Reviews, under its own Reader thumb.)
+const openMenuAt = () => !$('#viewer').hidden ? $('#vReaderCt') : !$('#reviews').hidden ? $('#rvToReader') : $('#readerBtn');
 function openPapersMenu(focus) {
   closeOpenMenu();
   const btn = openMenuAt();
@@ -1512,7 +1523,7 @@ function openPapersMenu(focus) {
       `<button type="button" class="op-x" data-op-x="${i}" aria-label="Close ${esc(title)}" title="Close">${ICON.x}</button></div>`;
   }).join('');
   document.body.appendChild(m);
-  ($('#viewer').hidden ? $('#readerMore') : btn).setAttribute('aria-expanded', 'true');
+  (btn === $('#readerBtn') ? $('#readerMore') : btn).setAttribute('aria-expanded', 'true');
   opThumbs(m);
   const r = btn.getBoundingClientRect();
   m.style.left = Math.max(8, Math.min(window.innerWidth - m.offsetWidth - 8, r.left)) + 'px';
@@ -1601,13 +1612,13 @@ $('#vReaderCt').addEventListener('pointerleave', ev => {
   clearTimeout(RB.t);
   RB.hide = setTimeout(closeOpenMenu, 250);
 });
-// (Resting on the button or its v, the same.)
-[$('#readerBtn'), $('#readerMore')].forEach(b => b.addEventListener('pointerenter', ev => {
+// (Resting on the button or its v, the same; and on Reviews' Reader.)
+[$('#readerBtn'), $('#readerMore'), $('#rvToReader')].forEach(b => b.addEventListener('pointerenter', ev => {
   if (ev.pointerType !== 'mouse') return;
   clearTimeout(RB.hide);
   if (!$('#openMenu')) { clearTimeout(RB.t); RB.t = setTimeout(() => { openPapersMenu(); RB.hov = true; }, 350); }
 }));
-[$('#readerBtn'), $('#readerMore')].forEach(b => b.addEventListener('pointerleave', ev => {
+[$('#readerBtn'), $('#readerMore'), $('#rvToReader')].forEach(b => b.addEventListener('pointerleave', ev => {
   if (ev.pointerType !== 'mouse') return;
   clearTimeout(RB.t);
   RB.hide = setTimeout(closeOpenMenu, 250);
@@ -7607,7 +7618,9 @@ const zoomBy = (factor, x, y) => {
   const r = $('#vScroll').getBoundingClientRect();
   V.viewer.updateScale({ scaleFactor: factor, origin: [x == null ? r.left + r.width / 2 : x, y == null ? r.top + r.height / 2 : y], drawingDelay: 300 });
 };
-$('#vClose').addEventListener('click', closeReader);
+// (Library, chosen: the library, even from a draft opened in Reviews; Esc
+// goes back to where you came from.)
+$('#vClose').addEventListener('click', () => { RV.toLib = true; closeReader().finally(() => { RV.toLib = false; }); });
 // Moving between the Reader and the Library: the tabs of the side you
 // arrive at (the groups' in the Library, the papers' in the Reader) fade in
 // from beside the switch, one after another. (However it's moved: the
