@@ -231,6 +231,10 @@ try {
   </div>
   <div class="v-status" id="vStatus" role="status" hidden></div>
 </div>
+<div class="ready-bar rv-ask" id="rvAsk" hidden role="region" aria-labelledby="rvAskText">
+  <span id="rvAskText"><b>Reviewing drafts?</b> Turn on Reviews to keep peer reviews, editorial work and students&#x2019; drafts apart from your library, with a report beside each.</span>
+  <span class="rv-ask-btns"><button type="button" class="btn" id="rvAskNo">Not now</button><button type="button" class="btn primary" id="rvAskOn">Turn on</button></span>
+</div>
 <div class="ready-bar" id="readyBar" hidden role="status">
   <span></span>
   <button type="button" class="btn primary" id="readyGo"><svg class="i" viewBox="0 0 24 24"><path d="M12 3v12"/><path d="M8 7l4-4 4 4"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg>Share</button>
@@ -291,6 +295,10 @@ try {
         <div class="set-text"><label for="citeCardsBox">Citation cards</label><span class="hint">In a paper, rest the pointer on a citation (or tap it) to see the work.</span></div>
         <span class="switch"><input type="checkbox" role="switch" id="citeCardsBox"><span aria-hidden="true"></span></span>
       </div>
+      <div class="set-row">
+        <div class="set-text"><label for="coversBox">Book covers</label><span class="hint">Looked up on Open Library by ISBN, or by title and author, and kept on this device.</span></div>
+        <span class="switch"><input type="checkbox" role="switch" id="coversBox"><span aria-hidden="true"></span></span>
+      </div>
       </section>
       <section class="set-sec" id="keepSec" data-stab="sync" hidden><h3>Reading offline</h3>
       <div class="set-group">
@@ -336,15 +344,15 @@ try {
         <div class="set-file"><span class="set-name">Version</span><span id="curVersion"></span></div>
         <div class="set-file"><span class="set-name">Licence</span><span><a href="https://kevinlande.github.io/linden/licenses.html" target="_blank" rel="noopener">GNU AGPL-3.0</a> &#xb7; <a href="https://github.com/kevinlande/linden" target="_blank" rel="noopener">Source code</a></span></div>
       </div>
-      <div class="set-row">
-        <div class="set-text"><label for="coversBox">Book covers</label><span class="hint">Looked up on Open Library by ISBN, or by title and author, and kept on this device.</span></div>
-        <span class="switch"><input type="checkbox" role="switch" id="coversBox"><span aria-hidden="true"></span></span>
-      </div>
       </section>
       <section class="set-sec" id="reviewsSec" data-stab="library"><h3>Reviews</h3>
       <div class="set-row">
-        <div class="set-text"><label for="reviewsBox">Reviews</label><span class="hint">Drafts you comment on (peer reviews, as editor, feedback and supervision), kept apart from your library: a third side to the switch, Reader | Library | Reviews.</span></div>
+        <div class="set-text"><label for="reviewsBox">Reviews</label><span class="hint">Drafts you comment on (peer reviews, as editor, feedback and supervision), kept apart from your library: a third side to the switch, Reader | Library | Reviews. On or off for your account, on all your devices.</span></div>
         <span class="switch"><input type="checkbox" role="switch" id="reviewsBox"><span aria-hidden="true"></span></span>
+      </div>
+      <div class="set-row" id="rvHereRow" hidden>
+        <div class="set-text"><label for="rvHereBox">Show on this device</label><span class="hint">Off: Reviews stays on for your account and your other devices, and this one hides it (a phone, say).</span></div>
+        <span class="switch"><input type="checkbox" role="switch" id="rvHereBox"><span aria-hidden="true"></span></span>
       </div>
       <div class="set-row" id="rvTrashRow" hidden>
         <div class="set-text"><label for="rvTrashBox">Archiving moves the manuscript to the Trash</label><span class="hint">For journals that ask you to delete a manuscript after review. From now on, archiving a peer review or editorial draft moves its PDF (and the referees&rsquo; reports) to the Trash for 45 days; the report and notes stay.</span></div>
@@ -450,7 +458,7 @@ try {
     </div>
   </form>
 </div>
-<div class="loading" id="loading"><b>Linden</b><span>Starting up&#x2026;</span><small id="version">Version 2026-12-11.03</small></div>
+<div class="loading" id="loading"><b>Linden</b><span>Starting up&#x2026;</span><small id="version">Version 2026-12-11.04</small></div>
 <script>
 // Show any error that stops the page on the loading screen, including
 // syntax errors in the main script below; once the library is showing, in
@@ -465,7 +473,7 @@ try {
     if (l && !l.hidden) {
       l.innerHTML = '<b>The page hit an error</b><span></span><small></small>';
       l.querySelector('span').textContent = msg;
-      l.querySelector('small').textContent = 'Version 2026-12-11.03';
+      l.querySelector('small').textContent = 'Version 2026-12-11.04';
       return;
     }
     var bar = document.getElementById('errBar');
@@ -478,7 +486,7 @@ try {
       bar.addEventListener('click', function () { bar.remove(); });
       document.body.appendChild(bar);
     }
-    bar.firstChild.textContent = 'Linden hit an error (version 2026-12-11.03): ' + msg;
+    bar.firstChild.textContent = 'Linden hit an error (version 2026-12-11.04): ' + msg;
   }
   window.addEventListener('error', function (e) { report((e.message || 'Unknown error') + (e.lineno ? ' [line ' + e.lineno + ':' + (e.colno || 0) + ']' : '')); });
   window.addEventListener('unhandledrejection', function (e) { report((e.reason && e.reason.message) || String(e.reason)); });

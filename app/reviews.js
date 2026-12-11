@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reviews.js'] = '2026-12-11.03';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reviews.js'] = '2026-12-11.04';
 /* ------------------------------------------------------------ Reviews */
 // See docs/reviews-plan.md. A third side of the switch (Reader | Library
 // | Reviews), there when Settings > Reviews is on. Each draft is kept in
@@ -38,7 +38,11 @@ const rvFolderOf = kind => rvJournal(kind) ? kind : 'drafts';
 // (Who a draft's marks are by, saved in its PDF: a referee or editor stays
 // anonymous; marks on a student's or colleague's draft are left unsigned.)
 const rvMarkAuthor = fileId => Object.values(RV.items).some(x => x && !x.gone && rvJournal(x.kind) && (x.fileId === fileId || (x.referees || []).some(r => r.fileId === fileId))) ? 'Reviewer' : '';
-const reviewsOn = () => !!store.get('reviewsOn', false);
+// Reviews: on or off for your account (prefs.json, so all your devices
+// show it), and hidden on this device if you choose (a phone, say).
+const reviewsAcct = () => !!store.get('reviewsOn', false);
+const reviewsHere = () => store.get('reviewsHere', true) !== false;
+const reviewsOn = () => reviewsAcct() && reviewsHere();
 const rvLive = () => Object.values(RV.items).filter(x => !x.gone);
 const rvGroups = () => Object.values(RV.groups).filter(g => !g.gone).sort((a, b) => (a.order || 0) - (b.order || 0) || String(a.name).localeCompare(String(b.name)));
 const rvToday = () => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime(); };
@@ -844,6 +848,70 @@ function rvLoad(force) {
   if (!gs || !reviewsOn() || (!force && Date.now() - RV.loadedAt < 60 * 1000)) return Promise.resolve();
   RV.loadedAt = Date.now();
   return callServer('getReviews').then(r => { if (rvMerge(r)) rvRender(); rvSendSoon(); }, () => { RV.loadedAt = 0; });
+}
+
+/* ---- on or off: for your account, and on this device */
+// Settings' rows as things are.
+function rvSettingsRows() {
+  $('#reviewsBox').checked = reviewsAcct();
+  $('#rvHereBox').checked = reviewsHere();
+  $('#rvHereRow').hidden = !reviewsAcct();
+  $('#rvTrashRow').hidden = !reviewsAcct();
+  $('#rvTrashBox').checked = rvArchiveTrash();
+}
+// For your account. Turned on here, it shows here too; from another
+// device (other), it's only taken in.
+function rvSetAcct(on, other) {
+  store.set('reviewsOn', on);
+  if (!other) {
+    sendPrefs({ reviews: on });
+    if (on) store.set('reviewsHere', true);
+  }
+  rvSettingsRows();
+  rvSwitch();
+  if (reviewsOn()) rvLoad(true);
+}
+// On this device only.
+function rvSetHere(on) {
+  store.set('reviewsHere', on);
+  rvSettingsRows();
+  rvSwitch();
+  if (on) rvLoad(true);
+  else toast('Reviews hidden on this device', 6000, { label: 'Undo', run: () => rvSetHere(true) });
+}
+// Your account's choice, read on opening, on Refresh and on coming back
+// after a minute away. Never made yet: this device's own is saved for the
+// account (from before Reviews followed your account), or, if it's off,
+// you're asked once.
+function rvPrefs(prefs) {
+  if (!prefs || typeof prefs !== 'object') return;
+  const acct = prefs.reviews;
+  if (typeof acct !== 'boolean') {
+    if (reviewsAcct()) sendPrefs({ reviews: true });
+    else rvAskSoon();
+    return;
+  }
+  if (acct === reviewsAcct()) return;
+  // (Turned off on another device while you're in Reviews here: taken in
+  // next time, rather than closing it under you.)
+  if (!acct && !$('#reviews').hidden) return;
+  rvSetAcct(acct, true);
+  if (acct && reviewsHere()) toast('Reviews turned on from another device', 8000, { label: 'Hide here', run: () => rvSetHere(false) });
+}
+// Asked once (Turn on, or Not now, saved for your account), when the
+// library's showing: not over setup, the tour or a paper.
+function rvAskSoon() {
+  if (store.get('rvAsked', false) || rvAskSoon.t || !$('#rvAsk').hidden) return;
+  rvAskSoon.t = setTimeout(function go() {
+    if ((TOUR && TOUR.on) || !$('#setup').hidden || !$('#viewer').hidden || !ENTRIES.length) { rvAskSoon.t = setTimeout(go, 5000); return; }
+    rvAskSoon.t = 0;
+    if (!reviewsAcct() && !store.get('rvAsked', false)) $('#rvAsk').hidden = false;
+  }, 3000);
+}
+function rvAskDone() {
+  store.set('rvAsked', true);
+  clearTimeout(rvAskSoon.t); rvAskSoon.t = 0;
+  $('#rvAsk').hidden = true;
 }
 
 /* ---- the switch */
@@ -1989,11 +2057,17 @@ document.addEventListener('focusout', ev => { const inp = ev.target.closest && e
   });
   // (Kept in reviews.json, for every device.)
   $('#rvTrashBox').addEventListener('change', ev => rvPut({ id: 'archiveTrash', on: ev.target.checked }, 'prefs'));
-  $('#reviewsBox').addEventListener('change', ev => {
-    store.set('reviewsOn', ev.target.checked);
-    $('#rvTrashRow').hidden = !ev.target.checked;
-    rvSwitch();
-    if (ev.target.checked) rvLoad(true);
+  $('#reviewsBox').addEventListener('change', ev => { rvAskDone(); rvSetAcct(ev.target.checked); });
+  $('#rvHereBox').addEventListener('change', ev => rvSetHere(ev.target.checked));
+  $('#rvAskOn').addEventListener('click', () => {
+    rvAskDone();
+    rvSetAcct(true);
+    toast('Reviews is on, on all your devices: the third side of the switch', 6000);
+  });
+  $('#rvAskNo').addEventListener('click', () => {
+    rvAskDone();
+    rvSetAcct(false);
+    toast('Turn it on any time in Settings \u203a Library', 5000);
   });
   v.addEventListener('click', ev => {
     const t = ev.target;

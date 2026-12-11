@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/start.js'] = '2026-12-11.03';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/start.js'] = '2026-12-11.04';
 // On GitHub Pages, every part of the app must be from the same version: a
 // part kept from an older one (the offline copy, served when the network
 // was slow) lacks what this page needs. Then the kept copies go, and the
@@ -137,10 +137,9 @@ function copy(text, msg, html) {
 /* ------------------------------------------------------------ settings' tabs */
 // Settings in tabs: Library, Appearance, Citing, This device (reading
 // offline, and sync), Extensions (Word,
-// adding from the web); the one open last opened again (Library at first).
+// adding from the web); opening at Library each time.
 function setSettingsTab(t) {
   if (!document.querySelector('#setupEdit .set-sec[data-stab="' + t + '"]')) t = 'library';
-  store.set('setTab', t);
   document.querySelectorAll('#setTabs [data-stab]').forEach(b => b.setAttribute('aria-selected', String(b.dataset.stab === t)));
   document.querySelectorAll('#setupEdit .set-sec').forEach(s => s.classList.toggle('off-tab', s.dataset.stab !== t));
   if (t === 'sync') keepShow().catch(() => {});
@@ -883,6 +882,8 @@ if (RELOADING) {
     if (look && look !== store.get('style', 'liblande') && $('#setup').hidden) { store.set('style', look); applyStyle(look); }
     citeMerge(status.prefs);
     if (status.prefs && typeof status.prefs.glass === 'boolean' && status.prefs.glass !== glassNow()) { store.set('glass', status.prefs.glass); applyGlass(status.prefs.glass); }
+    // (Reviews, on or off for your account.)
+    rvPrefs(status.prefs);
     // And what you looked at lately.
     if (status.prefs) {
       recentMerge(status.prefs);
@@ -1340,9 +1341,7 @@ if (RELOADING) {
       renderThemePicks();
       $('#glassBox').checked = !!glassNow();
       $('#coversBox').checked = coversOn();
-      $('#reviewsBox').checked = reviewsOn();
-      $('#rvTrashBox').checked = rvArchiveTrash();
-      $('#rvTrashRow').hidden = !reviewsOn();
+      rvSettingsRows();
       renderProxies();
       $('#citeFind').value = '';
       citeSettings();
@@ -1352,7 +1351,8 @@ if (RELOADING) {
       $('#curPapers').textContent = st.papersName || '';
     }
     setupMsg(st && st.problem, 'error');
-    if (configured) setSettingsTab(store.get('setTab', 'library'));
+    // (Always opening at its first tab.)
+    if (configured) setSettingsTab('library');
     $('#setup').scrollTop = 0;
     if (!configured) $('#bibLink').focus();
   };
