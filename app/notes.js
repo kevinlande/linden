@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/notes.js'] = '2026-12-11.04';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/notes.js'] = '2026-12-11.05';
 /* ------------------------------------------------------------ notes */
 // The details pane shows Details or Notes (a switch at its top, or Alt-N;
 // the choice kept). Notes has your notes, in a box you type in, formatted
@@ -463,10 +463,12 @@ function nvMarksHTML(r, insert) {
   const on = insert ? null : NOTES.colour;
   // (To insert: all, only highlights (marks with words), or only comments.)
   const kind = insert ? nvInsKind(all) : '';
-  const shown = all.filter(m => insert ? (kind === 'hl' ? !!m.text : kind === 'cm' ? !!m.note : true) : !on || (on === 'note' ? !!m.note : (markColour(m) || {}).key === on));
+  const shown = insert ? nvInsShown(all) : all.filter(m => !on || (on === 'note' ? !!m.note : (markColour(m) || {}).key === on));
   const hls = all.filter(m => m.text).length;
   let h = insert ? (hls && notes ? `<div class="nv-chips" role="group" aria-label="Show">` +
-    [['', 'All', all.length], ['hl', 'Highlights', hls], ['cm', 'Comments', notes]].map(([k, l, n]) => `<button type="button" class="nv-chip${kind === k ? ' on' : ''}" data-np-kind="${k}" aria-pressed="${kind === k}">${l} ${n}</button>`).join('') + `</div>` : '') : `<div class="nv-chips"><button type="button" class="nv-chip${on ? '' : ' on'}" data-nv-col="">All ${all.length}</button>` +
+    [['', 'All', all.length], ['hl', 'Highlights', hls], ['cm', 'Comments', notes]].map(([k, l, n]) => `<button type="button" class="nv-chip${kind === k ? ' on' : ''}" data-np-kind="${k}" aria-pressed="${kind === k}">${l} ${n}</button>`).join('') + `</div>` : '') +
+    // (Every one shown, in page order, where the caret is.)
+    (shown.length > 1 ? `<button type="button" class="btn nv-ins-all" data-np-insall>Insert all ${shown.length}${kind === 'cm' ? ' comments' : kind === 'hl' ? ' highlights' : ''}</button>` : '') : `<div class="nv-chips"><button type="button" class="nv-chip${on ? '' : ' on'}" data-nv-col="">All ${all.length}</button>` +
     [...cols.values()].map(({ c, n }) => `<button type="button" class="nv-chip${on === c.key ? ' on' : ''}" data-nv-col="${esc(c.key)}"><i style="background:${esc(c.css)}"></i>${esc(c.name)} ${n}</button>`).join('') +
     (notes ? `<button type="button" class="nv-chip${on === 'note' ? ' on' : ''}" data-nv-col="note">Comments ${notes}</button>` : '') + `</div>`;
   let last = 0;
@@ -483,6 +485,17 @@ function nvMarksHTML(r, insert) {
 }
 // Which to insert from (kept): all, highlights or comments; all where
 // there aren't both.
+function nvInsShown(all) {
+  const kind = nvInsKind(all);
+  return all.filter(m => kind === 'hl' ? !!m.text : kind === 'cm' ? !!m.note : true);
+}
+// All of them put in (Insert all): each as Insert puts one, then said.
+function nvInsertAll(ed, r) {
+  const list = nvInsShown(r.marks);
+  list.forEach(m => nvInsertMark(ed, r, m));
+  ed.dispatchEvent(new Event('input'));
+  toast('Inserted ' + list.length + (nvInsKind(r.marks) === 'cm' ? ' comments' : nvInsKind(r.marks) === 'hl' ? ' highlights' : ' highlights and comments'), 2500);
+}
 function nvInsKind(all) {
   const k = store.get('notesInsKind', '');
   return (k === 'hl' && all.some(m => m.text) && all.some(m => m.note)) || (k === 'cm' && all.some(m => m.note) && all.some(m => m.text)) ? k : '';
@@ -726,7 +739,7 @@ function openNotesPop(e) {
   document.addEventListener('keydown', onKey, true);
   NOTES.pop = { e, close };
   // The buttons keep the caret where it was.
-  wrap.addEventListener('mousedown', ev => { if (ev.target.closest('[data-np], [data-np-ins], [data-np-kind]')) ev.preventDefault(); });
+  wrap.addEventListener('mousedown', ev => { if (ev.target.closest('[data-np], [data-np-ins], [data-np-insall], [data-np-kind]')) ev.preventDefault(); });
   wrap.addEventListener('click', ev => {
     if (ev.target.closest('[data-np-close]')) { close(); return; }
     const t = ev.target.closest('[data-np]');
@@ -740,6 +753,11 @@ function openNotesPop(e) {
       else if (k === 'link') nvLink(ed);
       else nvExec(k);
       ed.dispatchEvent(new Event('input'));
+      return;
+    }
+    if (ev.target.closest('[data-np-insall]') && NOTES.popMarks) {
+      back();
+      nvInsertAll(ed, NOTES.popMarks);
       return;
     }
     const ins = ev.target.closest('[data-np-ins]');
@@ -902,6 +920,11 @@ function rnClick(ev) {
     return;
   }
   if (ev.target.closest('[data-rn-marks]')) { rnMarks(); return; }
+  if (ev.target.closest('[data-np-insall]') && RN.marks) {
+    rnBack();
+    nvInsertAll(ed, RN.marks);
+    return;
+  }
   const ins = ev.target.closest('[data-np-ins]');
   if (ins && RN.marks) {
     const m = RN.marks.marks[+ins.dataset.npIns];
@@ -913,7 +936,7 @@ function rnClick(ev) {
 }
 document.addEventListener('click', rnClick);
 // (The buttons keep the caret where it was.)
-document.addEventListener('mousedown', ev => { if (RN.host && RN.host.contains(ev.target) && ev.target.closest('[data-rn], [data-np-ins], [data-np-kind], [data-rn-marks]')) ev.preventDefault(); });
+document.addEventListener('mousedown', ev => { if (RN.host && RN.host.contains(ev.target) && ev.target.closest('[data-rn], [data-np-ins], [data-np-insall], [data-np-kind], [data-rn-marks]')) ev.preventDefault(); });
 // The paper's highlights and notes (as it is now, in the reader), to insert.
 async function rnMarks() {
   const box = RN.host.querySelector('.rn-marks'), btn = RN.host.querySelector('[data-rn-marks]');

@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/inbox.js'] = '2026-12-11.04';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/inbox.js'] = '2026-12-11.05';
 /* ------------------------------------------------------------ the Inbox */
 // Works you came across (cited in a paper you're reading, say) and want to
 // look at before deciding to keep them: their details, where you found
@@ -174,7 +174,7 @@ function rlSwitchMenu(btn, onPick) {
   m.id = 'tabsMenu';
   m.dataset.side = 'rlswitch';
   m.setAttribute('role', 'menu');
-  const n = id => (id === 'reviews' ? rvLive().filter(x => !x.done) : groupItems(id) || []).length.toLocaleString();
+  const n = id => (id === 'reviews' ? rvHeads().filter(x => !x.done) : groupItems(id) || []).length.toLocaleString();
   const cur = vsWhich();
   const item = (id, icon, name, sub) => `<button type="button" role="menuitemradio" aria-checked="${cur === id}" data-rlw="${id}">${icon}` +
     `<span class="op-text"><span class="rc-title">${name}</span><span class="rc-sub">${sub}</span></span><span class="lm-ct">${n(id)}</span></button>`;

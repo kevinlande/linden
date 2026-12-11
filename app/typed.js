@@ -4,7 +4,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/typed.js'] = '2026-12-11.04';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/typed.js'] = '2026-12-11.05';
 // (A work's names: its authors, else its editors.)
 const tyWho = e => (e.a && e.a.length ? e.a : (e.e || []));
 /* ---- citations typed by hand, found in a paragraph's text */

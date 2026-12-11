@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reader.js'] = '2026-12-11.04';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reader.js'] = '2026-12-11.05';
 /* ------------------------------------------------------------ PDF reader */
 // The reader downloads a paper straight from Google Drive and shows it with
 // PDF.js 5 (the viewer inside Firefox), which draws highlights, pen marks and
@@ -1127,14 +1127,18 @@ function renderPaperTabs() {
   nav.innerHTML = PTABS.list.map((t, i) => {
     const x = !t.blank && tabEntry(t), title = t.blank ? 'New tab' : x ? (x.e.review && !x.e.referee ? rvTabTitle(x.e.review) : x.e.f.title || x.f.n) : t.key;
     return `<div class="v-tab" role="tab" aria-selected="${i === PTABS.active}"><button type="button" class="v-tab-go" data-ptab="${i}" title="${esc(title)}">${x && x.e.review ? rvTabDot(x.e.review) : ''}${esc(title)}</button>` +
+      (x && x.e.review && !x.e.referee ? rvTabStep(x.e.review, i) : '') +
       `<button type="button" class="v-tab-x" data-ptab-x="${i}" aria-label="Close ${esc(title)}" title="Close"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>`;
   }).join('');
   const n = PTABS.list.length;
   nav.classList.toggle('single', n < 2);
   $('#viewer').classList.toggle('multi', n >= 2);
   placePaperTabs();
-  // (One paper open: no tabs, so its close button is beside its title.)
+  // (One paper open: no tabs, so its close button is beside its title,
+  // and a draft's rounds too.)
   $('#vTitleX').hidden = n !== 1 || $('#viewer').classList.contains('start');
+  const one = n === 1 && !PTABS.list[0].blank && tabEntry(PTABS.list[0]);
+  $('#vTitleRd').innerHTML = one && one.e.review && !one.e.referee && !$('#viewer').classList.contains('start') ? rvTabStep(one.e.review, 0) : '';
   // (On a phone, the book only with papers open; wider, Reader always, as
   // half of the switch beside Library.)
   $('#readerBtn').hidden = !n && phoneMQ.matches;
@@ -1298,6 +1302,21 @@ async function closePaperTab(i) {
   noteClosed(t.key, t.fileId);
   renderPaperTabs();
 }
+// Open a paper in place of the one in front (a draft's other round): in
+// its tab instead, if it has one.
+async function replacePaperTab(entry, file) {
+  noteSeen(entry.k);
+  const i = PTABS.list.findIndex(t => t.fileId === file.id);
+  if (i >= 0 || PTABS.active < 0) { openPaper(entry, file); return; }
+  if (V.doc) {
+    if (!keptNote(await saveNow())) return;
+    rememberTab();
+    unloadDoc();
+  }
+  noteClosed(PTABS.list[PTABS.active].key, PTABS.list[PTABS.active].fileId);
+  PTABS.list[PTABS.active] = { key: entry.k, fileId: file.id };
+  loadActiveTab();
+}
 // Open a paper: in its tab if it has one, otherwise in a new tab.
 function openPaper(entry, file) {
   noteSeen(entry.k);
@@ -1376,7 +1395,7 @@ function renderStart() {
       .map(({ x, e }) => card(e, readablePdfs(e)[0], '', `<span class="vs-tag">${x.list === 'next' ? 'Up next' : 'Later'}</span>`));
   // Or Reviews: the drafts you're reviewing, the latest added first.
   const which = vsWhich();
-  const drafts = which === 'reviews' ? rvLive().filter(x => !x.done && x.fileId).sort((a, b) => (b.added || 0) - (a.added || 0)).slice(0, 6)
+  const drafts = which === 'reviews' ? rvHeads().filter(x => !x.done && x.fileId).sort((a, b) => (b.added || 0) - (a.added || 0)).slice(0, 6)
     .map(x => `<button type="button" class="vs-card" data-vs-rv="${esc(x.id)}">` + opThumb(x.fileId) +
       `<span class="vs-tx"><span class="vs-t">${esc(x.title || x.fileName || 'Draft')}</span><span class="vs-m">${esc(rvNameText(x))}</span>` +
       `<span class="vs-w">${rvBadge(x.kind)}${esc([rvDueText(x) && 'due ' + rvDueText(x), 'added ' + ago(Math.round((x.added || 0) / 1000))].filter(Boolean).join(' \u00b7 '))}</span></span></button>`) : null;
@@ -1433,7 +1452,17 @@ tabDrag($('#vTabs'), '.v-tab', (from, to) => {
   PTABS.active = PTABS.list.indexOf(front);
   renderPaperTabs();
 });
+// (A draft's rounds: on its tab, or beside its title.)
+function rvTabRdClick(ev) {
+  const b = ev.target.closest('[data-ptab-rd]');
+  if (!b) return false;
+  const x = tabEntry(PTABS.list[+b.dataset.ptabRd]);
+  if (x && x.e.review) rvTabRounds(x.e.review, b);
+  return true;
+}
+$('#vTitleRd').addEventListener('click', rvTabRdClick);
 $('#vTabs').addEventListener('click', ev => {
+  if (rvTabRdClick(ev)) return;
   const x = ev.target.closest('[data-ptab-x]');
   if (x) { closePaperTab(+x.dataset.ptabX); return; }
   const g = ev.target.closest('[data-ptab]');
