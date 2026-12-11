@@ -3152,6 +3152,12 @@ a.ms-ib { text-decoration: none; }
 .rn-marks .nv-mk { font: 13.5px/1.45 var(--serif); }
 .rn-foot { flex: none; display: flex; align-items: center; gap: 8px; padding: 6px 12px; border-top: 1px solid var(--line); font: 12px var(--ui); color: var(--faint); }
 .rn-foot .linkish { margin-left: auto; }
+/* The report's: at its foot as it scrolls. */
+/* (Short or long, the foot at the bottom: the report a column.) */
+:has(> .rp-ins) { display: flex; flex-direction: column; }
+:has(> .rp-ins) > * { flex-shrink: 0; }
+.rp-ins { position: sticky; bottom: 0; z-index: 1; margin-top: auto; background: var(--panel); }
+.rp-ins .rn-marks { max-height: 45vh; }
 /* A page in your notes, "p. 331": a tag (it goes to the page). */
 .notes-rich .pl { color: var(--accent); background: var(--accent-soft); border-radius: 999px; padding: 0 .45em; font: 500 .82em var(--ui); white-space: nowrap; cursor: pointer; }
 .nv-box .pl { cursor: text; }

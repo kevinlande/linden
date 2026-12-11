@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reader.js'] = '2026-12-11.05';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reader.js'] = '2026-12-11.06';
 /* ------------------------------------------------------------ PDF reader */
 // The reader downloads a paper straight from Google Drive and shows it with
 // PDF.js 5 (the viewer inside Firefox), which draws highlights, pen marks and
@@ -3928,12 +3928,13 @@ $('#vCommentText').addEventListener('keydown', ev => {
     if (ev.target.closest('.editToolbar, .note-pin, #vComment')) return;
     ev.stopPropagation();
     ev.preventDefault();
-    const wasOpen = !$('#vComment').hidden;
-    if (wasOpen) closeComment(true);
+    // (A comment open: a click anywhere else only closes it; the next one
+    // puts a note down, or opens a mark's.)
+    if (!$('#vComment').hidden) { closeComment(true); noteAt = null; return; }
     const ed = markAt(ev.clientX, ev.clientY);
     if (ed) { openComment(ed, false); return; }
     const page = pageOf(document.elementsFromPoint(ev.clientX, ev.clientY).find(el => el.closest && el.closest('.page .canvasWrapper, .page .textLayer, .page .annotationEditorLayer')));
-    noteAt = page && !wasOpen ? { x: ev.clientX, y: ev.clientY, page } : null;
+    noteAt = page ? { x: ev.clientX, y: ev.clientY, page } : null;
   }, true);
   sc.addEventListener('pointerup', async ev => {
     const at = noteAt;
@@ -6636,17 +6637,23 @@ async function showMarks() {
   // those; the summary, then, is of those too.
   const cols = new Map();
   SIDE.marks.forEach(m => { const c = markColour(m); if (c) cols.set(c.key, Object.assign(cols.get(c.key) || { n: 0 }, c, { n: ((cols.get(c.key) || {}).n || 0) + 1 })); });
-  if (SIDE.colour && !cols.has(SIDE.colour)) SIDE.colour = null;
-  const chips = cols.size > 1 ? `<div class="v-mark-cols" role="group" aria-label="Show marks of one colour">` +
+  // (And Comments: only those with a comment, where some have none.)
+  const cmts = SIDE.marks.filter(m => String(m.note || '').trim()).length;
+  if (SIDE.colour && !cols.has(SIDE.colour) && !(SIDE.colour === 'note' && cmts)) SIDE.colour = null;
+  const chips = cols.size > 1 || (cmts && cmts < SIDE.marks.length) ? `<div class="v-mark-cols" role="group" aria-label="Show some of the marks">` +
     `<button type="button" class="v-mark-col${SIDE.colour ? '' : ' on'}" data-mcol="" aria-pressed="${!SIDE.colour}">All <span>${SIDE.marks.length}</span></button>` +
     [...cols.values()].sort((a, b) => b.n - a.n).map(c => `<button type="button" class="v-mark-col${SIDE.colour === c.key ? ' on' : ''}" data-mcol="${esc(c.key)}" aria-pressed="${SIDE.colour === c.key}" title="${esc(c.name)}">` +
-      `<i style="background:${c.css}"></i>${esc(c.name)} <span>${c.n}</span></button>`).join('') + `</div>` : '';
-  const shown = SIDE.colour ? SIDE.marks.filter(m => (markColour(m) || {}).key === SIDE.colour) : SIDE.marks;
+      `<i style="background:${c.css}"></i>${esc(c.name)} <span>${c.n}</span></button>`).join('') +
+    (cmts && cmts < SIDE.marks.length ? `<button type="button" class="v-mark-col${SIDE.colour === 'note' ? ' on' : ''}" data-mcol="note" aria-pressed="${SIDE.colour === 'note'}" title="Only those with a comment">Comments <span>${cmts}</span></button>` : '') + `</div>` : '';
+  const shown = SIDE.marks.filter(sideMarkShown);
+  // (A draft you're reviewing: its own notes, and its report.)
+  const rvx = V.entry && V.entry.review && !V.entry.referee ? V.entry.review : null;
   const worded = shown.filter(m => m.text || m.note).length;
   // (One bar split in three, short words, so it fits a narrow sidebar;
   // the titles say the rest.)
   let h = unsaved + chips + (worded ? `<div class="v-marks-acts" role="group" aria-label="The annotations"><button type="button" data-marks-copy aria-label="Copy summary" title="Copy a summary: every highlight and note, by page, with the reference">${ICON.copy}<span>Summary</span></button>` + AI_BTN +
-    (gs ? `<button type="button" data-marks-notes aria-label="All to notes" title="Add them all to the publication\u2019s Notes">${NOTE_ICON}<span>To notes</span></button>` : '') + `</div>` : '') + `<div class="v-marks">`, last = 0;
+    (gs ? `<button type="button" data-marks-notes aria-label="All to notes" title="Add ${SIDE.colour === 'note' ? 'these comments' : 'them all'} to ${rvx ? 'the draft' : 'the publication'}\u2019s Notes">${NOTE_ICON}<span>To notes</span></button>` : '') +
+    (rvx && shown.some(m => String(m.note || '').trim()) ? `<button type="button" data-marks-report aria-label="Comments to the report" title="Add the comments shown to your report: each a point, with its page (and the words it\u2019s on)">${RP_CMT_ICON}<span>To report</span></button>` : '') + `</div>` : '') + `<div class="v-marks">`, last = 0;
   // (A mark of words, as a highlight or underline: Copy and Quote at its
   // top right.)
   SIDE.shown = shown;
@@ -6688,8 +6695,10 @@ $('#vSideBody').addEventListener('click', ev => {
   SIDE.colour = b.dataset.mcol || null;
   showMarks();
 });
+// (Shown in Annotations: all, those of a colour, or those with a comment.)
+const sideMarkShown = m => !SIDE.colour || (SIDE.colour === 'note' ? !!String(m.note || '').trim() : (markColour(m) || {}).key === SIDE.colour);
 function marksSummary(withRef) {
-  const list = (SIDE.marks || []).filter(m => (m.text || m.note) && (!SIDE.colour || (markColour(m) || {}).key === SIDE.colour)), pg = n => (SIDE.pp && SIDE.pp.get(n)) || String(n);
+  const list = (SIDE.marks || []).filter(m => (m.text || m.note) && sideMarkShown(m)), pg = n => (SIDE.pp && SIDE.pp.get(n)) || String(n);
   const ref = citeRef(V.entry);
   const text = (withRef ? ref.text + '\n\n' : '') + list.map(m => 'p. ' + pg(m.page) + ' \u2014 ' + m.name +
     (m.text ? ': \u201c' + m.text + '\u201d' : '') + (m.note ? (m.text ? '\n    Note: ' : ': ') + m.note : '')).join('\n');
@@ -6793,12 +6802,18 @@ $('#vSideBody').addEventListener('click', ev => {
   if (ev.target.closest('[data-marks-notes]') && V.entry) {
     // (Your notes open below the paper: what's in them kept first, and
     // shown again with these added.)
-    const k = V.entry.k;
+    const k = V.entry.k, cm = SIDE.colour === 'note';
     rnFlush().then(() => {
-      const e = BYKEY.get(k) || V.entry, s = marksSummary(false), was = notesOf(e).trim();
-      const head = 'Highlights and notes (' + new Date().toLocaleDateString([], { year: 'numeric', month: 'short', day: 'numeric' }) + '):\n';
-      return quickSet(e, { annote: (was ? was + '\n\n' : '') + head + s.text }, 'Added ' + s.n + ' highlight' + (s.n === 1 ? '' : 's') + ' and notes to the Notes');
-    }).then(() => { const e = BYKEY.get(k); if (rnFor(e)) { RN.ed = null; rnMount(RN.host, e, RN.where); } });
+      const e = BYKEY.get(k) || rvByKey(k) || V.entry, s = marksSummary(false), was = notesOf(e).trim();
+      const head = (cm ? 'Comments (' : 'Highlights and notes (') + new Date().toLocaleDateString([], { year: 'numeric', month: 'short', day: 'numeric' }) + '):\n';
+      const said = 'Added ' + s.n + (cm ? ' comment' + (s.n === 1 ? '' : 's') : ' highlight' + (s.n === 1 ? '' : 's') + ' and notes') + ' to the Notes';
+      // (A draft's notes are kept in Reviews, never the .bib.)
+      if (e.review) { const x = RV.items[e.review.id]; if (!x) return; rvSet(x, { notes: (was ? was + '\n\n' : '') + head + s.text }); toast(said, 2500); return; }
+      return quickSet(e, { annote: (was ? was + '\n\n' : '') + head + s.text }, said);
+    }).then(() => { const e = BYKEY.get(k) || rvByKey(k); if (e && rnFor(e)) { RN.ed = null; rnMount(RN.host, e, RN.where); } });
+  }
+  if (ev.target.closest('[data-marks-report]') && V.entry && V.entry.review) {
+    rpAddMarks((SIDE.marks || []).filter(m => sideMarkShown(m) && String(m.note || '').trim()));
   }
 });
 

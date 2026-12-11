@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reviews.js'] = '2026-12-11.05';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reviews.js'] = '2026-12-11.06';
 /* ------------------------------------------------------------ Reviews */
 // See docs/reviews-plan.md. A third side of the switch (Reader | Library
 // | Reviews), there when Settings > Reviews is on. Each draft is kept in
@@ -332,7 +332,6 @@ function rpMount(host, x0) {
     (popped || handheld() ? '' : '<span class="rp-sp"></span>' + mv + fb('pop', 'Pop out', POP_ICON)) + '</div><div class="rp"><div class="rp-tools">' +
     tb('copy', '', ICON.copy, 'Copy', 'Copy the report: formatted (for email or Word) and as plain text (for a journal\u2019s form)') +
     tb('pdf', 'quiet', ICON.download, 'PDF', 'The report as a PDF, to send or upload (never what\u2019s for the editor)') +
-    (at || popped ? tb('comments', 'quiet', RP_CMT_ICON, 'Comments', 'Insert all the PDF\u2019s comments: each a point, with its page (and the words it\u2019s on)') : '') +
     '<span class="rn-state rp-state" aria-live="polite" data-ok>Saved</span></div>' ;
   // (A later round or version: your last report on it, folded, read only;
   // a point ticked off as addressed (kept with that one, never copied).)
@@ -349,6 +348,10 @@ function rpMount(host, x0) {
   h += '<section class="rp-sec rp-refs"></section>';
   if (rpDoc(x, false).empty) h += '<p class="rp-hint">While the report is open, Add to report (on a passage or a highlight) puts it here, with its page; a page after a quotation goes to its highlight.</p>';
   h += '</div>';
+  // (As in your notes: the paper's highlights and comments, to insert, each
+  // a point with its page; kept at the foot as the report scrolls.)
+  if (at || popped) h += '<div class="rp-ins"><div class="rn-marks rp-marks" hidden></div><div class="rn-foot"><button type="button" class="linkish" data-rp-marks aria-expanded="false">Insert highlights or comments</button></div></div>';
+  RP.marks = null;
   host.innerHTML = h;
   rpPrevFill(host);
   host.querySelectorAll('[data-rp-sec]').forEach(ed => {
@@ -469,19 +472,40 @@ function rpPrevToggle(el) {
   el.setAttribute('aria-pressed', String(on));
 }
 const RP_CMT_ICON = '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/><path d="M8 9h8M8 12h5"/></svg>';
-async function rpAddComments() {
-  const x = RP.id && RV.items[RP.id], doc = V.doc;
-  if (!x || !doc) return;
-  let marks = [], labels = null;
+// The panel at the report's foot: the paper's marks as it is now.
+async function rpMarks() {
+  const box = RP.host && RP.host.querySelector('.rp-marks'), btn = RP.host && RP.host.querySelector('[data-rp-marks]');
+  if (!box) return;
+  const open = box.hidden;
+  box.hidden = !open;
+  btn.setAttribute('aria-expanded', String(open));
+  if (!open || !V.doc) return;
+  box.innerHTML = '<p class="nv-none">Reading the highlights\u2026</p>';
+  const doc = V.doc;
   try {
-    marks = ((await collectMarks(doc, null)) || []).filter(m => String(m.note || '').trim());
+    const marks = ((await collectMarks(doc, null)) || []).filter(m => m.text || m.note);
+    let labels = null;
     try { labels = await doc.getPageLabels(); } catch (err) { labels = null; }
-  } catch (err) { toast('Couldn\u2019t read the comments: ' + errText(err), 5000); return; }
-  if (!RP.id || RP.id !== x.id || V.doc !== doc) return;
-  if (!marks.length) { toast('No comments in the PDF yet', 2500); return; }
+    if (!box.isConnected) return;
+    RP.marks = { marks, labels };
+    box.innerHTML = marks.length ? nvMarksHTML(RP.marks, true) : '<p class="nv-none">No saved highlights or notes yet.</p>';
+  } catch (err) { if (box.isConnected) box.innerHTML = '<p class="nv-none">Couldn\u2019t read them: ' + esc(errText(err)) + '</p>'; }
+}
+function rpPutMarks(marks, labels, what) {
   marks.forEach(m => rpAddPassage(m.text || '', (labels && labels[m.page - 1]) || String(m.page), m.note, true));
   rpFlush();
-  toast('Added ' + marks.length + ' comment' + (marks.length === 1 ? '' : 's') + ' to the report', 2500);
+  toast('Added ' + marks.length + ' ' + (what || 'comment' + (marks.length === 1 ? '' : 's')) + ' to the report', 2500);
+}
+// From Annotations (those shown): the report brought up, then each put in.
+async function rpAddMarks(marks) {
+  const x = V.entry && V.entry.review && RV.items[V.entry.review.id], doc = V.doc;
+  if (!x || !marks.length) return;
+  let labels = null;
+  try { labels = await doc.getPageLabels(); } catch (err) { labels = null; }
+  rvShowSide('report');
+  for (let i = 0; i < 40 && RP.id !== x.id; i++) await new Promise(r => setTimeout(r, 50));
+  if (RP.id !== x.id || V.doc !== doc) return;
+  rpPutMarks(marks, labels);
 }
 // A passage (with its page), a comment, or both: a point in the comments,
 // or a paragraph in the others. (many: one of several put in together,
@@ -592,11 +616,22 @@ document.addEventListener('click', ev => {
     nvCommand(ed, fm.dataset.rpFmt);
     return;
   }
+  if (ev.target.closest('[data-rp-marks]')) { rpMarks(); return; }
+  if (ev.target.closest('[data-np-insall]') && RP.marks) {
+    const list = nvInsShown(RP.marks.marks), k = nvInsKind(RP.marks.marks);
+    rpPutMarks(list, RP.marks.labels, k === 'cm' ? 'comments' : k === 'hl' ? 'highlights' : 'highlights and comments');
+    return;
+  }
+  const ins = ev.target.closest('[data-np-ins]');
+  if (ins && RP.marks) {
+    const m = RP.marks.marks[+ins.dataset.npIns], lb = RP.marks.labels;
+    if (m) rpAddPassage(m.text || '', (lb && lb[m.page - 1]) || String(m.page), m.note);
+    return;
+  }
   const b = ev.target.closest('[data-rp]');
   if (b) {
     const w = b.dataset.rp;
     if (w === 'pdf') rpPdf();
-    else if (w === 'comments') rpAddComments();
     else rpCopy(w === 'copyEd');
     return;
   }

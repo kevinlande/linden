@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/notes.js'] = '2026-12-11.05';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/notes.js'] = '2026-12-11.06';
 /* ------------------------------------------------------------ notes */
 // The details pane shows Details or Notes (a switch at its top, or Alt-N;
 // the choice kept). Notes has your notes, in a box you type in, formatted
@@ -504,7 +504,7 @@ function nvInsKind(all) {
 document.addEventListener('click', ev => {
   const b = ev.target.closest && ev.target.closest('[data-np-kind]');
   if (!b) return;
-  const box = b.closest('.np-marks, .rn-marks'), r = box && (box.classList.contains('np-marks') ? NOTES.popMarks : RN.marks);
+  const box = b.closest('.np-marks, .rn-marks'), r = box && (box.classList.contains('np-marks') ? NOTES.popMarks : box.classList.contains('rp-marks') ? RP.marks : RN.marks);
   if (!r) return;
   store.set('notesInsKind', b.dataset.npKind);
   box.innerHTML = nvMarksHTML(r, true);
@@ -844,7 +844,7 @@ function rnHTML(e, where) {
     (handheld() ? `<button type="button" class="rn-done" data-rn="done">Done</button>` : '') + `</div>` : '') +
     `<div class="rn-edit notes-rich" role="textbox" aria-multiline="true" aria-label="Your notes" data-placeholder="${!gs ? 'No notes.' : e.review ? 'Your own notes on the draft: never in the report\u2026' : 'Write your notes\u2026'}"></div>` +
     `<div class="rn-marks" hidden></div>` +
-    (gs ? `<div class="rn-foot"><button type="button" class="linkish" data-rn-marks aria-expanded="false">Highlights</button></div>` : '') + `</div>`;
+    (gs ? `<div class="rn-foot"><button type="button" class="linkish" data-rn-marks aria-expanded="false">Insert highlights or comments</button></div>` : '') + `</div>`;
 }
 // (Saved: left out of a narrow toolbar, where there's no room; anything
 // else, said.)
