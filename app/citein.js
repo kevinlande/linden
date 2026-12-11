@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/citein.js'] = '2026-12-10.07';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/citein.js'] = '2026-12-10.08';
 // Where you can cite: a report's sections, a publication's notes (in the
 // details, beside the paper, popped out) and your notes on a draft.
 const CI_ED = '.notes-rich[data-rp-sec], .notes-rich[data-notes-key], .rv-nedit';
@@ -157,7 +157,7 @@ function ciField(ed, range, parens) {
   const { before, after } = ciAround(ed, range);
   const el = document.createElement('div');
   el.className = 'ci-field';
-  el.innerHTML = '<span class="ci-chips"></span><input type="text" class="ci-in" role="combobox" aria-expanded="true" aria-autocomplete="list" aria-controls="ciList" aria-label="Cite: a name, title words or a year" placeholder="Name, title or year" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">';
+  el.innerHTML = '<span class="ci-chips"></span><input type="text" class="ci-in" role="combobox" aria-expanded="true" aria-autocomplete="list" aria-controls="ciList" aria-label="Cite: an author, title words or a year" placeholder="Author, title or year" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">';
   const list = document.createElement('div');
   list.className = 'ci-list' + (handheld() || matchMedia('(pointer: coarse)').matches ? ' ci-strip' : '');
   list.id = 'ciList';
@@ -208,10 +208,13 @@ function ciPlace() {
   const f = CI.f;
   if (!f) return;
   const r = ciRect(f.range), w = f.el.offsetWidth, box = f.ed.getBoundingClientRect();
-  // (At the caret; with no room there before the editor's edge, under
-  // its line, from the editor's left, so as not to cover what's written.)
-  const fits = r.left - 2 + w <= Math.min(innerWidth - 8, box.right + 24);
-  const left = fits ? r.left - 2 : Math.max(box.left, Math.min(r.left - 2, box.right - w));
+  // (Just after the caret, clear of the character before it; with no
+  // room there before the editor's edge, under its line, from the
+  // editor's left, so as not to cover what's written. Safari offers a
+  // contact's AutoFill for a field that says "name": its words avoid it.)
+  const at = r.left + 3;
+  const fits = at + w <= Math.min(innerWidth - 8, box.right + 24);
+  const left = fits ? at : Math.max(box.left, Math.min(at, box.right - w));
   f.el.style.left = Math.max(8, Math.min(innerWidth - w - 8, left)) + 'px';
   f.el.style.top = Math.max(8, fits ? r.top + (r.height || 20) / 2 - f.el.offsetHeight / 2 : r.bottom + 2) + 'px';
   if (f.list.classList.contains('ci-strip')) {
@@ -262,7 +265,7 @@ function ciDrawList(heads, typed) {
     const pill = it.c ? '<span class="ci-pill">online</span>' : it.e && !BYKEY.get(it.e.k) ? '<span class="ci-pill">in the References</span>' : '';
     h += '<button type="button" class="ci-it' + cur + '" id="' + id + '" role="option" aria-selected="' + !!cur + '" data-ci-at="' + i + '"><b>' + esc(name(it)) + '</b><span class="ci-t">' + esc(title(it)) + '</span>' + pill + '</button>';
   });
-  if (!f.items.length) h += '<p class="ci-none" role="presentation">' + (typed ? 'Nothing found.' : 'Type a name, title words or a year. (Also \u2303\u2318C, or typing ((.)') + '</p>';
+  if (!f.items.length) h += '<p class="ci-none" role="presentation">' + (typed ? 'Nothing found.' : 'Type an author, title words or a year. (Also \u2303\u2318C, or typing ((.)') + '</p>';
   if (f.found && f.found.none && !f.found.wait) h += '<p class="ci-none" role="presentation">Nothing found online.</p>';
   if (!f.list.classList.contains('ci-strip')) {
     const one = f.items[f.at];
