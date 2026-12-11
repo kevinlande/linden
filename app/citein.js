@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/citein.js'] = '2026-12-10.06';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/citein.js'] = '2026-12-10.07';
 // Where you can cite: a report's sections, a publication's notes (in the
 // details, beside the paper, popped out) and your notes on a draft.
 const CI_ED = '.notes-rich[data-rp-sec], .notes-rich[data-notes-key], .rv-nedit';
@@ -412,7 +412,8 @@ document.addEventListener('selectionchange', () => {
   if (ed && !s.isCollapsed && !CI.f) CI.selT = setTimeout(ciSelSettled, 450);
 });
 document.addEventListener('pointerdown', () => { CI.down = true; }, true);
-document.addEventListener('pointerup', () => { CI.down = false; if (CI.pending) { CI.pending = false; clearTimeout(CI.selT); CI.selT = setTimeout(ciSelSettled, 250); } }, true);
+// (A touch that becomes a selection ends cancelled, on an iPad, not lifted.)
+['pointerup', 'pointercancel'].forEach(t => document.addEventListener(t, () => { CI.down = false; if (CI.pending) { CI.pending = false; clearTimeout(CI.selT); CI.selT = setTimeout(ciSelSettled, 250); } }, true));
 
 /* ---- words selected */
 // What they are: a citation typed by hand ("Burge (2010)", "Palmer
@@ -487,17 +488,27 @@ function ciChip(ed, range, info) {
 }
 function ciChipClose() { if (CI.chip) { CI.chip.el.remove(); CI.chip = null; } }
 ['pointerdown', 'mousedown'].forEach(t => document.addEventListener(t, ev => { if ((CI.chip && CI.chip.el.contains(ev.target)) || (CI.card && CI.card.contains(ev.target))) ev.preventDefault(); }, true));
-document.addEventListener('click', ev => {
+function ciChipAct(target) {
   const ch = CI.chip;
-  if (!ch || !ch.el.contains(ev.target)) return;
-  if (ev.target.closest('[data-ci-link]')) { ciLink(ch, ch.info.parts.map(p => p.pick)); ciChipClose(); return; }
-  if (ev.target.closest('[data-ci-rep]')) {
+  if (!ch || !ch.el.contains(target)) return;
+  if (target.closest('[data-ci-link]')) { ciLink(ch, ch.info.parts.map(p => p.pick)); ciChipClose(); return; }
+  if (target.closest('[data-ci-rep]')) {
     ciChipClose();
     ciCited(ciPut(ch.ed, ch.range, ch.info.list, {}));
     return;
   }
-  if (ev.target.closest('[data-ci-sel]')) ciSelCard(ch);
-});
+  if (target.closest('[data-ci-sel]')) ciSelCard(ch);
+}
+document.addEventListener('click', ev => { if (CI.chip && CI.chip.el.contains(ev.target)) ciChipAct(ev.target); });
+// (On a touch screen, done on the touch itself: a tap out of the text
+// would otherwise leave it, the keyboard and the selection gone, and the
+// chip with them, before the click.)
+document.addEventListener('touchstart', ev => { if (CI.chip && CI.chip.el.contains(ev.target)) ev.preventDefault(); }, { capture: true, passive: false });
+document.addEventListener('touchend', ev => {
+  if (!CI.chip || !CI.chip.el.contains(ev.target)) return;
+  ev.preventDefault();
+  ciChipAct(ev.target);
+}, { capture: true, passive: false });
 // (A report's Link: the works in its References; the words left as typed.)
 function ciLink(ch, works) {
   const c = ciCtx(ch.ed);
