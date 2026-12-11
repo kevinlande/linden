@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/citein.js'] = '2026-12-11.08';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/citein.js'] = '2026-12-11.09';
 // Where you can cite: a report's sections, a publication's notes (in the
 // details, beside the paper, popped out) and your notes on a draft.
 const CI_ED = '.notes-rich[data-rp-sec], .notes-rich[data-notes-key], .rv-nedit';

@@ -3691,8 +3691,11 @@ button.rel-title, a.rel-title { cursor: pointer; }
 /* (The report's box: its headings as the sections', a line under a new one saying what goes there.) */
 .rp-edit h4 { margin: 14px 0 4px; font: 600 11.5px var(--ui); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
 .rp-edit h4:first-child { margin-top: 2px; }
+/* (A section's hint: one line, cut with an ellipsis where it's narrow;
+   it takes no room of its own, so a second line ran into the heading
+   under it.) */
 .rp-edit p[data-ph] { position: relative; }
-.rp-edit p[data-ph]::before { content: attr(data-ph); position: absolute; left: 0; top: 0; color: var(--muted); opacity: .75; pointer-events: none; }
+.rp-edit p[data-ph]::before { content: attr(data-ph); position: absolute; left: 0; right: 0; top: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--muted); opacity: .75; pointer-events: none; }
 .rp-sec > h4 { display: flex; align-items: center; gap: 8px; }
 .rp-sec > h4 > span { flex: 1; }
 .rp-h-btn { display: inline-flex; align-items: center; gap: 4px; min-height: 24px; padding: 1px 8px; font: 500 12px var(--ui); letter-spacing: 0; text-transform: none; }

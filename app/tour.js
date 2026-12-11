@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/tour.js'] = '2026-12-11.08';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/tour.js'] = '2026-12-11.09';
 /* -------------------------------------------------------------- features */
 // What Linden does, by area: each feature, what it's for, where to find
 // it, its icon (see featIcon), and other words it's found by (as "tag"
@@ -86,7 +86,6 @@ const FEATURES = [
   ] },
   { area: 'Pages and outlines', items: [
     ['Outline', 'The paper\u2019s table of contents, to jump to a chapter. Edit it, or make one from the printed Contents or the headings; saved into the PDF.', 'Outline, in the reader\u2019s sidebar', '#vSide [data-vtab="outline"]', 'table of contents toc chapters'],
-    ['The reader\u2019s sidebar', 'Two widths: narrow for Pages, Outline and Bookmarks; wider for Notes, Citation, Annotations and Related (and a draft\u2019s Report), one width kept for all of them. Going between the two, it slides there, the page with it. Drag its edge to change the width; double-click it for the usual.', 'The reader\u2019s sidebar', '#vSide', 'sidebar width wide narrow resize'],
     ['Bookmarks', 'Mark pages to come back to.', 'Click or tap a page\u2019s top right corner twice, or B; Bookmarks in the reader\u2019s sidebar', '#vSide [data-vtab="bookmarks"]'],
     ['Make a scan searchable', 'Reads a scanned PDF on your device (OCR) and adds its words as hidden text, to search, select and highlight.', 'The notice on a scan, or Search in it', '#vOcr', 'ocr text recognition'],
     ['Rotate pages', 'Turn one page, or all of them; saved into the PDF.', 'Pages, in the reader\u2019s sidebar', 'path:M19.5 9.5A8 8 0 1 0 18 16.5M20 4.5v5h-5'],
@@ -214,7 +213,7 @@ const TOUR_STEPS = [
   { sel: '#vSide', title: 'Quote and cite', text: 'Select a passage: Quote (\u2325C) copies it with its page and citation; a colour highlights it; Add to notes quotes it in your notes; Comment highlights it and opens a comment on it. Insert highlights or comments, at the foot of your notes and of a report, puts in one or all (or only the comments); Annotations has a Comments chip too, with To notes (and To report for a draft). The Citation tab copies the paper\u2019s citation.', before: () => readerSide('info') },
   { sel: '#vSide', title: 'Cited here and related', text: 'Every work the paper cites, yours marked, the others to add with +; and works like it, in your library and not. Select a passage, or click a highlight, for works related to just that. Or select a reference in the paper and choose Add to library. Rest the pointer or the Pencil on a citation for its card, or tap it to keep the card open.', before: () => readerSide('related') },
   { sel: '#vTools, .v-tools', title: 'Reading view', text: 'Search (\u2318F): the paper\u2019s text, highlights and your notes, in a panel on the right, with \u2039 \u203a to step through them. Light or dark pages, split screen, and the zoom: click or tap the percentage to fit the page or its width.' },
-  { sel: '#vSide', title: 'Outline, pages and bookmarks', text: 'Jump by chapter; edit the outline, or make one from the Contents. Pages turns or splits pages; Bookmarks lists pages you\u2019ve marked. These three keep the sidebar narrow; Notes, Citation, Annotations and Related share a wider width, and it slides between the two.', before: () => readerSide('outline') },
+  { sel: '#vSide', title: 'Outline, pages and bookmarks', text: 'Jump by chapter; edit the outline, or make one from the Contents. Pages turns or splits pages; Bookmarks lists pages you\u2019ve marked.', before: () => readerSide('outline') },
   { sel: '#vShare', title: 'Share', text: 'Send the PDF to Mail or any app with its citation, or download it. Clean leaves out your marks. A Feedback or Supervision draft goes with your report as its first page. Print or export\u2026 (\u2318P) has the rest: some pages, a chapter, comments written out, notes; to download, share or print.' },
   { title: 'That\u2019s the tour', text: 'Start by adding a paper with + (or drop a PDF on it), and open one with Read. To cite in Word (and add works found online as you write), install the add-in from Settings \u203a Extensions. Everything else is in Features, at the foot of the sidebar.' },
 ];
