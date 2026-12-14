@@ -437,15 +437,17 @@ try {
       <div id="libOthers"></div>
       <div class="set-acts" id="libActs">
         <button type="button" class="set-act" id="addLibBtn" aria-expanded="false"><b>Add an existing library</b><span data-store-words>A BibTeX .bib in Drive, or a Zotero export</span></button>
-        <button type="button" class="set-act" id="newLibBtn" aria-expanded="false"><b>New empty library</b><span data-store-words>A folder in My Drive with an empty .bib</span></button>
+        <button type="button" class="set-act" id="newLibBtn" aria-expanded="false"><b>New empty library</b><span>A new folder with an empty .bib</span></button>
       </div>
       <div class="set-addlib" id="addLibRow" hidden></div>
       <div class="set-newlib" id="newLibRow" hidden>
-        <p class="hint first-only" data-store-words>A new folder in My Drive with an empty .bib.</p>
+        <p class="hint first-only">A new folder with an empty .bib.</p>
+        <p class="set-where"><span class="set-name">Where</span><span class="set-where-v" data-lib-where-name>My Drive</span><button type="button" class="linkish" data-lib-where>Change&#x2026;</button><button type="button" class="linkish" data-lib-where-top hidden>Top of My Drive</button></p>
         <div class="set-newlib-go"><input id="newLibName" type="text" autocomplete="off" placeholder="Name, e.g. Teaching" aria-label="New library name"><button type="button" class="btn primary" id="newLibGo">Create</button></div>
       </div>
       <div class="set-newlib" id="zotRow" hidden>
-        <p class="hint" data-store-words>In Zotero, choose File &#x203a; Export Library&#x2026;, then BibTeX, with Export Files ticked. Then choose the folder Zotero made. Linden copies it into a new library in your Google Drive.</p>
+        <p class="hint" data-store-words>In Zotero, choose File &#x203a; Export Library&#x2026;, then BibTeX, with Export Files ticked. Then choose the folder Zotero made. Linden copies it into a new library.</p>
+        <p class="set-where"><span class="set-name">Where</span><span class="set-where-v" data-lib-where-name>My Drive</span><button type="button" class="linkish" data-lib-where>Change&#x2026;</button><button type="button" class="linkish" data-lib-where-top hidden>Top of My Drive</button></p>
         <div class="set-newlib-go"><button type="button" class="btn" id="zotPick">Choose the folder&#x2026;</button><button type="button" class="linkish" id="zotBibPick">or just a .bib file</button></div>
         <input type="file" id="zotInput" webkitdirectory multiple hidden>
         <input type="file" id="zotBibInput" accept=".bib,text/x-bibtex,text/plain" hidden>
@@ -460,7 +462,7 @@ try {
     </div>
   </form>
 </div>
-<div class="loading" id="loading"><b>Linden</b><span>Starting up&#x2026;</span><small id="version">Version 2026-12-14.03</small></div>
+<div class="loading" id="loading"><b>Linden</b><span>Starting up&#x2026;</span><small id="version">Version 2026-12-14.04</small></div>
 <script>
 // Show any error that stops the page on the loading screen, including
 // syntax errors in the main script below; once the library is showing, in
@@ -475,7 +477,7 @@ try {
     if (l && !l.hidden) {
       l.innerHTML = '<b>The page hit an error</b><span></span><small></small>';
       l.querySelector('span').textContent = msg;
-      l.querySelector('small').textContent = 'Version 2026-12-14.03';
+      l.querySelector('small').textContent = 'Version 2026-12-14.04';
       return;
     }
     var bar = document.getElementById('errBar');
@@ -488,7 +490,7 @@ try {
       bar.addEventListener('click', function () { bar.remove(); });
       document.body.appendChild(bar);
     }
-    bar.firstChild.textContent = 'Linden hit an error (version 2026-12-14.03): ' + msg;
+    bar.firstChild.textContent = 'Linden hit an error (version 2026-12-14.04): ' + msg;
   }
   window.addEventListener('error', function (e) { report((e.message || 'Unknown error') + (e.lineno ? ' [line ' + e.lineno + ':' + (e.colno || 0) + ']' : '')); });
   window.addEventListener('unhandledrejection', function (e) { report((e.reason && e.reason.message) || String(e.reason)); });

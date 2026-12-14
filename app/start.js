@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/start.js'] = '2026-12-14.03';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/start.js'] = '2026-12-14.04';
 // On GitHub Pages, every part of the app must be from the same version: a
 // part kept from an older one (the offline copy, served when the network
 // was slow) lacks what this page needs. Then the kept copies go, and the
@@ -149,6 +149,15 @@ function setSettingsTab(t) {
 }
 $('#setTabs').addEventListener('click', ev => { const b = ev.target.closest('[data-stab]'); if (b) setSettingsTab(b.dataset.stab); });
 
+/* ------------------------------------------------------------ where a new library goes */
+// (Chosen in Settings; '' is the top of My Drive or Dropbox.)
+const NEWLIB = { parent: '', name: '' };
+const whereTop = () => (dbxKind() === 'dropbox' ? 'Dropbox' : 'My Drive');
+const whereText = () => (NEWLIB.parent ? '\u201c' + NEWLIB.name + '\u201d' : 'your ' + STORE_NAME());
+function whereShow() {
+  document.querySelectorAll('[data-lib-where-name]').forEach(el => { el.textContent = NEWLIB.parent ? NEWLIB.name : whereTop() + (dbxKind() === 'dropbox' ? ' (top level)' : ''); });
+  document.querySelectorAll('[data-lib-where-top]').forEach(el => { el.hidden = !NEWLIB.parent; el.textContent = dbxKind() === 'dropbox' ? 'Top level' : 'Top of My Drive'; el.title = 'Make it at the top of ' + whereTop(); });
+}
 /* ------------------------------------------------------------ the storage's name in the page */
 // The page's own words that name Google Drive (marked data-store-words),
 // for a library in Dropbox: its name in their text and titles.
@@ -1279,10 +1288,10 @@ if (RELOADING) {
     if (!ZOT.text) return;
     if (!name) { setupMsg('Give the library a name.', 'error'); $('#zotName').focus(); return; }
     const req = {
-      name, bibText: ZOT.text, files: ZOT.files, now: bibdeskTime(),
+      name, parent: NEWLIB.parent, bibText: ZOT.text, files: ZOT.files, now: bibdeskTime(),
       onProgress: (d, t) => { if (t) setupMsg('Copying files into your ' + STORE_NAME() + ': ' + d.toLocaleString() + ' of ' + t.toLocaleString() + '.', 'status'); },
     };
-    otherLibrary('importLibrary', [req], 'Making \u201c' + name + '\u201d in your ' + STORE_NAME() + '.', false, undefined, st => {
+    otherLibrary('importLibrary', [req], 'Making \u201c' + name + '\u201d in ' + whereText() + '.', false, undefined, st => {
       const m = st.imported && st.imported.missing;
       return m ? ' (' + m.toLocaleString() + ' linked file' + (m === 1 ? ' wasn\u2019t' : 's weren\u2019t') + ' in the export)' : '';
     });
@@ -1424,6 +1433,7 @@ if (RELOADING) {
   // Settings > Libraries: one form open at a time, below the two buttons
   // (which: 'add', 'new' or null).
   function libForm(which) {
+    whereShow();
     $('#addLibRow').hidden = which !== 'add';
     $('#newLibRow').hidden = which !== 'new';
     $('#addLibBtn').setAttribute('aria-expanded', String(which === 'add'));
@@ -1550,9 +1560,27 @@ if (RELOADING) {
   const createLib = () => {
     const name = $('#newLibName').value.trim();
     if (!name) { setupMsg('Give the new library a name.', 'error'); $('#newLibName').focus(); return; }
-    otherLibrary('createLibrary', [name], 'Making \u201c' + name + '\u201d in your ' + STORE_NAME() + '.');
+    otherLibrary('createLibrary', [name, NEWLIB.parent], 'Making \u201c' + name + '\u201d in ' + whereText() + '.');
   };
   $('#newLibGo').addEventListener('click', createLib);
+  // Where a new library goes (a new empty one, or one from Zotero): the top
+  // of My Drive or Dropbox, or a folder chosen with Change.
+  $('#setLibs').addEventListener('click', async ev => {
+    const top = ev.target.closest('[data-lib-where-top]');
+    if (top) { NEWLIB.parent = ''; NEWLIB.name = ''; whereShow(); return; }
+    const b = ev.target.closest('[data-lib-where]');
+    if (!b || b.disabled) return;
+    b.disabled = true;
+    setupMsg('', 'error');
+    try {
+      const res = await callServer('pickFiles', { what: 'folder', parent: NEWLIB.parent || undefined, title: 'Choose where the new library goes' });
+      const d = res.docs[0];
+      if (d) { NEWLIB.parent = d.id; NEWLIB.name = d.name; whereShow(); }
+      else if (res.missing.length) setupMsg('Google hasn\u2019t given Linden \u201c' + res.missing[0].name + '\u201d yet. Choose it again in a moment.', 'error');
+    } catch (err) {
+      setupMsg(errText(err), 'error');
+    } finally { b.disabled = false; }
+  });
   $('#newLibName').addEventListener('keydown', ev => { if (ev.key === 'Enter') { ev.preventDefault(); createLib(); } });
   $('#libOthers').addEventListener('click', ev => {
     const b = ev.target.closest('[data-lib]');

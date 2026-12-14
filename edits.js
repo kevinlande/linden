@@ -19,7 +19,7 @@
  */
 (function (root) {
   'use strict';
-  if (root.document) (root.LIBLANDE_PARTS = root.LIBLANDE_PARTS || {}).edits = '2026-12-14.03';
+  if (root.document) (root.LIBLANDE_PARTS = root.LIBLANDE_PARTS || {}).edits = '2026-12-14.04';
   const READING_FILE = 'reading-list.json',
     INBOX_FOLDER = 'Inbox', INBOX_FILE = 'LibLande inbox.bib', BACKUP_FOLDER = 'Backups';
   const READING_GROUP = '★ Reading List';
@@ -1040,11 +1040,13 @@
     });
     // A new library: a folder in My Drive (named as asked, or with a number
     // if that's taken) with an empty .bib in it, BibDesk's way, then used.
-    async function libraryFolder(asked) {
+    // parent: the folder it goes in (chosen at setup); none, the top.
+    async function libraryFolder(asked, parent) {
       const base = String(asked || '').replace(/[\/\\:*?"<>|]+/g, '-').replace(/\s+/g, ' ').trim() || 'New library';
+      const at = parent || S.root;
       let name = base, n = 2;
-      while (await B.named(S.root, name, 'id', true)) name = base + ' ' + n++;
-      const folder = await S.mkdir(S.root, name);
+      while (await B.named(at, name, 'id', true)) name = base + ' ' + n++;
+      const folder = await S.mkdir(at, name);
       const text = '%% This BibTeX bibliography file was created using Linden.\n%% Created ' + new Date().toISOString().slice(0, 10) + '\n\n%% Saved with string encoding Unicode (UTF-8) \n\n';
       const bib = await B.writeFile(folder.id, name + '.bib', text, 'text/plain');
       // (Its papers in a folder of their own, beside the .bib.)
@@ -1052,7 +1054,7 @@
       return { name, folderId: folder.id, bibId: bib.id, papersId: papers.id };
     }
     F.createLibrary = async req => {
-      const made = await libraryFolder(req.name);
+      const made = await libraryFolder(req.name, req.parent);
       await F.useLibrary({ bibId: made.bibId, papersId: made.papersId });
       return made;
     };
@@ -1085,7 +1087,7 @@
         const x = local(p);
         if (x) jobs.push({ e, i, x }); else missing++;
       }));
-      const made = await libraryFolder(req.name);
+      const made = await libraryFolder(req.name, req.parent);
       try {
         const bibMeta = await meta(made.bibId, 'id,name,parents');
         const sets = {};

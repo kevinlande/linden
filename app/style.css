@@ -589,6 +589,11 @@ svg.i { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor;
 @media (pointer: coarse) { #list .row, #list .card { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; } }
 .set-newlib { display: grid; gap: 8px; }
 .set-newlib .hint { margin: 0; font-size: 13px; }
+/* (Where a new library goes: the top, or a folder chosen.) */
+.set-where { margin: 0; display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; font-size: 13.5px; }
+.set-where .set-name { font-size: 13.5px; }
+.set-where-v { min-width: 0; overflow-wrap: anywhere; }
+@media (pointer: coarse) { .set-where .linkish { min-height: 44px; } }
 .set-newlib-go { display: flex; align-items: center; gap: 8px; }
 .set-newlib-go input { flex: 1; min-width: 0; }
 .set-links { display: grid; gap: 8px; }
