@@ -19,7 +19,7 @@
  */
 (function (root) {
   'use strict';
-  if (root.document) (root.LIBLANDE_PARTS = root.LIBLANDE_PARTS || {}).edits = '2026-12-11.09';
+  if (root.document) (root.LIBLANDE_PARTS = root.LIBLANDE_PARTS || {}).edits = '2026-12-14.01';
   const READING_FILE = 'reading-list.json',
     INBOX_FOLDER = 'Inbox', INBOX_FILE = 'LibLande inbox.bib', BACKUP_FOLDER = 'Backups';
   const READING_GROUP = '★ Reading List';
@@ -85,17 +85,17 @@
       // before, its answer lost, and sent again.)
       if (edited === text && (clash || req.expectGroupsHash || req.expectStamp) && (Object.keys(req.set || {}).length || changingGroups)) return { text: null, hash: hashOf(text, req.key), already: true, gh: groupsHashOf(before) };
       if (stamp != null && !req.expectHash && req.expectStamp && stamp !== req.expectStamp) {
-        throw new Error(fileName + ' has changed since Linden last read it (perhaps it was saved in BibDesk). ' + CHANGED);
+        throw new Error(fileName + ' has changed since Linden last read it (perhaps it was saved in another app). ' + CHANGED);
       }
       if (changingGroups && req.expectGroupsHash && groupsHashOf(before) !== req.expectGroupsHash) {
-        throw new Error('Your static groups have been changed since Linden last read them (perhaps in BibDesk). ' + CHANGED);
+        throw new Error('Your static groups have been changed since Linden last read them (perhaps in another app). ' + CHANGED);
       }
       // Changed since it was read: a clash, unless the change is already
       // there exactly (to its date-modified), as when this edit reached
       // Drive before but its answer was lost, and it's made again.
       if (clash) {
         if (edited === text && Object.keys(set).length) return { text: null, hash: hashOf(text, req.key), already: true };
-        throw new Error('This publication has been changed since Linden last read it (perhaps in BibDesk). ' + CHANGED);
+        throw new Error('This publication has been changed since Linden last read it (perhaps in another app). ' + CHANGED);
       }
       if (edited === text) return { text: null };
       // Checked before writing: same entries, and exactly the requested changes.
@@ -200,7 +200,7 @@
       });
       for (const it of items) {
         try {
-          if (it.expectHash && hashOf(cur, it.key) !== it.expectHash) throw new Error('It has been changed since Linden last read it (perhaps in BibDesk).');
+          if (it.expectHash && hashOf(cur, it.key) !== it.expectHash) throw new Error('It has been changed since Linden last read it (perhaps in another app).');
           const fields = it.set && Object.keys(it.set).length;
           const set = fields ? Object.assign({}, it.set, { 'date-modified': modified }) : {};
           const g = it.groups || {}, add = g.add || [], remove = g.remove || [];
@@ -240,7 +240,7 @@
     trashEntry(text, key, expectHash) {
       const before = parseBib_(text);
       if (!before[0].some(e => e[1] === key)) throw new Error(key + ' isn\u2019t in the library any more. ' + CHANGED);
-      if (expectHash && hashOf(text, key) !== expectHash) throw new Error('This publication has been changed since Linden last read it (perhaps in BibDesk). ' + CHANGED);
+      if (expectHash && hashOf(text, key) !== expectHash) throw new Error('This publication has been changed since Linden last read it (perhaps in another app). ' + CHANGED);
       const groups = staticGroups_(before[1]).filter(g => g.keys.indexOf(key) >= 0).map(g => g.name);
       const loc0 = locateEntry_(text, key), entry = text.slice(loc0.start, loc0.end);
       let cur = groups.length ? editGroups_(text, key, [], groups) : text;
@@ -288,7 +288,7 @@
       }
       const loc = locateEntry_(text, req.key);
       if (req.expectHash && fingerprint_(text.slice(loc.start, loc.end)) !== req.expectHash) {
-        throw new Error('This publication has been changed since Linden last read it (perhaps in BibDesk). Tap Refresh, wait for the library to update, and try again.');
+        throw new Error('This publication has been changed since Linden last read it (perhaps in another app). Tap Refresh, wait for the library to update, and try again.');
       }
       const newKey = String(req.newKey || '').trim();
       const edited = renameKey_(text, req.key, newKey);
@@ -356,7 +356,7 @@
     attachPrepare(text, req) {
       const loc = locateEntry_(text, req.key);
       if (req.expectHash && fingerprint_(text.slice(loc.start, loc.end)) !== req.expectHash) {
-        throw new Error('This publication has been changed since Linden last read it (perhaps in BibDesk). ' +
+        throw new Error('This publication has been changed since Linden last read it (perhaps in another app). ' +
           'Tap Refresh, wait for the library to update, and try again.');
       }
       const fields = parseBib_(text.slice(loc.start, loc.end))[0][0][2];
@@ -428,7 +428,7 @@
       const f = await B.named(folder.id, INBOX_FILE, 'id');
       if (f || !create) return f ? f.id : null;
       const made = await B.writeFile(folder.id, INBOX_FILE, '%% LibLande inbox: publications added in Linden.\n' +
-        '%% To move them into your library, open this file in BibDesk and drag them in.\n\n', 'text/plain');
+        '%% To move them into your library, open this file in your BibTeX app and drag them in.\n\n', 'text/plain');
       return made.id;
     }
 
@@ -438,7 +438,7 @@
     async function read(id) {
       const m = await meta(id, 'id,name,modifiedTime,mimeType,size,parents');
       const text = await B.textAt(id, m.modifiedTime);
-      if (B.notUtf8 && B.notUtf8(id)) throw new Error(m.name + ' isn\u2019t saved as UTF-8 (Unicode), so Linden didn\u2019t change it: its accented letters would have been garbled. In BibDesk, save it with the encoding Unicode (UTF-8) (File \u203a Save As\u2026), then try again.');
+      if (B.notUtf8 && B.notUtf8(id)) throw new Error(m.name + ' isn\u2019t saved as UTF-8 (Unicode), so Linden didn\u2019t change it: its accented letters would have been garbled. Save it as Unicode (UTF-8) in the app you edit it in, then try again.');
       return { m, text };
     }
     // A copy in LibLande/Backups named with the time. Throws if the copy
@@ -614,7 +614,7 @@
       const hit = (await S.children(parentId, { folders: true, fields: 'id,name' })).find(f => folderKey(f.name) === want);
       if (hit) return hit;
       if (blocked) {
-        const e = new Error('Your papers folder has a folder \u201c' + name + '\u201d that Linden hasn\u2019t been given yet (BibDesk made it later). Add papers, choose that folder, then try again.');
+        const e = new Error('Your papers folder has a folder \u201c' + name + '\u201d that Linden hasn\u2019t been given yet (made later, by another app). Add papers, choose that folder, then try again.');
         e.unseenFolder = name;
         throw e;
       }

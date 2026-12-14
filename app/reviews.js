@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reviews.js'] = '2026-12-11.09';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reviews.js'] = '2026-12-14.01';
 /* ------------------------------------------------------------ Reviews */
 // See docs/reviews-plan.md. A third side of the switch (Reader | Library
 // | Reviews), there when Settings > Reviews is on. Each draft is kept in
@@ -123,6 +123,9 @@ const rvTabStep = (x, i) => rvLineOf(x).length > 1 ? '<button type="button" clas
 // Cmd-click, in a tab of its own); then New round (or version).
 function rvTabRounds(x, btn, at) {
   if (RVM.el && RVM.el.id === 'rvRoundsMenu') { rvMenuClose(); return; }
+  // (The tab itself kept, not its place: tabs closed or moved while the
+  // menu is open, the round still goes in this one, or nowhere.)
+  const tab = at != null ? PTABS.list[at] : null;
   const line = rvLineOf(x), word = rvStepWord(x.kind), Word = word[0].toUpperCase() + word.slice(1);
   const items = [{ head: x.title || 'Untitled draft' }].concat(line.map(y => {
     const pdf = y.fileId && !y.trashed, due = rvDueDate(y);
@@ -136,7 +139,10 @@ function rvTabRounds(x, btn, at) {
     if (!y || y === x) return;
     if (!y.fileId || y.trashed) { toast(Word + ' ' + rvStepNo(y) + ' has no PDF.', 3000); return; }
     const e = rvEntry(y);
-    if (side) openPaper(e, e.files[0]); else replacePaperTab(e, e.files[0], at);
+    if (side) { openPaper(e, e.files[0]); return; }
+    const i = tab ? PTABS.list.indexOf(tab) : -1;
+    if (tab && i < 0) return;
+    replacePaperTab(e, e.files[0], i < 0 ? undefined : i);
   }, { btn, cls: 'rv-rounds-menu' });
 }
 const rvTabDot = x => '<span class="v-tab-rv ' + (RV_KINDS[x.kind] || RV_KINDS.colleague).cls + '" aria-hidden="true"></span>';
@@ -2375,6 +2381,13 @@ document.addEventListener('focusout', ev => { const inp = ev.target.closest && e
     }
     closeOpenMenu();
     showViewer();
+  });
+  // (From the keyboard: Down opens the list, as on a menu button; Return
+  // goes to the reader.)
+  $('#rvToReader').addEventListener('keydown', ev => {
+    if (ev.key !== 'ArrowDown' || phoneMQ.matches || !PTABS.list.length) return;
+    ev.preventDefault();
+    if (!$('#openMenu')) openPapersMenu(true);
   });
   $('#rvSettings').addEventListener('click', () => $('#settingsBtn').click());
   $('#rvBrand').innerHTML = $('#sidebar .side-head h1').innerHTML;

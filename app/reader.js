@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reader.js'] = '2026-12-11.09';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reader.js'] = '2026-12-14.01';
 /* ------------------------------------------------------------ PDF reader */
 // The reader downloads a paper straight from Google Drive and shows it with
 // PDF.js 5 (the viewer inside Firefox), which draws highlights, pen marks and
@@ -6377,9 +6377,14 @@ $('#vSideBtn').addEventListener('click', () => toggleSide());
     clearTimeout(anim);
     if (!was || matchMedia('(prefers-reduced-motion: reduce)').matches) { set(parseFloat(now)); after(); return; }
     // (The slide turned on at the width it's at, then the new width set.)
+    // (Another tab while it slides: on from the width it's at, not the
+    // one it was going to.)
+    const from = anim ? $('#vSide').offsetWidth : parseFloat(was);
     viewer.style.setProperty('--side-to', now);
-    viewer.classList.toggle('side-shrink', parseFloat(now) < parseFloat(was));
-    viewer.classList.remove('side-anim'); void viewer.offsetWidth; viewer.classList.add('side-anim');
+    viewer.classList.toggle('side-shrink', parseFloat(now) < from);
+    viewer.classList.remove('side-anim');
+    if (anim) viewer.style.setProperty('--side-w', from + 'px');
+    void viewer.offsetWidth; viewer.classList.add('side-anim');
     set(parseFloat(now));
     anim = setTimeout(after, 240);
   };
@@ -6388,11 +6393,12 @@ $('#vSideBtn').addEventListener('click', () => toggleSide());
     if (ev.button > 0) return;
     ev.preventDefault();
     ev.stopPropagation();
+    // (Taken as it slides: the slide ended first, so the width it's at
+    // is the one it was going to, never one on the way.)
+    clearTimeout(anim); anim = 0; viewer.classList.remove('side-anim', 'side-shrink');
     drag = { id: ev.pointerId, left: $('#vSide').getBoundingClientRect().left, w: $('#vSide').offsetWidth };
     try { grip.setPointerCapture(ev.pointerId); } catch (err) { /* fine without */ }
     grip.classList.add('dragging');
-    // (Dragged as it slides: it goes where it's dragged at once.)
-    clearTimeout(anim); anim = 0; viewer.classList.remove('side-anim', 'side-shrink');
     viewer.classList.add('side-sizing');
   });
   grip.addEventListener('pointermove', ev => {

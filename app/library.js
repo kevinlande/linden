@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/library.js'] = '2026-12-11.09';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/library.js'] = '2026-12-14.01';
 const $ = s => document.querySelector(s);
 // The version, as the page gives it (index.html, the loading screen): the
 // one place the app's scripts take it from.
@@ -3280,7 +3280,7 @@ function renderDetail() {
 
   if (e.ib) {
     notices += `<p class="inbox-note">Added in Linden and waiting in your inbox. To move it into ${esc(DATA.source)}, open ` +
-      `${esc(DRIVE_DIR.name)} \u203a Inbox \u203a LibLande inbox.bib in BibDesk and drag it into your library.</p>`;   // keep-name
+      `${esc(DRIVE_DIR.name)} \u203a Inbox \u203a LibLande inbox.bib in your BibTeX app and drag it into your library.</p>`;   // keep-name
   }
   const kwAdd = gs ? `<span class="kw-add-wrap"><button type="button" class="chip kw-add" data-kw-add title="Add a keyword">+ Keyword</button></span>` : '';
   let chips = '';

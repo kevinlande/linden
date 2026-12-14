@@ -269,7 +269,7 @@ try {
     </div>
     <h2 id="setupTitle">Set up Linden</h2>
     <div class="dup-note" id="adoptFirst" hidden><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.5M12 7.6v.4"/></svg><span>Used Linden before, with full access? <button type="button" class="linkish" data-adopt-first>Use your earlier folder&#x2026;</button></span></div>
-    <p id="setupIntro">Your references and their PDFs, kept in your Google Drive as a BibDesk library: a .bib file and a folder of papers.</p>
+    <p id="setupIntro">Your references and their PDFs, kept in your Google Drive as a BibTeX library: a .bib file and a folder of papers.</p>
     <div class="seg setup-ways" id="setupWays" role="radiogroup" aria-label="Start from">
       <button type="button" role="radio" data-way="bib" aria-checked="true">A .bib file</button><button type="button" role="radio" data-way="zotero" aria-checked="false">Zotero</button><button type="button" role="radio" data-way="new" aria-checked="false">Nothing yet</button>
     </div>
@@ -434,7 +434,7 @@ try {
     <div class="set-libs" id="setLibs">
       <div id="libOthers"></div>
       <div class="set-acts" id="libActs">
-        <button type="button" class="set-act" id="addLibBtn" aria-expanded="false"><b>Add an existing library</b><span>A BibDesk .bib in Drive, or a Zotero export</span></button>
+        <button type="button" class="set-act" id="addLibBtn" aria-expanded="false"><b>Add an existing library</b><span>A BibTeX .bib in Drive, or a Zotero export</span></button>
         <button type="button" class="set-act" id="newLibBtn" aria-expanded="false"><b>New empty library</b><span>A folder in My Drive with an empty .bib</span></button>
       </div>
       <div class="set-addlib" id="addLibRow" hidden></div>
@@ -458,7 +458,7 @@ try {
     </div>
   </form>
 </div>
-<div class="loading" id="loading"><b>Linden</b><span>Starting up&#x2026;</span><small id="version">Version 2026-12-11.09</small></div>
+<div class="loading" id="loading"><b>Linden</b><span>Starting up&#x2026;</span><small id="version">Version 2026-12-14.01</small></div>
 <script>
 // Show any error that stops the page on the loading screen, including
 // syntax errors in the main script below; once the library is showing, in
@@ -473,7 +473,7 @@ try {
     if (l && !l.hidden) {
       l.innerHTML = '<b>The page hit an error</b><span></span><small></small>';
       l.querySelector('span').textContent = msg;
-      l.querySelector('small').textContent = 'Version 2026-12-11.09';
+      l.querySelector('small').textContent = 'Version 2026-12-14.01';
       return;
     }
     var bar = document.getElementById('errBar');
@@ -486,7 +486,7 @@ try {
       bar.addEventListener('click', function () { bar.remove(); });
       document.body.appendChild(bar);
     }
-    bar.firstChild.textContent = 'Linden hit an error (version 2026-12-11.09): ' + msg;
+    bar.firstChild.textContent = 'Linden hit an error (version 2026-12-14.01): ' + msg;
   }
   window.addEventListener('error', function (e) { report((e.message || 'Unknown error') + (e.lineno ? ' [line ' + e.lineno + ':' + (e.colno || 0) + ']' : '')); });
   window.addEventListener('unhandledrejection', function (e) { report((e.reason && e.reason.message) || String(e.reason)); });

@@ -451,12 +451,12 @@ function locateEntry_(text, key) {
     if (found) throw new Error('The cite key ' + key + ' appears more than once in the file, so Linden won\u2019t edit it.');
     found = { start: m.index, end, type, fieldsStart: comma + 1, fieldsEnd: end - 1 };
   }
-  if (!found) throw new Error('Linden couldn\u2019t find ' + key + ' in the file. It may have been renamed or deleted in BibDesk; tap Refresh.');
+  if (!found) throw new Error('Linden couldn\u2019t find ' + key + ' in the file. It may have been renamed or deleted in another app; tap Refresh.');
   // The entry must end where the next one (or the end of the file) begins:
   // otherwise its braces were read wrong, and an edit would break the file.
   const next = text.slice(found.end, found.end + 4000).match(/^\s*(\S)/);
   if (next && next[1] !== '@' && next[1] !== '%') {
-    throw new Error('Linden couldn\u2019t tell where ' + key + ' ends in the file, so it won\u2019t edit it. Edit it in BibDesk instead.');
+    throw new Error('Linden couldn\u2019t tell where ' + key + ' ends in the file, so it won\u2019t edit it. Edit it in another app instead.');
   }
   found.fields = fieldSpans_(text, found.fieldsStart, found.fieldsEnd);
   return found;
@@ -523,7 +523,7 @@ function editGroups_(text, key, add, remove) {
   add = add || []; remove = remove || [];
   if (!add.length && !remove.length) return text;
   const at = text.indexOf('@comment{BibDesk Static Groups{');
-  if (at < 0) throw new Error('This .bib file has no BibDesk static groups.');
+  if (at < 0) throw new Error('This .bib file has no static groups.');
   const end = matchBrace_(text, at + '@comment'.length);
   const xml = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   const todo = new Set(add.concat(remove));
@@ -705,4 +705,4 @@ function checkRename_(before, after, oldKey, newKey) {
   return b;
 }
 
-;if (self.document) (self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {}).build = '2026-12-11.09';
+;if (self.document) (self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {}).build = '2026-12-14.01';
