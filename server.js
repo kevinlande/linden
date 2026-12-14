@@ -17,7 +17,7 @@
   window.LIBLANDE_PAGES = true;
   // (Which version each part of the app is from: index.html checks they
   // match. build.py fills it in.)
-  (window.LIBLANDE_PARTS = window.LIBLANDE_PARTS || {}).server = '2026-12-14.01';
+  (window.LIBLANDE_PARTS = window.LIBLANDE_PARTS || {}).server = '2026-12-14.02';
   const CLIENT_ID = '789682218462-98mjugngb46ttd01ucp9dcj71ufspjgn.apps.googleusercontent.com';
   // Google Drive, in one of two ways (docs/drive-file-plan.md):
   // full: all of Drive (your .bib, papers and LibLande folder wherever
@@ -44,6 +44,18 @@
     get(k, d) { try { const v = localStorage.getItem('liblande.pages.' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
     set(k, v) { try { localStorage.setItem('liblande.pages.' + k, JSON.stringify(v)); } catch (e) { /* private mode */ } },
   };
+
+  /* ------------------------------------------------------------ which storage */
+  // Google Drive or Dropbox (docs/dropbox-plan.md, stage 5): chosen at
+  // the first sign-in on a device and kept on it; Sign out forgets it. A
+  // device signed in to Google before there was a choice: Google.
+  // (Dropbox is offered only on a device that has opened Linden with
+  // ?dropbox, until reading and saving on it are built: stage 6.)
+  if (/[?&]dropbox(=|&|$)/.test(location.search)) store.set('dropboxOffered', true);
+  let provider = store.get('provider', null);
+  if (!provider && (store.get('token', null) || store.get('email', '') || store.get('access', null))) { provider = 'google'; store.set('provider', provider); }
+  const isDropbox = () => provider === 'dropbox';
+  const WHERE = () => (isDropbox() ? 'Dropbox' : 'Google Drive');
 
   /* ------------------------------------------------------------ sign-in */
   // Google only opens its sign-in window straight after a tap, so a token
@@ -86,17 +98,19 @@
       },
       error_callback: err => {
         asking = false;
-        bar(!navigator.onLine ? OFFLINE_BAR : (err && err.type === 'popup_closed' ? 'Sign-in was closed' : 'Sign-in didn’t finish') + '. Tap to try again.');
+        bar(!navigator.onLine ? OFFLINE_BAR() : (err && err.type === 'popup_closed' ? 'Sign-in was closed' : 'Sign-in didn’t finish') + '. Tap to try again.');
       },
     });
   }
   // (Offline, Google's window can't open: it would only show Safari's
   // "not connected" page. Back online, a tap asks again.)
-  const OFFLINE_BAR = 'You\u2019re offline. Linden will reconnect to Google Drive when you\u2019re back online.';
+  const OFFLINE_BAR = () => 'You\u2019re offline. Linden will reconnect to ' + WHERE() + ' when you\u2019re back online.';
   function ask() {
-    if (!online()) { bar(OFFLINE_BAR); return; }
-    // (Never signed in on this device: full or limited access first.)
-    if (!access) { chooser(); return; }
+    if (!online()) { bar(OFFLINE_BAR()); return; }
+    // (Never signed in on this device: where the library is, then, for
+    // Google, full or limited access.)
+    if (!provider || (!isDropbox() && !access)) { chooser(); return; }
+    if (isDropbox()) { dropboxSignIn(); return; }
     makeClient();
     if (!client || asking) return;
     asking = true;
@@ -116,6 +130,7 @@
   // (How long a request waits for a sign-in before going ahead without it.)
   const SIGNIN_WAIT_MS = window.LIBLANDE_SIGNIN_WAIT_MS || 10 * 1000;
   function getToken(fresh) {
+    if (isDropbox()) return dropboxToken(fresh);
     if (fresh) token = null;
     // (One got meanwhile, by another tab: used here too.)
     if (!valid()) { const st = store.get('token', null), was = token; if (st) { token = st; if (!valid()) token = was; } }
@@ -128,7 +143,7 @@
     }
     return new Promise(resolve => {
       waiters.push(resolve);
-      if (!access) chooser();
+      if (!provider || !access) chooser();
       else bar(email ? TAP_RECONNECT() : 'Sign in with Google to open your library');
       // (Not forever: after a while, what waits goes ahead with the old
       // token, as when offline, so a paper kept here opens, marks are kept
@@ -146,7 +161,7 @@
   // page of a paper, where Google's window would interrupt a stroke; the
   // bar, or a tap anywhere else, does it then.)
   function onTap(ev) {
-    if (asking || !online() || !access) return;
+    if (asking || !online() || !access || isDropbox()) return;
     const onPage = ev.target && ev.target.closest && ev.target.closest('#vPages, #vPeekPages');
     if (waiters.length || (!onPage && token && age() > RENEW_AFTER)) ask();
   }
@@ -158,7 +173,7 @@
   window.addEventListener('offline', () => {
     const old = token || store.get('token', null);
     if (waiters.length && old) { const w = waiters; waiters = []; w.forEach(f => f(old.value)); }
-    if (barEl && !barEl.hidden) bar(waiters.length ? OFFLINE_BAR : null);
+    if (barEl && !barEl.hidden) bar(waiters.length ? OFFLINE_BAR() : null);
   });
   // (Google found not to answer, though the browser says online, as an
   // iPad in airplane mode can at first: the same as going offline.)
@@ -166,11 +181,11 @@
     if (!ev.detail || ev.detail.ok) return;
     const old = token || store.get('token', null);
     if (waiters.length && old) { const w = waiters; waiters = []; w.forEach(f => f(old.value)); }
-    if (barEl && !barEl.hidden) bar(OFFLINE_BAR);
+    if (barEl && !barEl.hidden) bar(OFFLINE_BAR());
   });
   window.addEventListener('online', () => {
     if (waiters.length && !valid()) bar(email ? TAP_RECONNECT() : 'Sign in with Google to open your library');
-    else if (barEl && !barEl.hidden && barEl.textContent === OFFLINE_BAR) bar(!valid() ? (email ? TAP_RECONNECT() : 'Sign in with Google to open your library') : null);
+    else if (barEl && !barEl.hidden && barEl.textContent === OFFLINE_BAR()) bar(!valid() ? (email ? TAP_RECONNECT() : 'Sign in with Google to open your library') : null);
   });
 
   // (A tap anywhere reconnects, as it's needed often; on a Mac, a click.)
@@ -191,37 +206,52 @@
     barEl.hidden = false;
   }
 
-  // The first sign-in on a device: full or limited access. A card in the
+  // The first sign-in on a device: where the library is (Google Drive or
+  // Dropbox), then, for Google, full or limited access. A card in the
   // middle of the screen; choosing signs in (the tap opens Google's
-  // window).
+  // window, or goes to Dropbox's page and back).
   let chooserEl = null;
   function chooser() {
-    if (chooserEl) { chooserEl.hidden = false; return; }
     bar(null);
-    // (Its look in app/style.css, as the rest of Linden: the theme's
-    // colours, light or dark.)
-    chooserEl = document.createElement('div');
-    chooserEl.id = 'pagesAccess';
-    chooserEl.className = 'access-wrap';
-    chooserEl.setAttribute('role', 'dialog');
-    chooserEl.setAttribute('aria-modal', 'true');
-    chooserEl.setAttribute('aria-labelledby', 'accessTitle');
-    const opt = (key, title, sub, who) => '<button type="button" class="access-opt" data-access="' + key + '"><b>' + title + '</b><span>' + sub + '</span><span class="access-for">' + who + '</span></button>';
-    chooserEl.innerHTML = '<div class="access-card" tabindex="-1">' +
-      '<b class="access-title" id="accessTitle">Sign in with Google</b>' +
-      '<p>Linden keeps your references and their PDFs in your own Google Drive. How much of it may Linden reach?</p>' +
-      opt('full', 'Full access', 'Linden finds your PDFs itself. Google will warn that Linden isn\u2019t verified.', 'For an existing library') +
-      opt('limited', 'Limited access', 'Only the files you choose: your .bib and its PDFs, picked once.', 'For a new library, or one from Zotero') +
-      '<div class="access-links"><a href="start.html" target="_blank" rel="noopener">Getting started</a><a href="privacy.html#access" target="_blank" rel="noopener">What each allows</a></div>' +
+    if (!chooserEl) {
+      // (Its look in app/style.css, as the rest of Linden: the theme's
+      // colours, light or dark.)
+      chooserEl = document.createElement('div');
+      chooserEl.id = 'pagesAccess';
+      chooserEl.className = 'access-wrap';
+      chooserEl.setAttribute('role', 'dialog');
+      chooserEl.setAttribute('aria-modal', 'true');
+      chooserEl.setAttribute('aria-labelledby', 'accessTitle');
+      chooserEl.addEventListener('click', ev => {
+        const w = ev.target.closest('[data-where]'), b = ev.target.closest('[data-access]');
+        if (w && w.dataset.where === 'dropbox') { w.disabled = true; dropboxSignIn(); return; }
+        if (w) { chooserCard('google'); return; }
+        if (ev.target.closest('[data-access-back]')) { chooserCard('where'); return; }
+        if (!b) return;
+        chooserEl.hidden = true;
+        provider = 'google'; store.set('provider', provider);
+        setAccess(b.dataset.access);
+        ask();
+      });
+      (document.body || document.documentElement).appendChild(chooserEl);
+    }
+    chooserEl.hidden = false;
+    chooserCard(store.get('dropboxOffered', false) ? 'where' : 'google');
+  }
+  function chooserCard(step) {
+    const opt = (attr, key, title, sub, who) => '<button type="button" class="access-opt" ' + attr + '="' + key + '"><b>' + title + '</b><span>' + sub + '</span>' + (who ? '<span class="access-for">' + who + '</span>' : '') + '</button>';
+    const links = '<div class="access-links"><a href="start.html" target="_blank" rel="noopener">Getting started</a><a href="privacy.html#access" target="_blank" rel="noopener">' + (step === 'where' ? 'Privacy' : 'What each allows') + '</a></div>';
+    chooserEl.innerHTML = '<div class="access-card" tabindex="-1">' + (step === 'where'
+      ? '<b class="access-title" id="accessTitle">Where\u2019s your library?</b>' +
+        '<p>Linden keeps your references and their PDFs where you keep your files.</p>' +
+        opt('data-where', 'google', 'Google Drive', 'Sign in with Google.') +
+        opt('data-where', 'dropbox', 'Dropbox', 'Linden reads your Dropbox to find your library, and only changes files in your library\u2019s folder and its LibLande folder.') + links
+      : '<b class="access-title" id="accessTitle">Sign in with Google</b>' +
+        '<p>Linden keeps your references and their PDFs in your own Google Drive. How much of it may Linden reach?</p>' +
+        opt('data-access', 'full', 'Full access', 'Linden finds your PDFs itself. Google will warn that Linden isn\u2019t verified.', 'For an existing library') +
+        opt('data-access', 'limited', 'Limited access', 'Only the files you choose: your .bib and its PDFs, picked once.', 'For a new library, or one from Zotero') +
+        (store.get('dropboxOffered', false) ? '<button type="button" class="linkish access-back" data-access-back>\u2039 Back</button>' : '') + links) +
       '</div>';
-    chooserEl.addEventListener('click', ev => {
-      const b = ev.target.closest('[data-access]');
-      if (!b) return;
-      chooserEl.hidden = true;
-      setAccess(b.dataset.access);
-      ask();
-    });
-    (document.body || document.documentElement).appendChild(chooserEl);
     // (The keyboard's place: in it.)
     const card = chooserEl.querySelector('.access-card');
     if (card) card.focus({ preventScroll: true });
@@ -234,6 +264,240 @@
     access = mode;
     store.set('access', mode);
     if (changed) { token = null; store.set('token', null); client = null; }
+  }
+
+  /* ------------------------------------------------------------ Dropbox sign-in */
+  // OAuth with PKCE and no secret, as tried in stage 3 (in this window,
+  // on the Mac and the iPad, in their Dock and Home Screen apps too).
+  // Signing in leaves for Dropbox's page, which comes back here with a
+  // code; from then on the refresh token renews the sign-in by itself, so
+  // no tap is ever needed for it.
+  const DBX_KEY = 'zbliw00bvrvh5du';
+  const DBX_API = 'https://api.dropboxapi.com/2/';
+  const HERE = location.origin + location.pathname;
+  const dbx = { access: store.get('dbx.access', null), expires: store.get('dbx.expires', 0), refresh: store.get('dbx.refresh', null), root: store.get('dbx.root', null) };
+  const b64url = buf => btoa(String.fromCharCode.apply(null, new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  async function dropboxSignIn() {
+    const verifier = b64url(crypto.getRandomValues(new Uint8Array(48))), state = b64url(crypto.getRandomValues(new Uint8Array(12)));
+    store.set('dbx.verifier', verifier);
+    store.set('dbx.state', state);
+    const challenge = b64url(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)));
+    location.href = 'https://www.dropbox.com/oauth2/authorize?' + new URLSearchParams({ client_id: DBX_KEY, response_type: 'code',
+      code_challenge: challenge, code_challenge_method: 'S256', redirect_uri: HERE, token_access_type: 'offline', state });
+  }
+  // A token from Dropbox (for a code, or renewed), kept on this device.
+  async function dbxTokenCall(params) {
+    let r;
+    try { r = await fetch('https://api.dropboxapi.com/oauth2/token', { method: 'POST', body: new URLSearchParams(Object.assign({ client_id: DBX_KEY }, params)) }); } catch (e) {
+      const err = new Error('Dropbox can\u2019t be reached just now.'); err.offline = true; throw err;
+    }
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) {
+      const err = new Error('Dropbox didn\u2019t sign you in (' + (j.error_description || j.error || r.status) + ').');
+      err.status = r.status; err.signedOut = j.error === 'invalid_grant';
+      throw err;
+    }
+    dbx.access = j.access_token;
+    dbx.expires = Date.now() + (+j.expires_in || 14400) * 1000;
+    store.set('dbx.access', dbx.access);
+    store.set('dbx.expires', dbx.expires);
+    if (j.refresh_token) { dbx.refresh = j.refresh_token; store.set('dbx.refresh', dbx.refresh); }
+    return dbx.access;
+  }
+  // Who's signed in (for Settings), and a team's shared space: Dropbox
+  // Business's team folders are seen only with its root named in each
+  // request.
+  async function dbxAccount() {
+    try {
+      const r = await fetch(DBX_API + 'users/get_current_account', { method: 'POST', headers: { Authorization: 'Bearer ' + dbx.access, 'Content-Type': 'application/json' }, body: 'null' });
+      if (!r.ok) return;
+      const j = await r.json();
+      if (j.email) { email = j.email; store.set('email', email); }
+      const ri = j.root_info || {};
+      dbx.root = ri.root_namespace_id && ri.root_namespace_id !== ri.home_namespace_id ? ri.root_namespace_id : null;
+      store.set('dbx.root', dbx.root);
+    } catch (e) { /* only for Settings, and found again next time */ }
+  }
+  // Back from Dropbox's page: the code (or why not) in the address, taken
+  // out of it at once, so the app never sees it.
+  let dbxBack = null;
+  (() => {
+    const q = new URLSearchParams(location.search);
+    const code = q.get('code'), state = q.get('state'), err = q.get('error_description') || q.get('error');
+    if ((!code && !err) || !state || state !== store.get('dbx.state', null)) return;
+    store.set('dbx.state', null);
+    history.replaceState(null, '', HERE);
+    if (err) { setTimeout(() => bar('Dropbox didn\u2019t sign you in (' + err + '). Tap to try again.'), 0); provider = null; store.set('provider', null); return; }
+    provider = 'dropbox';
+    store.set('provider', provider);
+    dbxBack = dbxTokenCall({ code, grant_type: 'authorization_code', code_verifier: store.get('dbx.verifier', ''), redirect_uri: HERE })
+      .then(() => { store.set('dbx.verifier', null); return dbxAccount(); })
+      .catch(e => { setTimeout(() => bar(e.message + ' Tap to try again.'), 0); })
+      .finally(() => { dbxBack = null; });
+  })();
+  const dbxValid = () => !!dbx.access && dbx.expires > Date.now() + 60 * 1000;
+  let dbxRenewing = null;
+  async function dropboxToken(fresh) {
+    if (dbxBack) await dbxBack;
+    // (One got meanwhile, by another tab: used here too.)
+    const kept = store.get('dbx.access', null), keptAt = store.get('dbx.expires', 0);
+    if (kept && kept !== dbx.access && keptAt > dbx.expires) { dbx.access = kept; dbx.expires = keptAt; dbx.refresh = store.get('dbx.refresh', dbx.refresh); }
+    if (!fresh && dbxValid()) { window.LIBLANDE_SIGNIN_WAIT = 0; return dbx.access; }
+    // Offline: the old token goes along (Dropbox won't be reached, and
+    // what's kept on this device answers instead).
+    if (!online()) {
+      if (dbx.access) return dbx.access;
+      throw new Error('You\u2019re offline, and Linden hasn\u2019t signed in to Dropbox on this device yet.');
+    }
+    // Never signed in, or Dropbox has let the sign-in go: a tap on the bar
+    // goes to Dropbox's page.
+    const signIn = text => new Promise(resolve => { waiters.push(resolve); if (!provider) chooser(); else bar(text); });
+    if (!dbx.refresh) return signIn('Sign in with Dropbox to open your library');
+    if (!dbxRenewing) dbxRenewing = dbxTokenCall({ grant_type: 'refresh_token', refresh_token: dbx.refresh }).finally(() => { dbxRenewing = null; });
+    try { return await dbxRenewing; } catch (e) {
+      if (e.signedOut) { dbx.refresh = null; store.set('dbx.refresh', null); return signIn('Dropbox has signed Linden out. Tap to sign in again.'); }
+      if (dbx.access) return dbx.access;
+      throw e;
+    }
+  }
+  // An authorised request to Dropbox, for the storage (store-dropbox.js):
+  // any answer given back as it is, after a 401 (sign-in renewed) and 429s
+  // (waited out, as Dropbox asks); a request with no answer is given up
+  // after a while; one that can't reach Dropbox throws, with .offline.
+  const DBX_READS = /files\/(list_folder|get_metadata|download|get_temporary_link|get_thumbnail)/;
+  async function dropbox(url, init = {}) {
+    const go = async t => {
+      const headers = Object.assign({}, init.headers, { Authorization: 'Bearer ' + t });
+      if (dbx.root) headers['Dropbox-API-Path-Root'] = JSON.stringify({ '.tag': 'root', root: dbx.root });
+      const stop = window.AbortController ? new AbortController() : null;
+      const big = init.body && typeof init.body !== 'string';
+      let timer = stop && setTimeout(() => stop.abort(), big ? STALL_SENDING : STALL);
+      try {
+        const r = await fetch(url, Object.assign({}, init, { headers }, stop ? { signal: stop.signal } : {}));
+        if (stop) { clearTimeout(timer); timer = setTimeout(() => stop.abort(), STALL_READING); }
+        window.LIBLANDE_NET_OK_AT = Date.now();
+        if (window.LIBLANDE_REACHABLE === false) { try { window.dispatchEvent(new CustomEvent('liblande-net-ok')); } catch (e2) { /* old browsers */ } }
+        return r;
+      } catch (e) {
+        if (timer) clearTimeout(timer);
+        try { window.dispatchEvent(new CustomEvent('liblande-net-failed')); } catch (e2) { /* old browsers */ }
+        const err = new Error(!navigator.onLine ? 'You\u2019re offline.' : stop && stop.signal.aborted ? 'Dropbox didn\u2019t answer. Try again.' : 'Dropbox can\u2019t be reached just now.');
+        err.offline = true;
+        throw err;
+      }
+    };
+    for (let tries = 0; ; tries++) {
+      let r = await go(await getToken());
+      if (r.status === 401) r = await go(await getToken(true));
+      // (Too many at once: Dropbox says how long to wait.)
+      if (r.status === 429 && tries < 4) { await new Promise(done => setTimeout(done, Math.min(60, +r.headers.get('Retry-After') || 2 ** tries) * 1000)); continue; }
+      // (A passing trouble, for a request that changes nothing: asked again.)
+      if (r.status >= 500 && tries < 3 && DBX_READS.test(url)) { await new Promise(done => setTimeout(done, DRIVE_WAITS[tries])); continue; }
+      return r;
+    }
+  }
+
+  // For the app's requests for papers (app/files.js): which storage, a
+  // team's space, and requests to Dropbox with the sign-in.
+  window.LIBLANDE_STORE = { kind: () => provider || 'google', root: () => dbx.root, dropbox: (url, init) => dropbox(url, init) };
+
+  /* ------------------------------------------------------------ Dropbox: choosing files */
+  // Dropbox has no picker like Google's: Linden's own small browser of
+  // its folders, for setup (the .bib, the papers folder) and Reviews (a
+  // draft's PDF). what: as pick()'s. Answers [{id, name, mimeType,
+  // parentId}], or [] if cancelled.
+  const FOLDER_ICON = '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 6.5h6l2 2h9v10h-17z"/></svg>';
+  const FILE_ICON = '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8.5L19 7.5V21H6zM14.5 3v4.5H19"/></svg>';
+  const escHtml = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  function dbxPick(opts = {}) {
+    const what = opts.what || 'files';
+    const many = what === 'pdfs' || what === 'folders' || what === 'files' || what === 'all';
+    const wantFolders = what === 'folder' || what === 'folders' || what === 'all';
+    const fits = f => f.mimeType === FOLDER ? what === 'folders' || what === 'all'
+      : what === 'bib' ? /\.bib$/i.test(f.name) : what === 'pdfs' ? /\.pdf$/i.test(f.name) : what !== 'folder' && what !== 'folders';
+    return new Promise(resolve => {
+      const wrap = document.createElement('div');
+      wrap.className = 'access-wrap dbx-pick';
+      wrap.setAttribute('role', 'dialog');
+      wrap.setAttribute('aria-modal', 'true');
+      wrap.setAttribute('aria-labelledby', 'dbxPickTitle');
+      const trail = [{ id: 'root', name: 'Dropbox' }];
+      const chosen = new Map();
+      let rows = [], token = 0;
+      const done = list => { wrap.remove(); document.removeEventListener('keydown', onKey, true); resolve(list); };
+      const here = () => trail[trail.length - 1];
+      const go = async (folder, at) => {
+        if (at != null) trail.length = at + 1; else if (folder) trail.push(folder);
+        const mine = ++token;
+        paint(null);
+        try {
+          const kids = await storage().children(here().id, { fields: 'id,name,mimeType' });
+          if (mine !== token) return;
+          rows = kids.filter(f => f.mimeType === FOLDER || fits(f))
+            .sort((a, b) => (b.mimeType === FOLDER) - (a.mimeType === FOLDER) || a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }));
+          paint(rows);
+        } catch (e) { if (mine === token) paint([], e.message || String(e)); }
+      };
+      const paint = (list, err) => {
+        const crumbs = trail.map((f, i) => i === trail.length - 1 ? '<b>' + escHtml(f.name) + '</b>' : '<button type="button" class="linkish" data-at="' + i + '">' + escHtml(f.name) + '</button>').join('<span aria-hidden="true">\u203a</span>');
+        const body = err ? '<p class="dbx-msg">' + escHtml(err) + '</p>' : !list ? '<p class="dbx-msg">Opening\u2026</p>'
+          : !list.length ? '<p class="dbx-msg">Nothing here' + (what === 'bib' ? ' but folders: no .bib files' : what === 'pdfs' ? ': no PDFs' : '') + '.</p>'
+            : '<ul class="dbx-list" role="listbox"' + (many ? ' aria-multiselectable="true"' : '') + '>' + list.map((f, i) => {
+              const folder = f.mimeType === FOLDER, pickable = fits(f);
+              return '<li><button type="button" class="dbx-row' + (chosen.has(f.id) ? ' on' : '') + '" data-i="' + i + '" role="option" aria-selected="' + chosen.has(f.id) + '">' +
+                (many && pickable ? '<span class="dbx-tick" aria-hidden="true"></span>' : '') + (folder ? FOLDER_ICON : FILE_ICON) + '<span>' + escHtml(f.name) + '</span>' +
+                (folder ? '<span class="dbx-open" data-open="' + i + '" aria-label="Open ' + escHtml(f.name) + '">\u203a</span>' : '') + '</button></li>';
+            }).join('') + '</ul>';
+        const n = chosen.size;
+        wrap.innerHTML = '<div class="access-card dbx-card" tabindex="-1"><b class="access-title" id="dbxPickTitle">' + escHtml(opts.title || 'Choose in Dropbox') + '</b>' +
+          '<div class="dbx-trail">' + crumbs + '</div>' + body +
+          '<div class="dbx-acts"><button type="button" class="btn" data-pick-cancel>Cancel</button>' +
+          (what === 'folder' ? '<button type="button" class="btn primary" data-pick-here' + (here().id === 'root' ? ' disabled' : '') + '>Choose \u201c' + escHtml(here().name) + '\u201d</button>'
+            : many ? '<button type="button" class="btn primary" data-pick-many' + (n ? '' : ' disabled') + '>Select' + (n ? ' (' + n + ')' : '') + '</button>' : '') + '</div></div>';
+        const card = wrap.querySelector('.dbx-card');
+        if (card && !wrap.contains(document.activeElement)) card.focus({ preventScroll: true });
+      };
+      wrap.addEventListener('click', ev => {
+        const t = ev.target;
+        if (t.closest('[data-pick-cancel]') || t === wrap) { done([]); return; }
+        const at = t.closest('[data-at]');
+        if (at) { go(null, +at.dataset.at); return; }
+        const parent = here().id === 'root' ? '' : here().id;
+        if (t.closest('[data-pick-here]')) { done([{ id: here().id, name: here().name, mimeType: FOLDER, parentId: trail.length > 1 ? trail[trail.length - 2].id : '' }]); return; }
+        if (t.closest('[data-pick-many]')) { done([...chosen.values()]); return; }
+        const row = t.closest('[data-i]');
+        if (!row) return;
+        const f = rows[+row.dataset.i];
+        if (!f) return;
+        const folder = f.mimeType === FOLDER;
+        // (A folder opens, unless folders are what's chosen: then its arrow does.)
+        if (folder && (!wantFolders || what === 'folder' || t.closest('[data-open]'))) { go({ id: f.id, name: f.name }); return; }
+        if (!fits(f)) return;
+        const doc = { id: f.id, name: f.name, mimeType: f.mimeType, parentId: parent };
+        if (!many) { done([doc]); return; }
+        if (chosen.has(f.id)) chosen.delete(f.id); else chosen.set(f.id, doc);
+        paint(rows);
+      });
+      const onKey = ev => { if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); done([]); } };
+      document.addEventListener('keydown', onKey, true);
+      (document.body || document.documentElement).appendChild(wrap);
+      // (Opened in a folder given, as Google's picker is: its folders above
+      // it in the trail.)
+      (async () => {
+        if (opts.parent && opts.parent !== 'root') {
+          try {
+            const chain = [];
+            for (let id = opts.parent, n = 0; id && id !== 'root' && n < 20; n++) {
+              const m = await storage().meta(id, 'id,name,parents');
+              chain.unshift({ id: m.id, name: m.name });
+              id = (m.parents || [])[0];
+            }
+            trail.push(...chain);
+          } catch (e) { trail.length = 1; }
+        }
+        go(null, trail.length - 1);
+      })();
+    });
   }
 
   /* ------------------------------------------------------------ Google's picker */
@@ -453,7 +717,7 @@
     // them.)
     refreshNow() { prefsMemo = null; return SERVER.getStatus(); },
     // Full or limited access to Google Drive, on this device (see above).
-    getAccess() { return { access: access || 'full', email }; },
+    getAccess() { return { access: isDropbox() ? 'full' : access || 'full', email, provider: provider || 'google' }; },
     // The sign-in, if there's a good one, never asking for one (for work
     // done in the background: lists kept offline); null if not.
     quietToken() {
@@ -462,9 +726,10 @@
     },
     // The app's folder in Drive, as it's named there ("Linden" or "Linden").
     async driveFolder() { return { name: await builder.dataFolderName() }; },
-    setAccess(mode) { setAccess(mode); return { access }; },
+    setAccess(mode) { if (!isDropbox()) setAccess(mode); return { access }; },
     // Google's picker, then waiting for what was picked to be Linden's.
     async pickFiles(opts) {
+      if (isDropbox()) return { docs: await dbxPick(opts), missing: [] };
       const docs = await pick(opts);
       if (!docs.length || opts.settle === false) return { docs, missing: [] };
       const s = await settle(docs.map(d => d.id));
@@ -624,14 +889,19 @@
         if (freshOutbox().length) throw new Error('Changes you made offline haven\u2019t reached Google Drive yet. Connect to the internet, let them save, then sign out.');
       }
       const t = token || store.get('token', null);
-      if (t && t.value && window.google && google.accounts && google.accounts.oauth2) {
+      if (isDropbox()) {
+        // (Dropbox's permission given back: the refresh token too.)
+        if (dbx.access && online()) { try { await fetch(DBX_API + 'auth/token/revoke', { method: 'POST', headers: { Authorization: 'Bearer ' + dbx.access } }); } catch (e) { /* forgotten here anyway */ } }
+      } else if (t && t.value && window.google && google.accounts && google.accounts.oauth2) {
         try { google.accounts.oauth2.revoke(t.value, () => {}); } catch (e) { /* forgotten here anyway */ }
       }
       try {
-        // (Not the changes that couldn't be made: the only copy of them.)
-        Object.keys(localStorage).filter(k => k.indexOf('liblande.pages.') === 0 && k !== 'liblande.pages.outboxStuck').forEach(k => localStorage.removeItem(k));
+        // (Not the changes that couldn't be made: the only copy of them.
+        // Nor whether Dropbox is offered here.)
+        Object.keys(localStorage).filter(k => k.indexOf('liblande.pages.') === 0 && k !== 'liblande.pages.outboxStuck' && k !== 'liblande.pages.dropboxOffered').forEach(k => localStorage.removeItem(k));
       } catch (e) { /* private mode */ }
-      token = null; client = null; access = null; email = '';
+      token = null; client = null; access = null; email = ''; provider = null;
+      Object.assign(dbx, { access: null, expires: 0, refresh: null, root: null });
       return { ok: true };
     },
     async forgetLibrary(bibId) { await edits.forgetLibrary({ bibId }); return SERVER.getStatus(); },
@@ -741,6 +1011,7 @@
   // Code.gs's idFromLink_).
   function idFromLink(s) {
     s = String(s || '').trim();
+    if (/^id:[\w-]+$/.test(s)) return s;
     const m = /\/d\/([\w-]{20,})/.exec(s) || /[?&]id=([\w-]{20,})/.exec(s) || /\/folders\/([\w-]{20,})/.exec(s) || /^([\w-]{20,})$/.exec(s);
     return m ? m[1] : null;
   }
@@ -1027,7 +1298,9 @@
   // builder.js builds the library here when the .bib or inbox changed; one
   // build at a time. A failed build's reason is passed on once, with the
   // next status.
-  const builder = window.makeLiblandeBuilder({ drive, reconcile: groups => edits.reconcileReading(groups), limited: () => access === 'limited' });
+  // (With Dropbox, the files' storage is Dropbox's: store-dropbox.js.)
+  const builder = window.makeLiblandeBuilder(Object.assign({ drive, reconcile: groups => edits.reconcileReading(groups), limited: () => access === 'limited' && !isDropbox() },
+    isDropbox() && window.makeLiblandeDropboxStorage ? { storage: window.makeLiblandeDropboxStorage(dropbox) } : {}));
   const edits = window.makeLiblandeEdits({ drive, builder, getToken });
   let buildRun = null, buildErr = null, lastBuilt = null;
   // w: what builder.look found. True if a build is under way.
@@ -1070,7 +1343,7 @@
   window.google.script = scriptApi;
   window.addEventListener('load', () => {
     if (!window.google.script) window.google.script = scriptApi;
-    makeClient();
+    if (!isDropbox()) makeClient();
   });
   // (Going offline and back: see the listeners near the top.)
 

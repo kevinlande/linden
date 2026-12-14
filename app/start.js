@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/start.js'] = '2026-12-14.01';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/start.js'] = '2026-12-14.02';
 // On GitHub Pages, every part of the app must be from the same version: a
 // part kept from an older one (the offline copy, served when the network
 // was slow) lacks what this page needs. Then the kept copies go, and the
@@ -1324,6 +1324,7 @@ if (RELOADING) {
     if (window.LIBLANDE_PAGES) callServer('getAccess').then(a => {
       ACCESS = a.access;
       pickMode(true, a.access === 'limited');
+      if (a.provider === 'dropbox') $('#setupIntro').textContent = 'Your references and their PDFs, kept in your Dropbox as a BibTeX library: a .bib file and a folder of papers.';
       if (configured) renderAddPapers();
       // (A first setup with limited access can't see a LibLande folder made
       // before with full access: the way back to it, offered here.)
@@ -1331,8 +1332,13 @@ if (RELOADING) {
       if (!configured) return;
       $('#signOutSec').hidden = false;
       $('#signOutBtn').disabled = false;
-      $('#curEmail').textContent = a.email || 'Google';
-      $('#accessRow').hidden = false;
+      // (Google Drive or Dropbox: see server.js.)
+      const dbx = a.provider === 'dropbox';
+      $('#signOutSec h3').textContent = dbx ? 'Dropbox account' : 'Google account';
+      $('#signOutWhere').textContent = dbx ? 'Dropbox' : 'Google Drive';
+      $('#curEmail').textContent = a.email || (dbx ? 'Dropbox' : 'Google');
+      $('#accessRow').hidden = dbx;
+      if (dbx) { $('#adoptRow').hidden = true; return; }
       $('#curAccess').textContent = a.access === 'limited' ? 'Limited: the files you\u2019ve given Linden' : 'Full';
       $('#accessFull').hidden = a.access !== 'limited';
       $('#adoptRow').hidden = a.access !== 'limited';

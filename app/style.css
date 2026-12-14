@@ -3315,6 +3315,24 @@ button.rel-title, a.rel-title { cursor: pointer; }
 .access-links { display: flex; gap: 14px; font-size: 12.5px; }
 .access-links a { color: var(--accent); }
 @media (pointer: coarse) { .access-links a, .dup-note button { display: inline-block; min-height: 44px; line-height: 44px; } .dup-note { align-items: center; } }
+/* Dropbox: Linden's own browser of its folders (server.js, dbxPick),
+   in the sign-in card's look. Rows 36px, 44px on touch. */
+.dbx-card { width: min(440px, 100%); max-height: min(560px, calc(100dvh - 32px)); grid-template-rows: auto auto minmax(0, 1fr) auto; }
+.dbx-trail { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; color: var(--muted); font-size: 12.5px; }
+.dbx-trail b { color: var(--text); font-weight: 600; }
+.dbx-list { list-style: none; margin: 0 -6px; padding: 0; overflow: auto; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.dbx-row { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 36px; padding: 4px 8px; border: 0; border-radius: 7px; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.dbx-row > span:not(.dbx-tick):not(.dbx-open) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dbx-row .i { width: 16px; height: 16px; flex: none; color: var(--muted); }
+.dbx-row.on { background: var(--accent-soft); }
+.dbx-tick { flex: none; width: 16px; height: 16px; border: 1.5px solid var(--muted); border-radius: 4px; }
+.dbx-row.on .dbx-tick { border-color: var(--accent); background: var(--accent); box-shadow: inset 0 0 0 2px var(--panel); }
+.dbx-open { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 7px; color: var(--muted); font-size: 18px; }
+@media (hover: hover) { .dbx-row:hover { background: var(--side-hover); } .dbx-open:hover { background: var(--line); } }
+@media (pointer: coarse) { .dbx-row { min-height: 44px; } .dbx-open { width: 44px; height: 44px; } .dbx-trail .linkish { min-height: 44px; } }
+.dbx-msg { padding: 14px 2px; }
+.dbx-acts { display: flex; justify-content: flex-end; gap: 8px; }
+.access-back { justify-self: start; }
 .reconnect-bar { position: fixed; left: 50%; top: calc(10px + env(safe-area-inset-top, 0px)); transform: translateX(-50%); z-index: 2147483000; max-width: calc(100% - 32px);
   padding: 10px 16px; border: 0; border-radius: 10px; background: var(--accent); color: var(--accent-ink); box-shadow: var(--shadow); font: 600 14.5px var(--ui); cursor: pointer; }
 .reconnect-bar[hidden] { display: none; }

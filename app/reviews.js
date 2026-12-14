@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reviews.js'] = '2026-12-14.01';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reviews.js'] = '2026-12-14.02';
 /* ------------------------------------------------------------ Reviews */
 // See docs/reviews-plan.md. A third side of the switch (Reader | Library
 // | Reviews), there when Settings > Reviews is on. Each draft is kept in
@@ -1982,8 +1982,10 @@ let rvDetHeight = () => {};
 // pane taller or shorter, kept as left.
 (() => {
   const sp = $('#rvSplit'), rv = $('#reviews');
-  const key = () => 'rvDetH.' + RV.dtab;
-  rvDetHeight = () => { const h = store.get(key(), RV.dtab === 'details' ? store.get('rvDetH', 0) : 0); if (h) rv.style.setProperty('--rv-det-h', h + 'px'); else rv.style.setProperty('--rv-det-h', RV.dtab === 'details' ? '42%' : '62%'); };
+  // (One height for Details, Notes and Report, as the library's details
+  // keep theirs: the switch never moves the handle.)
+  const key = () => 'rvDetH';
+  rvDetHeight = () => { const h = store.get(key(), store.get('rvDetH.details', 0)); rv.style.setProperty('--rv-det-h', h ? h + 'px' : '42%'); };
   rvDetHeight();
   const set = h => {
     const max = $('#reviews .rv-main').getBoundingClientRect().height - 120;
