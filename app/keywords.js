@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/keywords.js'] = '2026-12-14.05';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/keywords.js'] = '2026-12-14.06';
 /* ------------------------------------------------------------ suggested keywords */
 // Suggested from your own keywords: those of the publications most like
 // this one (by the words of their titles and abstracts, their authors and
@@ -281,14 +281,14 @@ function ktRender() {
   h += sec('ktGroups', 'Written differently', r.groups.length, 'The same keyword written more than one way: each made the one chosen. Untick a group to leave it.',
     r.groups.map((g, i) => `<div class="kt-group"><label class="check kt-on"><input type="checkbox" data-kt-g="${i}" checked></label><div class="kt-opts">` +
       g.map((k, j) => `<label class="kt-opt"><input type="radio" name="ktg${i}" value="${esc(k)}"${j ? '' : ' checked'}> ${esc(k)} <span class="bulk-n">${count(k)}</span></label>`).join('') + `</div></div>`).join(''));
-  h += sec('ktTypos', 'Possibly misspelt', r.typos.length, 'A keyword used once or twice, a letter or two from a common one. Some are other words: tick only the misspellings, to be made the common one.',
+  h += sec('ktTypos', 'Possibly misspelt', r.typos.length, 'Rare keywords a letter or two from a common one. Tick the misspellings to correct them; leave real words unticked.',
     r.typos.map(([to, k], i) => `<label class="check kt-typo"><input type="checkbox" data-kt-t="${i}"> <span><b>${esc(k)}</b> <span class="bulk-n">${count(k)}</span> \u2192 ${esc(to)} <span class="bulk-n">${count(to)}</span></span></label>`).join(''));
   h += sec('ktRare', 'Used once', r.rare.length, 'Keywords only one publication has: keep each, remove it, or change it to one suggested.',
     r.rare.map((x, i) => `<div class="kt-rare"><div class="kt-rare-k"><b>${esc(x.k)}</b><span class="kt-pub">${name(x.e)}</span></div>` +
       `<div class="kt-acts" role="group" data-kt-rare="${i}" aria-label="What to do with \u201c${esc(x.k)}\u201d">` +
       `<button type="button" class="kt-act" data-kt-v="" aria-pressed="true">Keep</button><button type="button" class="kt-act kt-rm" data-kt-v="\u0000" aria-pressed="false">Remove</button>` +
       x.to.map(o => `<button type="button" class="kt-act" data-kt-v="${esc(o)}" aria-pressed="false" title="Change it to \u201c${esc(o)}\u201d">\u2192 ${esc(o)}</button>`).join('') + `</div></div>`).join(''));
-  h += sec('ktMissing', 'Probably missing', nMissing, 'Keywords that publications very like these have, and these don\u2019t. Tick the ones to add.',
+  h += sec('ktMissing', 'Probably missing', nMissing, 'Keywords that similar publications share and these lack. Tick the ones to add.',
     [...r.missing].map(([k, l], i) => `<div class="kt-miss"><div class="kt-miss-h"><label class="check"><input type="checkbox" data-kt-mall="${i}"> ${esc(k)}</label>` +
       `<button type="button" class="kt-show" data-kt-show aria-expanded="false">${l.length} publication${l.length === 1 ? '' : 's'}${ICON.chev}</button></div><div class="kt-miss-l" hidden>` +
       l.map((x, j) => `<label class="check kt-pub-row"><input type="checkbox" data-kt-m="${i}:${j}"> ${name(x.e)}</label>`).join('') + `</div></div>`).join(''));
