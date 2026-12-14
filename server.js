@@ -17,7 +17,7 @@
   window.LIBLANDE_PAGES = true;
   // (Which version each part of the app is from: index.html checks they
   // match. build.py fills it in.)
-  (window.LIBLANDE_PARTS = window.LIBLANDE_PARTS || {}).server = '2026-12-14.02';
+  (window.LIBLANDE_PARTS = window.LIBLANDE_PARTS || {}).server = '2026-12-14.03';
   const CLIENT_ID = '789682218462-98mjugngb46ttd01ucp9dcj71ufspjgn.apps.googleusercontent.com';
   // Google Drive, in one of two ways (docs/drive-file-plan.md):
   // full: all of Drive (your .bib, papers and LibLande folder wherever
@@ -399,7 +399,9 @@
 
   // For the app's requests for papers (app/files.js): which storage, a
   // team's space, and requests to Dropbox with the sign-in.
-  window.LIBLANDE_STORE = { kind: () => provider || 'google', root: () => dbx.root, dropbox: (url, init) => dropbox(url, init) };
+  // (files: the storage itself, for what the app makes in Dropbox: a new
+  // PDF, a copy.)
+  window.LIBLANDE_STORE = { kind: () => provider || 'google', root: () => dbx.root, dropbox: (url, init) => dropbox(url, init), files: () => storage() };
 
   /* ------------------------------------------------------------ Dropbox: choosing files */
   // Dropbox has no picker like Google's: Linden's own small browser of

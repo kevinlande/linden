@@ -83,7 +83,7 @@ try {
       <button type="button" class="tb-btn select-btn" id="selectBtn" title="Select several" aria-label="Select several publications" aria-pressed="false"><svg class="i" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><path d="M5.5 7l1.5 1.5 2.5-3"/><path d="M14 7h7M14 17h7"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/></svg></button>
       <button type="button" class="tb-btn tb-more" id="moreBtn" aria-label="More" title="More" aria-haspopup="menu" aria-expanded="false"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="18" cy="12" r="1.4"/></svg></button>
       <span class="tb-add-pair"><button type="button" class="tb-btn" id="addBtn" hidden aria-label="Add a publication" title="Add a publication"><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button><button type="button" class="tb-btn tb-add-more" id="addMore" hidden aria-label="More ways to add" title="More ways to add" aria-haspopup="menu" aria-expanded="false"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"/></svg></button></span>
-      <button class="tb-btn tb-refresh" id="refreshBtn" hidden aria-label="Check for changes" title="Check Google Drive for changes">
+      <button class="tb-btn tb-refresh" id="refreshBtn" hidden aria-label="Check for changes" title="Check Google Drive for changes" data-store-words>
         <svg class="i" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg>
       </button>
       <button type="button" class="tb-btn search-btn" id="searchBtn" aria-label="Search" title="Search (&#x2318;F or /)" aria-expanded="false"><svg class="i" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg></button>
@@ -256,7 +256,7 @@ try {
 <div class="setup" id="setup" hidden>
   <dialog class="ask-box" id="keepAsk" aria-labelledby="keepAskTitle">
     <h2 id="keepAskTitle">Remove the kept papers?</h2>
-    <p id="keepAskText">They&#x2019;re still in Google Drive, and marks not yet saved there are kept.</p>
+    <p id="keepAskText" data-store-words>They&#x2019;re still in Google Drive, and marks not yet saved there are kept.</p>
     <div class="ask-acts"><button type="button" class="btn" id="keepNo">Cancel</button><button type="button" class="btn ask-danger" id="keepYes">Remove</button></div>
   </dialog>
   <dialog class="ask-box" id="signOutAsk" aria-labelledby="signOutTitle">
@@ -436,16 +436,16 @@ try {
     <div class="set-libs" id="setLibs">
       <div id="libOthers"></div>
       <div class="set-acts" id="libActs">
-        <button type="button" class="set-act" id="addLibBtn" aria-expanded="false"><b>Add an existing library</b><span>A BibTeX .bib in Drive, or a Zotero export</span></button>
-        <button type="button" class="set-act" id="newLibBtn" aria-expanded="false"><b>New empty library</b><span>A folder in My Drive with an empty .bib</span></button>
+        <button type="button" class="set-act" id="addLibBtn" aria-expanded="false"><b>Add an existing library</b><span data-store-words>A BibTeX .bib in Drive, or a Zotero export</span></button>
+        <button type="button" class="set-act" id="newLibBtn" aria-expanded="false"><b>New empty library</b><span data-store-words>A folder in My Drive with an empty .bib</span></button>
       </div>
       <div class="set-addlib" id="addLibRow" hidden></div>
       <div class="set-newlib" id="newLibRow" hidden>
-        <p class="hint first-only">A new folder in My Drive with an empty .bib.</p>
+        <p class="hint first-only" data-store-words>A new folder in My Drive with an empty .bib.</p>
         <div class="set-newlib-go"><input id="newLibName" type="text" autocomplete="off" placeholder="Name, e.g. Teaching" aria-label="New library name"><button type="button" class="btn primary" id="newLibGo">Create</button></div>
       </div>
       <div class="set-newlib" id="zotRow" hidden>
-        <p class="hint">In Zotero, choose File &#x203a; Export Library&#x2026;, then BibTeX, with Export Files ticked. Then choose the folder Zotero made. Linden copies it into a new library in your Google Drive.</p>
+        <p class="hint" data-store-words>In Zotero, choose File &#x203a; Export Library&#x2026;, then BibTeX, with Export Files ticked. Then choose the folder Zotero made. Linden copies it into a new library in your Google Drive.</p>
         <div class="set-newlib-go"><button type="button" class="btn" id="zotPick">Choose the folder&#x2026;</button><button type="button" class="linkish" id="zotBibPick">or just a .bib file</button></div>
         <input type="file" id="zotInput" webkitdirectory multiple hidden>
         <input type="file" id="zotBibInput" accept=".bib,text/x-bibtex,text/plain" hidden>
@@ -460,7 +460,7 @@ try {
     </div>
   </form>
 </div>
-<div class="loading" id="loading"><b>Linden</b><span>Starting up&#x2026;</span><small id="version">Version 2026-12-14.02</small></div>
+<div class="loading" id="loading"><b>Linden</b><span>Starting up&#x2026;</span><small id="version">Version 2026-12-14.03</small></div>
 <script>
 // Show any error that stops the page on the loading screen, including
 // syntax errors in the main script below; once the library is showing, in
@@ -475,7 +475,7 @@ try {
     if (l && !l.hidden) {
       l.innerHTML = '<b>The page hit an error</b><span></span><small></small>';
       l.querySelector('span').textContent = msg;
-      l.querySelector('small').textContent = 'Version 2026-12-14.02';
+      l.querySelector('small').textContent = 'Version 2026-12-14.03';
       return;
     }
     var bar = document.getElementById('errBar');
@@ -488,7 +488,7 @@ try {
       bar.addEventListener('click', function () { bar.remove(); });
       document.body.appendChild(bar);
     }
-    bar.firstChild.textContent = 'Linden hit an error (version 2026-12-14.02): ' + msg;
+    bar.firstChild.textContent = 'Linden hit an error (version 2026-12-14.03): ' + msg;
   }
   window.addEventListener('error', function (e) { report((e.message || 'Unknown error') + (e.lineno ? ' [line ' + e.lineno + ':' + (e.colno || 0) + ']' : '')); });
   window.addEventListener('unhandledrejection', function (e) { report((e.reason && e.reason.message) || String(e.reason)); });

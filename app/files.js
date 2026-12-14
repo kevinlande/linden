@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/files.js'] = '2026-12-14.02';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/files.js'] = '2026-12-14.03';
 /* ---- the files, in Google Drive */
 // Everything the app itself asks of the storage the PDFs are in, here in
 // one place (docs/storage-plan.md, stage 1), so that another storage
@@ -82,6 +82,11 @@ async function dbxChanges(tok) {
   // either way, and the library's next build lets it go.)
   return dbxJson({ changes: (j.entries || []).filter(e => e.id).map(e => ({ fileId: e.id })), nextPageToken: j.has_more ? next : undefined, newStartPageToken: j.has_more ? undefined : next });
 }
+// The storage's name, in what Linden says (the Features and the tour
+// aside: they're about Linden, not this device's sign-in).
+const STORE_NAME = () => (dbxKind() === 'dropbox' ? 'Dropbox' : 'Google Drive');
+const STORE_SHORT = () => (dbxKind() === 'dropbox' ? 'Dropbox' : 'Drive');
+const STORE_TRASH = () => (dbxKind() === 'dropbox' ? 'Dropbox\u2019s deleted files' : 'Google Drive\u2019s trash');
 const FILES = {
   // Kept on this device. A paper's copy is kept under the address it came
   // from (sw.js keeps it on its way: the two must agree), its checksum
@@ -107,8 +112,11 @@ const FILES = {
     ? dbxFetch(DBX_UPLOAD + encodeURIComponent(id), { method: 'PATCH', headers: { 'Content-Type': 'application/pdf' }, body: bytes }, ms)
     : googleFetch(DRIVE_UPLOAD + 'files/' + encodeURIComponent(id) + '?uploadType=media&fields=md5Checksum',
       { method: 'PATCH', headers: { 'Content-Type': 'application/pdf' }, body: bytes }, ms)),
-  // A new PDF in a folder; answers with its id.
+  // A new PDF in a folder; answers with its id. (In Dropbox: through the
+  // storage, as setup's files are; one of the same name already there
+  // gets "name (1)".)
   create(folderId, name, file, token, signal) {
+    if (dbxKind() === 'dropbox') return dbxStore().files().create(folderId, name, file, 'application/pdf').then(f => dbxJson({ id: f.id }));
     const form = new FormData();
     form.append('metadata', new Blob([JSON.stringify({ name, parents: [folderId], mimeType: 'application/pdf' })], { type: 'application/json' }));
     form.append('file', file);
@@ -118,15 +126,16 @@ const FILES = {
   // The newest file of this name in a folder, made since `since` (one
   // that arrived though its answer didn't); answers with files(id,createdTime).
   madeSince(folderId, name, since, token, ms) {
+    if (dbxKind() === 'dropbox') return dbxStore().files().named(folderId, name, 'id,createdTime').then(f => dbxJson({ files: f && f.createdTime > since ? [{ id: f.id, createdTime: f.createdTime }] : [] }));
     const q = `'${folderId}' in parents and name = '${name.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}' and trashed = false and createdTime > '${since}'`;
     return fetchWithin(DRIVE_API + 'files?q=' + encodeURIComponent(q) + '&fields=files(id,createdTime)&orderBy=createdTime desc', { headers: { Authorization: 'Bearer ' + token } }, ms);
   },
   // A copy, in a folder, named so.
-  copy: (id, name, folderId, token) => fetch(DRIVE_API + 'files/' + encodeURIComponent(id) + '/copy?fields=id', {
+  copy: (id, name, folderId, token) => (dbxKind() === 'dropbox' ? dbxStore().files().copy(id, folderId, name).then(f => dbxJson({ id: f.id })) : fetch(DRIVE_API + 'files/' + encodeURIComponent(id) + '/copy?fields=id', {
     method: 'POST',
     headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
     body: JSON.stringify({ name, parents: [folderId] }),
-  }),
+  })),
   // What's changed since a token (Drive's changes): the first token, then
   // pages of changes(fileId), each with nextPageToken or newStartPageToken.
   changesStart: () => (dbxKind() === 'dropbox' ? dbxChangesStart() : googleFetch(DRIVE_API + 'changes/startPageToken')),

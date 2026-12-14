@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/marksindex.js'] = '2026-12-14.02';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/marksindex.js'] = '2026-12-14.03';
 /* ------------------------------------------------------------ the index */
 // Each PDF's highlights (their words, page and note), read from the PDF
 // once and kept in LibLande/marks.json in Drive, so every device can
@@ -32,7 +32,7 @@ function mxPdfs() {
 // (Downloaded here, not kept with the reader's recent papers.)
 async function mxBytes(fl) {
   const r = await FILES.get(fl.id, {}, 180 * 1000);
-  if (!r.ok) { const err = new Error('Drive said ' + r.status); err.status = r.status; throw err; }
+  if (!r.ok) { const err = new Error(STORE_SHORT() + ' said ' + r.status); err.status = r.status; throw err; }
   return new Uint8Array(await r.arrayBuffer());
 }
 // (Too big to read in the background, over 60 MB, as a scanned book: left
@@ -42,7 +42,7 @@ async function mxBytes(fl) {
 async function mxRead(x) {
   const m = await FILES.meta(x.f.id, 'size', 30 * 1000);
   if (m.status === 404) return { k: x.e.k, at: Date.now(), h: [], bad: 1 };
-  if (!m.ok) { const err = new Error('Drive said ' + m.status); err.status = m.status; throw err; }
+  if (!m.ok) { const err = new Error(STORE_SHORT() + ' said ' + m.status); err.status = m.status; throw err; }
   if (+(await m.json()).size > 60e6) return { k: x.e.k, at: Date.now(), h: [], big: 1 };
   const bytes = await mxBytes(x.f), lib = await loadPdfJs();
   let doc;

@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/trash.js'] = '2026-12-14.02';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/trash.js'] = '2026-12-14.03';
 /* ------------------------------------------------------------ the Trash */
 // Kept in Drive (LibLande/trash.json, the files in LibLande/Trash: see
 // pages/edits.js), the same on every device. A publication moved to the
@@ -192,8 +192,8 @@ function trAsk(what, ids) {
   if (!ids.length || sheet) return;
   const one = ids.length === 1 && TRASH.items[ids[0]];
   showSheet(what === 'empty'
-    ? `<h2>Empty the Trash?</h2><p class="sheet-note">${ids.length === 1 ? 'The one thing' : 'All ' + ids.length + ' things'} in it ${ids.length === 1 ? 'is' : 'are'} deleted for good. Linden can\u2019t undo this (its files go to Google Drive\u2019s trash, for 30 days).</p>`
-    : `<h2>Delete for good?</h2><p class="sheet-note"><b>${esc(shortTitle(one ? one.title || '' : ''))}</b> is deleted for good. Linden can\u2019t undo this (its files go to Google Drive\u2019s trash, for 30 days).</p>`, what === 'empty' ? 'Empty Trash' : 'Delete');
+    ? `<h2>Empty the Trash?</h2><p class="sheet-note">${ids.length === 1 ? 'The one thing' : 'All ' + ids.length + ' things'} in it ${ids.length === 1 ? 'is' : 'are'} deleted for good. Linden can\u2019t undo this (its files go to ${STORE_TRASH()}, for 30 days).</p>`
+    : `<h2>Delete for good?</h2><p class="sheet-note"><b>${esc(shortTitle(one ? one.title || '' : ''))}</b> is deleted for good. Linden can\u2019t undo this (its files go to ${STORE_TRASH()}, for 30 days).</p>`, what === 'empty' ? 'Empty Trash' : 'Delete');
   sheet = { mode: 'trashdel', ids, all: what === 'empty' };
   $('#sheetSave').classList.add('danger');
 }

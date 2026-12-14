@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/start.js'] = '2026-12-14.02';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/start.js'] = '2026-12-14.03';
 // On GitHub Pages, every part of the app must be from the same version: a
 // part kept from an older one (the offline copy, served when the network
 // was slow) lacks what this page needs. Then the kept copies go, and the
@@ -149,6 +149,19 @@ function setSettingsTab(t) {
 }
 $('#setTabs').addEventListener('click', ev => { const b = ev.target.closest('[data-stab]'); if (b) setSettingsTab(b.dataset.stab); });
 
+/* ------------------------------------------------------------ the storage's name in the page */
+// The page's own words that name Google Drive (marked data-store-words),
+// for a library in Dropbox: its name in their text and titles.
+function storeWords() {
+  if (dbxKind() !== 'dropbox') return;
+  const to = s => s.replace(/(Google|My) Drive|\bDrive\b/g, 'Dropbox');
+  document.querySelectorAll('[data-store-words]').forEach(el => {
+    if (el.title) el.title = to(el.title);
+    const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    for (let n = walk.nextNode(); n; n = walk.nextNode()) n.nodeValue = to(n.nodeValue);
+  });
+}
+storeWords();
 /* ------------------------------------------------------------ the Drive folder's name */
 // "Linden" or "Linden" (see DRIVE_DIR in library.js): asked of the
 // server once the library is there, and when Settings opens; shown in
@@ -159,7 +172,7 @@ function driveFolderName() {
     DRIVE_DIR.name = r.name;
     store.set('driveName', r.name);
     const b = $('#driveBackups');
-    if (b) b.textContent = 'In Drive: ' + r.name + ' \u203a Backups';
+    if (b) b.textContent = 'In ' + STORE_SHORT() + ': ' + r.name + ' \u203a Backups';
   }).catch(() => {});
 }
 DRIVE_DIR.name = store.get('driveName', DRIVE_DIR.name);
@@ -260,13 +273,13 @@ if ((window.LIBLANDE_PAGES || window.LIBLANDE_TEST) && window.caches && $('#keep
       const k = await keptPapers(), sizes = k.sizes;
       let n = k.n, bytes = k.bytes, gone = 0, goneB = 0;
       for (let i = 0; i < sizes.length - 1 && (n > maxN || bytes > maxB); i++) { n--; bytes -= sizes[i]; gone++; goneB += sizes[i]; }
-      if (gone) { keepAsk('Keep only the ' + maxN + ' most recent?', gone.toLocaleString() + ' ' + (gone === 1 ? 'paper' : 'papers') + ', ' + sizeText(goneB) + ', will be removed from this device. They\u2019re still in Google Drive.', 'Remove', () => keepTo(v)); return; }
+      if (gone) { keepAsk('Keep only the ' + maxN + ' most recent?', gone.toLocaleString() + ' ' + (gone === 1 ? 'paper' : 'papers') + ', ' + sizeText(goneB) + ', will be removed from this device. They\u2019re still in ' + STORE_NAME() + '.', 'Remove', () => keepTo(v)); return; }
     }
     keepTo(v);
   });
   $('#keepClear').addEventListener('click', async () => {
     const k = await keptPapers();
-    keepAsk('Remove the kept papers?', 'Remove ' + k.n.toLocaleString() + ' ' + (k.n === 1 ? 'paper' : 'papers') + ', ' + sizeText(k.bytes) + ', from this device? They\u2019re still in Google Drive, and marks not yet saved there are kept.', 'Remove', keepClear);
+    keepAsk('Remove the kept papers?', 'Remove ' + k.n.toLocaleString() + ' ' + (k.n === 1 ? 'paper' : 'papers') + ', ' + sizeText(k.bytes) + ', from this device? They\u2019re still in ' + STORE_NAME() + ', and marks not yet saved there are kept.', 'Remove', keepClear);
   });
   $('#keepNo').addEventListener('click', () => $('#keepAsk').close());
   $('#keepYes').addEventListener('click', () => { $('#keepAsk').close(); const run = KEEP_ASK.run; KEEP_ASK.run = null; if (run) run(); });
@@ -351,7 +364,7 @@ function klProgress() {
   p.hidden = !busy && !KL.failed && !KL.note;
   p.classList.toggle('busy', busy);
   p.textContent = busy ? 'Downloading for offline: ' + KL.done.toLocaleString() + ' of ' + KL.total.toLocaleString() + '\u2026'
-    : KL.note || (KL.failed ? KL.failed + (KL.failed === 1 ? ' paper' : ' papers') + ' couldn\u2019t be downloaded (not found in Drive, or out of reach).' : '');
+    : KL.note || (KL.failed ? KL.failed + (KL.failed === 1 ? ' paper' : ' papers') + ' couldn\u2019t be downloaded (not found in ' + STORE_SHORT() + ', or out of reach).' : '');
 }
 // Turning a list on or off: the papers written for sw.js, then fetched.
 // (Shown at once; the downloads go on behind.)
@@ -658,7 +671,7 @@ function renderLibOthers(st) {
   $('#libOthers').innerHTML = cur + (st.libraries || []).filter(l => l.bibId).map(l => {
     const name = esc((l.name || 'another library').replace(/\.bib$/i, ''));
     return `<div class="set-lib-row"><button type="button" class="set-lib" data-lib="${esc(l.bibId)}" data-papers="${esc(l.papersId || '')}">${ICON.lib}<span>Switch to <b>${name}</b></span></button>` +
-      `<button type="button" class="tb-btn set-lib-x" data-lib-forget="${esc(l.bibId)}" data-name="${name}" title="Take ${name} off the list (its files stay in Google Drive)" aria-label="Take ${name} off the list">${ICON.x}</button></div>`;
+      `<button type="button" class="tb-btn set-lib-x" data-lib-forget="${esc(l.bibId)}" data-name="${name}" title="Take ${name} off the list (its files stay in ${STORE_NAME()})" aria-label="Take ${name} off the list">${ICON.x}</button></div>`;
   }).join('');
 }
 
@@ -705,7 +718,7 @@ async function offerAddPapers(tour) {
   const n = notAdded(), f = unseenFolders().length, more = !first && n + f > TO_ADD;
   TO_ADD = n + f;
   if (!(n + f) || !(first || more)) return false;
-  toast((first ? '' : 'New in your library: ') + toAddText(n, f) + ' to give Linden, from your Google Drive', 15000, [{ label: 'Add them', run: addPapers }].concat(tour ? [{ label: 'Take the tour', run: startTour }] : []));
+  toast((first ? '' : 'New in your library: ') + toAddText(n, f) + ' to give Linden, from your ' + STORE_NAME(), 15000, [{ label: 'Add them', run: addPapers }].concat(tour ? [{ label: 'Take the tour', run: startTour }] : []));
   return true;
 }
 
@@ -767,17 +780,17 @@ async function download() {
   };
   try {
     let info = fromStatus, r = null;
-    if (info) { stage('Downloading the library from Google Drive'); r = await get(info); }
+    if (info) { stage('Downloading the library from ' + STORE_NAME()); r = await get(info); }
     if (!r || r.status === 401 || r.status === 403) {
-      stage('Finding the library in Google Drive');
+      stage('Finding the library in ' + STORE_NAME());
       info = await callServer('getLibraryInfo');
-      stage('Downloading the library from Google Drive');
+      stage('Downloading the library from ' + STORE_NAME());
       r = await get(info);
     }
-    if (!r.ok) throw new Error('Drive answered ' + r.status);
+    if (!r.ok) throw new Error(STORE_SHORT() + ' answered ' + r.status);
     return { stamp: info.stamp, gz: new Uint8Array(await r.arrayBuffer()) };
   } catch (e) {
-    console.warn('Direct Drive download failed; trying again another way.', e);
+    console.warn('Direct ' + STORE_SHORT() + ' download failed; trying again another way.', e);
     stage('Downloading the library again');
     const r = await callServer('getLibrary');
     return { stamp: r.stamp, gz: r.gz || b64ToBytes(r.library) };
@@ -867,7 +880,7 @@ if (RELOADING) {
       const known = window.liblandeKnownLists && window.liblandeKnownLists();
       if (known && known.reading && known.at) setReading(Object.assign({}, known.reading, { staleAt: known.at }));
     }
-    stage(gs ? 'Checking Google Drive' : 'Loading');
+    stage(gs ? 'Checking ' + STORE_NAME() : 'Loading');
     statusReq = callServer('getStatus');
     statusReq.catch(() => { statusReq = null; });
     status = await statusReq;
@@ -938,7 +951,7 @@ if (RELOADING) {
     if (btn.classList.contains('busy')) return;
     btn.classList.add('busy');
     $('#pull').classList.add('busy');
-    toast('Checking Google Drive for changes\u2026', 0);
+    toast('Checking ' + STORE_NAME() + ' for changes\u2026', 0);
     // (A rebuild waiting for edits to pause happens now.)
     clearTimeout(REBUILD.timer); REBUILD.timer = 0;
     callServer('refreshNow')
@@ -1267,9 +1280,9 @@ if (RELOADING) {
     if (!name) { setupMsg('Give the library a name.', 'error'); $('#zotName').focus(); return; }
     const req = {
       name, bibText: ZOT.text, files: ZOT.files, now: bibdeskTime(),
-      onProgress: (d, t) => { if (t) setupMsg('Copying files into your Google Drive: ' + d.toLocaleString() + ' of ' + t.toLocaleString() + '.', 'status'); },
+      onProgress: (d, t) => { if (t) setupMsg('Copying files into your ' + STORE_NAME() + ': ' + d.toLocaleString() + ' of ' + t.toLocaleString() + '.', 'status'); },
     };
-    otherLibrary('importLibrary', [req], 'Making \u201c' + name + '\u201d in your Google Drive.', false, undefined, st => {
+    otherLibrary('importLibrary', [req], 'Making \u201c' + name + '\u201d in your ' + STORE_NAME() + '.', false, undefined, st => {
       const m = st.imported && st.imported.missing;
       return m ? ' (' + m.toLocaleString() + ' linked file' + (m === 1 ? ' wasn\u2019t' : 's weren\u2019t') + ' in the export)' : '';
     });
@@ -1324,7 +1337,7 @@ if (RELOADING) {
     if (window.LIBLANDE_PAGES) callServer('getAccess').then(a => {
       ACCESS = a.access;
       pickMode(true, a.access === 'limited');
-      if (a.provider === 'dropbox') $('#setupIntro').textContent = 'Your references and their PDFs, kept in your Dropbox as a BibTeX library: a .bib file and a folder of papers.';
+      if (a.provider === 'dropbox') { $('#setupIntro').textContent = 'Your references and their PDFs, kept in your Dropbox as a BibTeX library: a .bib file and a folder of papers.'; storeWords(); }
       if (configured) renderAddPapers();
       // (A first setup with limited access can't see a LibLande folder made
       // before with full access: the way back to it, offered here.)
@@ -1433,7 +1446,7 @@ if (RELOADING) {
     try {
       const kept = ((await JOURNAL.run('readonly', st => st.getAllKeys()).catch(() => [])) || []).filter(id => typeof id === 'string' && !id.startsWith('open:'));
       if (V.dirty || V.bmDirty || V.saving || kept.length) {
-        throw new Error('Marks on ' + (kept.length > 1 ? kept.length + ' papers' : 'a paper') + ' haven\u2019t reached Google Drive yet. Open Linden online and let them save, then sign out.');
+        throw new Error('Marks on ' + (kept.length > 1 ? kept.length + ' papers' : 'a paper') + ' haven\u2019t reached ' + STORE_NAME() + ' yet. Open Linden online and let them save, then sign out.');
       }
       setupMsg('Signing out\u2026', 'status');
       await callServer('signOut');
@@ -1459,7 +1472,7 @@ if (RELOADING) {
     if (!x.classList.contains('sure')) {
       $('#libOthers').querySelectorAll('.sure').forEach(b => b.classList.remove('sure'));
       x.classList.add('sure');
-      setupMsg('Click \u00d7 again to take ' + x.dataset.name + ' off the list. Its folder and files stay in your Google Drive.', 'status');
+      setupMsg('Click \u00d7 again to take ' + x.dataset.name + ' off the list. Its folder and files stay in your ' + STORE_NAME() + '.', 'status');
       return;
     }
     x.disabled = true;
@@ -1537,7 +1550,7 @@ if (RELOADING) {
   const createLib = () => {
     const name = $('#newLibName').value.trim();
     if (!name) { setupMsg('Give the new library a name.', 'error'); $('#newLibName').focus(); return; }
-    otherLibrary('createLibrary', [name], 'Making \u201c' + name + '\u201d in your Google Drive.');
+    otherLibrary('createLibrary', [name], 'Making \u201c' + name + '\u201d in your ' + STORE_NAME() + '.');
   };
   $('#newLibGo').addEventListener('click', createLib);
   $('#newLibName').addEventListener('keydown', ev => { if (ev.key === 'Enter') { ev.preventDefault(); createLib(); } });

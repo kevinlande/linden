@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/library.js'] = '2026-12-14.02';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/library.js'] = '2026-12-14.03';
 const $ = s => document.querySelector(s);
 // The version, as the page gives it (index.html, the loading screen): the
 // one place the app's scripts take it from.
@@ -316,7 +316,7 @@ function init(data, again) {
   // read and the version: in Settings, This library.)
   const withPdf = ENTRIES.filter(e => e.files && e.files.length).length;
   $('#sideFoot').textContent = `${ENTRIES.length.toLocaleString()} publications \u00b7 ${withPdf.toLocaleString()} with PDFs`;
-  $('#curOpens').textContent = `${nFiles.toLocaleString()} linked: ` + (!nIds ? 'opened via Drive search' : nIds === nFiles ? 'all open directly in Drive' : `${nIds.toLocaleString()} open directly, the rest via Drive search`);
+  $('#curOpens').textContent = `${nFiles.toLocaleString()} linked: ` + (!nIds ? 'opened via ' + STORE_SHORT() + ' search' : nIds === nFiles ? 'all open directly in ' + STORE_SHORT() : `${nIds.toLocaleString()} open directly, the rest via ${STORE_SHORT()} search`);
   $('#curAsOf').textContent = builtText(data);
 
   if (!groupItems(state.group)) state.group = 'all';
@@ -789,7 +789,7 @@ function renderRLBar() {
     if (!old) { old = document.createElement('span'); old.className = 'rl-stale'; bar.querySelector('.rl-count').after(old); }
     const d = new Date(READING.staleAt), today = d.toDateString() === new Date().toDateString();
     old.textContent = 'Your list as of ' + (today ? '' : d.toLocaleDateString([], { month: 'short', day: 'numeric' }) + ', ') + d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-    old.title = 'Google Drive couldn\u2019t be reached, so this is the list as Linden last had it. It updates once Drive can be reached.';
+    old.title = STORE_NAME() + ' couldn\u2019t be reached, so this is the list as Linden last had it. It updates once ' + STORE_SHORT() + ' can be reached.';
   } else if (old) old.remove();
   // Continue reading: the paper on the list you were in last (past its
   // first page, not yet read through), a tap from where you left it.
@@ -3144,7 +3144,7 @@ function renderDetail() {
     `<span class="citekey-box"><button class="citekey" data-copy="key" title="Copy cite key"><span class="ck">${esc(e.k)}</span>${ICON.copy}</button>` +
     (gs && !e.ib ? `<button type="button" class="citekey-edit" data-rename title="Change the cite key" aria-label="Change the cite key">${ICON.pencil}</button>` : '') + `</span>` +
     (e.ib ? `<span class="pill">Inbox</span>` : '') +
-    (e.offline ? `<span class="pill pend" title="Changed while offline: it goes to Google Drive when you\u2019re back online">On this device</span>` : '') +
+    (e.offline ? `<span class="pill pend" title="Changed while offline: it goes to ${STORE_NAME()} when you\u2019re back online">On this device</span>` : '') +
     // (Details or Notes: see notes.js.)
     notesSeg(e) +
     (gs && !wide ? `<button type="button" class="btn d-edit" data-edit>${ICON.pencil}<span>Edit</span></button>` : '') + `</div>`;
@@ -3187,13 +3187,13 @@ function renderDetail() {
   // menu at the end.
   const more = [];
   if (readable.length) {
-    files.forEach(fl => more.push(`<a role="menuitem" href="${esc(driveUrl(fl))}" target="_blank" rel="noopener" title="${esc(fl.p)}">${ICON.drive}<span>${files.length === 1 ? 'Open in Google Drive' : (fl.id ? '' : 'Find: ') + fname(fl)}</span></a>`));
+    files.forEach(fl => more.push(`<a role="menuitem" href="${esc(driveUrl(fl))}" target="_blank" rel="noopener" title="${esc(fl.p)}">${ICON.drive}<span>${files.length === 1 ? 'Open in ' + STORE_NAME() : (fl.id ? '' : 'Find: ') + fname(fl)}</span></a>`));
   } else {
     // Not openable here (not found in Drive, or the page isn't running in
     // a server): links to Google Drive.
     files.forEach((fl, j) => {
       const num = files.length > 1 ? ' ' + (j + 1) : '';
-      btns.push(`<a class="btn${j === 0 ? ' primary act-read' : ''}" href="${esc(driveUrl(fl))}" target="_blank" rel="noopener" title="${esc(fl.p)}">${ICON.doc}<span>${fl.id ? 'Open PDF' : 'Find in Drive'}${num}</span></a>`);
+      btns.push(`<a class="btn${j === 0 ? ' primary act-read' : ''}" href="${esc(driveUrl(fl))}" target="_blank" rel="noopener" title="${esc(fl.p)}">${ICON.doc}<span>${fl.id ? 'Open PDF' : 'Find in ' + STORE_SHORT()}${num}</span></a>`);
     });
   }
   if (gs && !e.ib) {
@@ -3227,7 +3227,7 @@ function renderDetail() {
   if (gs && !e.ib && LIBS.list.length) more.push(`<button type="button" role="menuitem" data-copy-lib="${esc(e.k)}">${ICON.lib}<span>Copy to another library\u2026</span></button>`);
   // (To the Trash: see trash.js.)
   if (gs && !e.ib) more.push(`<button type="button" role="menuitem" class="mi-danger" data-trash-pub>${ICON.trash}<span>Move to Trash\u2026</span></button>`);
-  if (more.length) btns.push(`<details class="menu act-more"><summary class="btn" title="More: ${more.length > 1 ? 'Google Drive, Attach, links' : 'more'}" aria-label="More">` +
+  if (more.length) btns.push(`<details class="menu act-more"><summary class="btn" title="More: ${more.length > 1 ? STORE_NAME() + ', Attach, links' : 'more'}" aria-label="More">` +
     `<svg class="i dots" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="18" cy="12" r="1.4"/></svg>${wide ? '<span>More</span>' : ''}</summary>` +
     `<div class="menu-list" role="menu">${more.join('')}</div></details>`);
   const acts = `<div class="actions">${btns.join('')}</div>`;
@@ -3262,7 +3262,7 @@ function renderDetail() {
       `. <button type="button" class="dup-no" data-notdup title="Stop showing ${twins.length === 1 ? 'these two' : 'these'} as possible duplicates">Not the same</button></span></div>`;
   }
   const missing = (e.files || []).filter(x => x.x);
-  if (missing.length) notices += `<div class="dup-note warn"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4l9 16H3z"/><path d="M12 10v4M12 17v.5"/></svg><span>The linked file ${esc(missing[0].p)} wasn\u2019t found in your papers folder on Google Drive.</span></div>`;
+  if (missing.length) notices += `<div class="dup-note warn"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4l9 16H3z"/><path d="M12 10v4M12 17v.5"/></svg><span>The linked file ${esc(missing[0].p)} wasn\u2019t found in your papers folder on ${STORE_NAME()}.</span></div>`;
 
   const meta = [];
   // Rating and Read: set here with a click (a click on the current rating

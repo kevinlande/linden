@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/ocr.js'] = '2026-12-14.02';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/ocr.js'] = '2026-12-14.03';
 /* ------------------------------------------------------------------ OCR */
 // A scan's pages are pictures, with no text to search, select or mark.
 // Make searchable reads each page without text with Tesseract (in this
@@ -152,7 +152,7 @@ async function makeSearchable() {
   if (OCR.file) { toast(V.file && OCR.file.id === V.file.id ? 'This paper is being made searchable already.' : 'Another paper is being made searchable: one at a time.', 3500); return; }
   if (!V.doc || !V.file) return;
   if (!V.bytes) { toast('The paper is still downloading. Make it searchable once it\u2019s open.', 4000); return; }
-  if (!gs) { toast('Sign in to Google Drive to make it searchable.', 4000); return; }
+  if (!gs) { toast('Sign in to ' + STORE_NAME() + ' to make it searchable.', 4000); return; }
   if (isOffline()) { toast('Making it searchable needs a connection.', 4000); return; }
   const file = V.file, entry = V.entry;
   Object.assign(OCR, { file, entry, pages: [], at: 0, phase: 'find', load: 0, stop: false, found: new Map() });
@@ -308,12 +308,12 @@ async function ocrSave(file, found) {
   if (V.file && V.file.id === file.id && V.doc) { await rewritePdf(file, bytes => ocrLayer(bytes, found), { samePages: true }); return; }
   // (Its marks were saved on leaving it, unless offline.)
   const kept = await JOURNAL.load(file.id).catch(() => null);
-  if (kept && kept.bytes) throw new Error('it has marks kept on this device that haven\u2019t reached Google Drive yet. Open it while online, then try again.');
+  if (kept && kept.bytes) throw new Error('it has marks kept on this device that haven\u2019t reached ' + STORE_NAME() + ' yet. Open it while online, then try again.');
   const md5 = await pdfMd5(file).catch(() => null);
   if (md5 && recentMd5.get(file.id) !== md5) recentPdfs.delete(file.id);
   const out = await ocrLayer(await getPdfBytes(file), found);
   const now = await pdfMd5(file).catch(() => null);
-  if (md5 && now && now !== md5) throw new Error('the PDF changed on Google Drive meanwhile.');
+  if (md5 && now && now !== md5) throw new Error('the PDF changed on ' + STORE_NAME() + ' meanwhile.');
   await callServer('backupPdf', file.id);
   const newMd5 = await uploadMarked(file, out);
   recentPdfs.delete(file.id); recentPdfs.set(file.id, out); trimRecentPdfs();

@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/save.js'] = '2026-12-14.02';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/save.js'] = '2026-12-14.03';
 /* ---- saving markup */
 // A new mark isn't in the PDF's annotations until PDF.js commits it (on a
 // change of tool), so anything done with a tool counts as possibly
@@ -141,7 +141,7 @@ async function saveMarkup(force, auto, now) {
         AUTO.paused = true;
         saveUI();
         vStatus('This PDF was changed somewhere else after you opened it (on another device, or perhaps in PDF Expert). ' +
-          'Combine adds the marks you made here to that version; Save anyway replaces it (Google Drive keeps it in the file\u2019s version history).', false,
+          'Combine adds the marks you made here to that version; Save anyway replaces it (' + STORE_NAME() + ' keeps it in the file\u2019s version history).', false,
           [['Combine', combineMarks], ['Save anyway', () => saveMarkup(true)], ['Keep reading', null], ['Close without saving', discardAndClose]]);
         return false;
       }
@@ -227,7 +227,7 @@ async function keepOnDevice() {
   const j = await JOURNAL.get(id).catch(() => null);
   return !!(j && (j.bytes || j.tail) && j.at >= t0);
 }
-const KEPT_NOTE = 'You\u2019re offline: your marks are kept on this device, and go to Google Drive when you\u2019re back online.';
+const KEPT_NOTE = 'You\u2019re offline: your marks are kept on this device, and go to ' + STORE_NAME() + ' when you\u2019re back online.';
 const keptNote = r => { if (r === 'kept') toast(KEPT_NOTE, 4500); return r; };
 // Combine: the PDF changed on Drive (another device, another app) while
 // marks were made here. The newer PDF is downloaded, and the marks made
@@ -259,8 +259,8 @@ async function uploadKept(back) {
       .filter(id => typeof id === 'string' && !id.startsWith('open:'));
     const showing = id => V.file && V.file.id === id && V.doc && !$('#viewer').hidden;
     others = keys.filter(id => !showing(id)).length;
-    if (others) toast(lead + 'aving marks made offline to Google Drive\u2026', 0);
-    else if (keys.length && (V.dirty || V.bmDirty || V.drawing)) toast(lead + 'aving your marks to Google Drive\u2026', 3000);
+    if (others) toast(lead + 'aving marks made offline to ' + STORE_NAME() + '\u2026', 0);
+    else if (keys.length && (V.dirty || V.bmDirty || V.drawing)) toast(lead + 'aving your marks to ' + STORE_NAME() + '\u2026', 3000);
     for (const id of keys) {
       // (The paper that's loaded is saved the usual way: by auto-save if
       // it's showing, now if it's been closed.)
@@ -293,7 +293,7 @@ async function uploadKept(back) {
     KEPT_UP.busy = false;
     if (KEPT_UP.again) setTimeout(uploadKept, 500);
   }
-  if (done) toast('Marks made offline on ' + done + ' paper' + (done === 1 ? '' : 's') + ' saved to Google Drive', 4000);
+  if (done) toast('Marks made offline on ' + done + ' paper' + (done === 1 ? '' : 's') + ' saved to ' + STORE_NAME(), 4000);
   else if (others) toast('Offline marks not saved yet; open the paper to save them.', 6000);
 }
 window.addEventListener('online', () => setTimeout(() => uploadKept(true), 1500));
@@ -322,12 +322,12 @@ async function uploadMarked(file, bytes, pages) {
     }
     throw err;
   }
-  if (!r.ok) { const e = new Error('Google Drive didn\u2019t accept the changes (error ' + r.status + ').'); e.status = r.status; throw e; }
+  if (!r.ok) { const e = new Error(STORE_NAME() + ' didn\u2019t accept the changes (error ' + r.status + ').'); e.status = r.status; throw e; }
   return (await r.json().catch(() => ({}))).md5Checksum || null;
 }
 async function checkPdf(bytes, pages) {
   if (bytes && !(bytes instanceof Uint8Array)) bytes = new Uint8Array(bytes.buffer || bytes);
-  const bad = 'the saved copy of the PDF didn\u2019t come out whole, so it wasn\u2019t sent to Google Drive (the copy there is unchanged)';
+  const bad = 'the saved copy of the PDF didn\u2019t come out whole, so it wasn\u2019t sent to ' + STORE_NAME() + ' (the copy there is unchanged)';
   const n = bytes && bytes.byteLength;
   if (!n || n < 64) throw new Error(bad);
   const latin = (a, b) => new TextDecoder('latin1').decode(bytes.subarray(a, b));
@@ -354,7 +354,7 @@ async function rewritePdf(file, edit, opts = {}) {
   if (!showing()) throw new Error('the paper was closed.');
   const md5 = V.md5, pages = opts.samePages ? V.doc.numPages : 0, out = await edit(V.bytes);
   const now = await pdfMd5(file).catch(() => null);
-  if (md5 && now && now !== md5) throw new Error('the PDF changed on Google Drive meanwhile.');
+  if (md5 && now && now !== md5) throw new Error('the PDF changed on ' + STORE_NAME() + ' meanwhile.');
   await callServer('backupPdf', file.id);
   const newMd5 = await uploadMarked(file, out, pages);
   recentPdfs.delete(file.id); recentPdfs.set(file.id, out); trimRecentPdfs();
@@ -491,7 +491,7 @@ async function combineMarks() {
     } finally { await closePdf(tmp); }
     out = await realLines(out, file.id);
     const now = await pdfMd5(file).catch(() => null);
-    if (md5 && now && now !== md5) throw new Error('The PDF changed on Google Drive again meanwhile.');
+    if (md5 && now && now !== md5) throw new Error('The PDF changed on ' + STORE_NAME() + ' again meanwhile.');
     const newMd5 = await uploadMarked(file, out, tmpPages);
     // Drive has both sets: this paper is shown from it (once the copy kept
     // on this device is gone, or it would be offered again).

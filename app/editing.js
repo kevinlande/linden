@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/editing.js'] = '2026-12-14.02';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/editing.js'] = '2026-12-14.03';
 /* ------------------------------------------------------------ add and edit */
 const TYPE_FIELDS = {
   article: ['journal', 'volume', 'number', 'pages'],
@@ -729,11 +729,11 @@ async function uploadPdf(file, name, info, again) {
     // began, is it. Otherwise said, to try again.)
     const found = await uploadLanded(name, info, t0);
     if (found) return found;
-    throw new Error(stop && stop.signal.aborted ? 'The PDF didn\u2019t finish uploading (the connection is too slow just now). Try again.' : 'Google Drive can\u2019t be reached just now, so the PDF wasn\u2019t uploaded.');
+    throw new Error(stop && stop.signal.aborted ? 'The PDF didn\u2019t finish uploading (the connection is too slow just now). Try again.' : STORE_NAME() + ' can\u2019t be reached just now, so the PDF wasn\u2019t uploaded.');
   } finally { if (timer) clearTimeout(timer); }
   // (Its token lapsed: nothing was made, so asked again once with a new one.)
   if (r.status === 401 && !again) return uploadPdf(file, name, Object.assign({}, info, { token: await callServer('getToken', true) }), true);
-  if (!r.ok) throw new Error('Google Drive didn\u2019t accept the PDF (error ' + r.status + ').');
+  if (!r.ok) throw new Error(STORE_NAME() + ' didn\u2019t accept the PDF (error ' + r.status + ').');
   return r.json();
 }
 
@@ -818,7 +818,7 @@ async function createNewGroup() {
     if (res && res.queued) {
       DATA.groups = (DATA.groups || []).concat([{ name, keys: keys.slice() }]);
       init(DATA, true);
-      toast('Created \u201c' + name + '\u201d on this device; it goes to Google Drive when you\u2019re back online', 5000);
+      toast('Created \u201c' + name + '\u201d on this device; it goes to ' + STORE_NAME() + ' when you\u2019re back online', 5000);
     } else {
       DATA.groups = (DATA.groups || []).concat([{ name, keys: keys.slice() }]);
       if (res && res.gh) DATA.gh = res.gh;
@@ -1354,15 +1354,15 @@ function netRender() {
     b.setAttribute('aria-label', b.title);
   });
 }
-const saveText = st => st === 'saving' ? 'Saving this paper\u2019s marks to Google Drive\u2026' : st === 'saved' ? 'Saved to Google Drive'
-  : 'Not on Google Drive yet. Tap to save now (\u2318S).';
+const saveText = st => st === 'saving' ? 'Saving this paper\u2019s marks to ' + STORE_NAME() + '\u2026' : st === 'saved' ? 'Saved to ' + STORE_NAME()
+  : 'Not on ' + STORE_NAME() + ' yet. Tap to save now (\u2318S).';
 const plural = (n, one, many) => n + ' ' + (n === 1 ? one : many);
 function netText() {
   const parts = [NET.changes && plural(NET.changes, 'change to your library', 'changes to your library'), NET.papers && 'marks on ' + plural(NET.papers, 'paper', 'papers')].filter(Boolean);
   const waiting = parts.length ? parts.join(' and ') + (NET.changes + NET.papers === 1 && !NET.papers ? ' is' : ' are') + ' kept on this device' : '';
-  if (isOffline()) return 'You\u2019re offline. ' + (waiting ? waiting.charAt(0).toUpperCase() + waiting.slice(1) + ', and go to Google Drive when you\u2019re back online.' : 'Changes are kept here until you\u2019re online.');
+  if (isOffline()) return 'You\u2019re offline. ' + (waiting ? waiting.charAt(0).toUpperCase() + waiting.slice(1) + ', and go to ' + STORE_NAME() + ' when you\u2019re back online.' : 'Changes are kept here until you\u2019re online.');
   const stuck = NET.stuck ? ' ' + plural(NET.stuck, 'change', 'changes') + ' couldn\u2019t be made: tap the cloud to see.' : '';
-  return (waiting ? waiting.charAt(0).toUpperCase() + waiting.slice(1) + ', waiting for Google Drive.' : NET.stuck ? 'Everything else is saved to Google Drive.' : 'Everything is saved to Google Drive.') + stuck;
+  return (waiting ? waiting.charAt(0).toUpperCase() + waiting.slice(1) + ', waiting for ' + STORE_NAME() + '.' : NET.stuck ? 'Everything else is saved to ' + STORE_NAME() + '.' : 'Everything is saved to ' + STORE_NAME() + '.') + stuck;
 }
 document.addEventListener('click', ev => {
   const b = ev.target.closest('[data-net]');
@@ -1411,13 +1411,13 @@ async function openWaiting() {
   const row = (x, s) => { const w = wtWhat(x); return `<li class="wt-row"><div class="wt-t"><b>${esc(w.title)}</b><span>${esc(w.what)}${x.at ? ' \u00b7 ' + esc(ago(Math.round(x.at / 1000))) : ''}</span>` +
     (s ? `<span class="wt-why">${esc(x.reason || '')}</span>` : '') + `</div>` +
     (s ? `<div class="wt-acts">${retry(x)}<button type="button" class="btn quiet" data-wt-copy="${esc(x.id)}">Copy</button><button type="button" class="btn quiet danger" data-wt-drop="${esc(x.id)}">Discard</button></div>` : '') + `</li>`; };
-  let h = `<h2>Waiting for Google Drive</h2><p class="sheet-note">${esc(netText())}</p>`;
+  let h = `<h2>Waiting for ${STORE_NAME()}</h2><p class="sheet-note">${esc(netText())}</p>`;
   if ((out.length || papers.length || inbox) && !off) h += `<p class="wt-send"><button type="button" class="btn primary" data-wt-send>Send now</button></p>`;
   if (stuck.length) h += `<h3 class="wt-h attn">Couldn\u2019t be made (${stuck.length})</h3><p class="sheet-note">Changed elsewhere meanwhile, say. Apply it anyway (only the fields you changed), copy what it was, or discard it.</p><ul class="wt-list">${stuck.map(x => row(x, true)).join('')}</ul>`;
   if (out.length) h += `<h3 class="wt-h">Changes to your library (${out.length})</h3><ul class="wt-list">${out.map(x => row(x, false)).join('')}</ul>`;
   if (papers.length) h += `<h3 class="wt-h">Marks kept on this device (${papers.length})</h3><ul class="wt-list">${papers.map(t => `<li class="wt-row"><div class="wt-t"><b>${esc(t)}</b><span>highlights and notes</span></div></li>`).join('')}</ul>`;
   if (inbox) h += `<h3 class="wt-h">Your Inbox</h3><ul class="wt-list"><li class="wt-row"><div class="wt-t"><b>${plural(inbox, 'change', 'changes')}</b><span>works added or removed</span></div></li></ul>`;
-  if (!stuck.length && !out.length && !papers.length && !inbox) h += `<p class="wt-none">Nothing waiting: everything is on Google Drive.</p>`;
+  if (!stuck.length && !out.length && !papers.length && !inbox) h += `<p class="wt-none">Nothing waiting: everything is on ${STORE_NAME()}.</p>`;
   showSheet(h, 'Done');
   $('#sheetCancel').hidden = true;
   sheet = { mode: 'waiting' };
@@ -1455,7 +1455,7 @@ setInterval(() => { if (!document.hidden && gs) netBadge(); }, 20000);
 window.addEventListener('liblande-outbox', ev => {
   netBadge();
   const d = ev.detail || {}, n = d.saved || 0, failed = d.failed || [];
-  let msg = n ? n + ' change' + (n === 1 ? '' : 's') + ' made offline ' + (n === 1 ? 'is' : 'are') + ' now saved to Google Drive.' : '';
+  let msg = n ? n + ' change' + (n === 1 ? '' : 's') + ' made offline ' + (n === 1 ? 'is' : 'are') + ' now saved to ' + STORE_NAME() + '.' : '';
   if (failed.length) {
     const who = failed.map(f => { const e = f.key && BYKEY.get(f.key); return e ? '\u201c' + (e.f.title || e.k) + '\u201d' : f.key; }).filter(Boolean);
     msg += (msg ? ' ' : '') + failed.length + ' couldn\u2019t be' + (who.length ? ' (' + who.slice(0, 3).join(', ') + (who.length > 3 ? '\u2026' : '') + ')' : '') + ': ' + failed[0].reason;
@@ -1546,7 +1546,7 @@ function selectionHTML() {
     `</div>` + (pdfs.length > SIDE_PDFS ? `<p class="d-venue">and ${(pdfs.length - SIDE_PDFS).toLocaleString()} more</p>` : '') + `</aside>` : '';
   return (side ? `<div class="d-two">` : '') + `<div class="d-inner"><div class="d-kicker"><span class="d-type">Selection</span></div>` +
     `<h1 class="d-title">${n} publication${n === 1 ? '' : 's'} selected</h1>` +
-    `<p class="d-venue">${withPdf} of them ${withPdf === 1 ? 'has' : 'have'} a PDF in Google Drive.</p>` +
+    `<p class="d-venue">${withPdf} of them ${withPdf === 1 ? 'has' : 'have'} a PDF in ${STORE_NAME()}.</p>` +
     `<div class="actions sel-acts">` + (gs ? `<button type="button" class="btn primary" data-export title="Share: to Google Drive, this device, or another app">${ICON.share}<span>Share</span></button>` : '') +
     (gs && n >= 2 && list.every(x => !x.ib) ? `<button type="button" class="btn" data-join title="Join as versions of one" aria-label="Join as versions of one">${JOIN_ICON}<span>Join</span></button>` : '') +
     (gs ? `<button type="button" class="btn" data-bulk title="Keywords and groups" aria-label="Keywords and groups">${ICON.tag}<span>Keywords</span></button>` +

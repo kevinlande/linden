@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reader.js'] = '2026-12-14.02';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reader.js'] = '2026-12-14.03';
 /* ------------------------------------------------------------ PDF reader */
 // The reader downloads a paper straight from Google Drive and shows it with
 // PDF.js 5 (the viewer inside Firefox), which draws highlights, pen marks and
@@ -319,12 +319,12 @@ async function countPdfPages(fl) {
   if (bytes) task = openPdf(lib, { data: bytes.slice(0) });
   else {
     const meta = await FILES.metaWith(id, 'size', await driveToken());
-    if (!meta.ok) throw new Error('Drive answered ' + meta.status);
+    if (!meta.ok) throw new Error(STORE_SHORT() + ' answered ' + meta.status);
     const size = +(await meta.json()).size;
     if (!size) throw new Error('no size');
     const part = async (a, b) => {
       const r = await FILES.getWith(id, await driveToken(), { headers: { Range: 'bytes=' + a + '-' + (b - 1) } });
-      if (!r.ok) throw new Error('Drive answered ' + r.status);
+      if (!r.ok) throw new Error(STORE_SHORT() + ' answered ' + r.status);
       return new Uint8Array(await r.arrayBuffer());
     };
     const CHUNK = 65536, tr = new lib.PDFDataRangeTransport(size, await part(0, Math.min(size, CHUNK)));
@@ -374,7 +374,7 @@ async function getPdfBytesFrom(url, file, onProgress) {
   const stop = window.AbortController ? new AbortController() : null;
   let timer = 0;
   const wait = ms => { clearTimeout(timer); if (stop) timer = setTimeout(() => stop.abort(), ms); };
-  const noAnswer = () => { const e = new Error('Google Drive can\u2019t be reached just now (no answer).'); e.noAnswer = true; return e; };
+  const noAnswer = () => { const e = new Error(STORE_NAME() + ' can\u2019t be reached just now (no answer).'); e.noAnswer = true; return e; };
   wait(NET_MS.first);
   let r;
   try { r = await googleFetch(url, stop ? { signal: stop.signal } : {}); } catch (err) { clearTimeout(timer); throw stop && stop.signal.aborted ? noAnswer() : err; }
@@ -382,8 +382,8 @@ async function getPdfBytesFrom(url, file, onProgress) {
     clearTimeout(timer);
     if (r.status === 401) { const e = new Error('Not signed in to Google just now.'); e.status = 401; throw e; }
     throw new Error(r.status === 404
-      ? 'Google Drive can\u2019t find this file any more. It may have been moved or deleted.'
-      : 'Google Drive didn\u2019t send the file (error ' + r.status + ').');
+      ? STORE_NAME() + ' can\u2019t find this file any more. It may have been moved or deleted.'
+      : STORE_NAME() + ' didn\u2019t send the file (error ' + r.status + ').');
   }
   let bytes;
   const total = Number(r.headers.get('Content-Length')) || 0, keptCopy = !!r.headers.get('X-LibLande-Kept');   // keep-name
@@ -441,7 +441,7 @@ function openIn(bytes, name, type, downloadNote, mail, refused) {
     a.click();
     a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 60000);
-    toast(downloadNote || 'Downloading ' + name + '. If nothing happens, use Google Drive and its Open in menu.', 5000);
+    toast(downloadNote || 'Downloading ' + name + '. If nothing happens, use ' + STORE_NAME() + ' and its Open in menu.', 5000);
   };
   if (mail === 'download') { saveCopy(); return; }
   const mailNoSheet = () => {
@@ -488,7 +488,7 @@ function vStatus(msg, isError, actions, detail) {
   el.hidden = !msg;
   el.classList.toggle('err', !!isError);
   if (!msg) { el.replaceChildren(); return; }
-  el.innerHTML = esc(msg) + (detail ? `<small class="v-status-why">${esc(detail)}</small>` : '') + (isError && V.file && !actions ? `<br><a href="${esc(driveUrl(V.file))}" target="_blank" rel="noopener">Open it in Google Drive instead</a>` : '') +
+  el.innerHTML = esc(msg) + (detail ? `<small class="v-status-why">${esc(detail)}</small>` : '') + (isError && V.file && !actions ? `<br><a href="${esc(driveUrl(V.file))}" target="_blank" rel="noopener">Open it in ${STORE_NAME()} instead</a>` : '') +
     (actions ? `<div class="v-status-acts">` + actions.map((a, i) => `<button type="button" class="btn${i === 0 ? ' primary' : ''}" data-act="${i}">${esc(a[0])}</button>`).join('') + `</div>` : '');
   if (actions) {
     el.querySelectorAll('[data-act]').forEach(b => b.addEventListener('click', () => {
@@ -512,7 +512,7 @@ async function fetchWithin(url, opts, ms) {
     const body = await r.arrayBuffer();
     return new Response(body, { status: r.status, statusText: r.statusText, headers: r.headers });
   } catch (err) {
-    if (stop.signal.aborted) { const e = new Error('Google Drive can\u2019t be reached just now (no answer).'); e.noAnswer = true; throw e; }
+    if (stop.signal.aborted) { const e = new Error(STORE_NAME() + ' can\u2019t be reached just now (no answer).'); e.noAnswer = true; throw e; }
     throw err;
   } finally { clearTimeout(timer); }
 }
@@ -900,7 +900,7 @@ async function openReader(entry, file, pos) {
         saveUI();
         autoSaveSoon(5000);
       });
-      toast('Your marks from ' + new Date(kept.at).toLocaleString() + ' that hadn\u2019t reached Google Drive are back' +
+      toast('Your marks from ' + new Date(kept.at).toLocaleString() + ' that hadn\u2019t reached ' + STORE_NAME() + ' are back' +
         (!isOffline() ? ', and are being saved to it.' : ' (kept on this device until you\u2019re online).'), 6000);
     } else if (oldLines) {
       // (To be saved: the paper as it now is, with the real ones.)
@@ -914,7 +914,7 @@ async function openReader(entry, file, pos) {
         ' drawn as pen strokes by an earlier Linden ' + (oldLines === 1 ? 'is' : 'are') + ' now real, as other apps show them. Saved with the paper.', 7000);
     }
     if (clash) {
-      vStatus('Marks you made on this device (' + new Date(clash.at).toLocaleString() + ') never reached Google Drive, and the PDF there has changed since.', false,
+      vStatus('Marks you made on this device (' + new Date(clash.at).toLocaleString() + ') never reached ' + STORE_NAME() + ', and the PDF there has changed since.', false,
         [['Use my marks', () => { JOURNAL_USE.add(file.id); openReader(entry, file, spot()); }],
           ['Discard them', () => { forgetKept(file.id).catch(() => {}); vStatus(''); }], ['Decide later', null]]);
     }
@@ -927,7 +927,7 @@ async function openReader(entry, file, pos) {
     // (With Try again: the paper opened afresh; and Google Drive's own
     // viewer, online.)
     const acts = [['Try again', () => openReader(entry, file, pos)]];
-    if (!isOffline()) acts.push(['Open in Google Drive', () => window.open(driveUrl(file), '_blank', 'noopener'), true]);
+    if (!isOffline()) acts.push(['Open in ' + STORE_NAME(), () => window.open(driveUrl(file), '_blank', 'noopener'), true]);
     if (net && isOffline()) {
       vStatus(SAVED.has(file.id) ? 'Not available offline yet. Open it once online.'
         : 'You\u2019re offline, and this paper isn\u2019t on this device. Open it once online.', true, acts);
@@ -8395,7 +8395,7 @@ function showReady(note, name, label, go, anchor) {
 async function prepareShare(file, clean, mail, anchor) {
   if (!clean && recentPdfs.has(file.id)) { openIn(recentPdfs.get(file.id), file.n, null, null, mail); return; }
   const t0 = performance.now(), prog = shareProgress(anchor);
-  if (prog.none) toast(recentPdfs.has(file.id) ? 'Making a clean copy\u2026' : 'Getting the PDF from Google Drive\u2026', 0);
+  if (prog.none) toast(recentPdfs.has(file.id) ? 'Making a clean copy\u2026' : 'Getting the PDF from ' + STORE_NAME() + '\u2026', 0);
   try {
     let bytes = await getPdfBytes(file, f => prog.set(clean ? f * 0.5 : f)), name = file.n, note = '';
     if (clean) {
