@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/newpapers.js'] = '2026-12-14.06';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/newpapers.js'] = '2026-12-14.07';
 /* ------------------------------------------------------------ new papers */
 // Found with OpenAlex (citations, authors, journals) and Semantic Scholar
 // (papers like your examples), asked from this page: no key, and no email
@@ -19,6 +19,7 @@ const NP_KINDS = [['cites', 'Citing you'], ['authors', 'Authors'], ['like', 'Sim
 const NP = {
   cfg: store.get('npCfg', null), gone: store.get('npGone', {}), items: store.get('npItems', []),
   seen: store.get('npSeen', {}), checked: store.get('npChecked', 0), errors: store.get('npErrors', {}), busy: null, tab: 'top', journal: '', jAdd: false,
+  old: store.get('npOld', {}), cleared: store.get('npCleared', null),
 };
 ICON.refresh = '<svg class="i" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg>';
 ICON.sliders = '<svg class="i" viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>';
@@ -254,7 +255,8 @@ function npCheck() {
       x.why.forEach(w => { if (!old.why.some(o => o.k === w.k && o.t === w.t)) old.why.push(w); });
     });
     const keep = npDay(Date.now() - 120 * DAY);
-    NP.items = [...by.values()].filter(x => !NP.gone[x.id] && (x.date || '9') >= keep).sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+    NP.items = [...by.values()].filter(x => !NP.gone[x.id] && !NP.old[x.id] && (x.date || '9') >= keep).sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+    npClearOld();
     NP.checked = Date.now();
     NP.errors = errors;
     store.set('npItems', NP.items); store.set('npChecked', NP.checked); store.set('npErrors', NP.errors);
@@ -276,13 +278,28 @@ function npAuto() {
   }, window.LIBLANDE_TEST ? 0 : 20000);
 }
 
+// Suggestions found more than 30 days ago (not added or dismissed) are
+// cleared, and not found again; how many is said in the panel for a week.
+function npClearOld() {
+  const now = Date.now(), old = NP.items.filter(x => x.found && now - x.found > 30 * DAY);
+  Object.keys(NP.old).forEach(k => { if (now - NP.old[k] > 200 * DAY) delete NP.old[k]; });
+  if (!old.length) return;
+  old.forEach(x => { NP.old[x.id] = now; });
+  NP.items = NP.items.filter(x => !NP.old[x.id]);
+  NP.cleared = { n: old.length + (NP.cleared && now - NP.cleared.at < 7 * DAY ? NP.cleared.n : 0), at: now };
+  store.set('npItems', NP.items); store.set('npOld', NP.old); store.set('npCleared', NP.cleared);
+}
+npClearOld();
 // What's shown: not dismissed, and not in the library (by DOI or title).
 function npVisible() {
   const dois = new Set(), titles = new Set();
   ENTRIES.forEach(e => { const d = npDoi(e.f.doi); if (d) dois.add(d); titles.add(npTitleKey(e.f.title)); });
   return NP.items.filter(x => !NP.gone[x.id] && !(x.doi && dois.has(x.doi)) && !titles.has(npTitleKey(x.title)));
 }
-const npUnseen = () => npVisible().filter(x => !NP.seen[x.id]).length;
+// (The sidebar's count: only the strong ones, citing yours or by an author
+// you follow, not yet seen. The rest are marked new in the panel.)
+const npStrong = x => x.why.some(w => w.k === 'cites' || w.k === 'authors');
+const npUnseen = () => npVisible().filter(x => !NP.seen[x.id] && npStrong(x)).length;
 const npToolCount = () => { const n = gs ? npUnseen() : 0; return n ? '<span class="ct np-ct">' + n + '</span>' : ''; };
 
 /* ---------- the panel */
@@ -346,7 +363,8 @@ function npRender() {
       `<div class="np-abs"${NP_OPEN.has(x.id) ? '' : ' hidden'}>${NP_OPEN.has(x.id) ? esc(NP_ABS.get(x.id) || 'No abstract.') : ''}${x.url ? ` <a href="${esc(x.url)}" target="_blank" rel="noopener">Its page \u2197</a>` : ''}</div></div>` +
       `<div class="np-acts">${x.doi && gs ? `<button type="button" class="np-add" data-np-add title="Add to your library" aria-label="Add \u201c${esc(x.title)}\u201d to your library">${ICON.plus}</button><button type="button" class="np-q" data-np-rl title="Add, and put it on your reading list" aria-label="Add \u201c${esc(x.title)}\u201d and put it on your reading list">${ICON.bookmark}</button>` : ''}` +
       `<button type="button" class="np-q" data-np-gone title="Dismiss" aria-label="Dismiss \u201c${esc(x.title)}\u201d">${ICON.x}</button></div></div>`; }).join('') + `</div>`
-      : `<p class="ms-dim np-none">${NP.busy ? 'Looking\u2026' : NP.checked ? 'Nothing new. Checked again tomorrow.' : 'Linden looks for new papers once a day.'}</p>`);
+      : `<p class="ms-dim np-none">${NP.busy ? 'Looking\u2026' : NP.checked ? 'Nothing new. Checked again tomorrow.' : 'Linden looks for new papers once a day.'}</p>`) +
+    (NP.cleared && Date.now() - NP.cleared.at < 7 * DAY ? `<p class="ms-dim np-cleared">${NP.cleared.n.toLocaleString()} suggestion${NP.cleared.n === 1 ? '' : 's'} over 30 days old ${NP.cleared.n === 1 ? 'was' : 'were'} cleared.</p>` : '');
 }
 // (The journal chosen, scrolled into view in its row.)
 function npShowJournal() {

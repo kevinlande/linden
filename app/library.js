@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/library.js'] = '2026-12-14.06';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/library.js'] = '2026-12-14.07';
 const $ = s => document.querySelector(s);
 // The version, as the page gives it (index.html, the loading screen): the
 // one place the app's scripts take it from.
@@ -33,6 +33,7 @@ const ICON = {
   tag: '<svg class="i" viewBox="0 0 24 24"><path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="8.5" r="1.3"/></svg>',
   type: '<svg class="i" viewBox="0 0 24 24"><path d="M5 5h14M5 12h14M5 19h9"/></svg>',
   chev: '<svg class="i" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>',
+  chevR: '<svg class="i" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>',
   up: '<svg class="i" viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></svg>',
   down: '<svg class="i" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>',
   copy: '<svg class="i" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg>',
@@ -1503,6 +1504,27 @@ function endLibSwitch() {
 const SIDE_FOLD = new Set(store.get('sideFold', []));
 const secHead = (id, label) => `<button type="button" class="sec-h" data-fold="${id}" aria-expanded="${!SIDE_FOLD.has(id)}">${ICON.chev}${label}</button>`;
 const secFold = id => (SIDE_FOLD.has(id) ? ' folded' : '');
+// Tools: Cite Check and New papers always; Tidy keywords and Link
+// chapters when they've something new to do (how much), else under More
+// tools, which opens in place (\u2713: nothing to do).
+function toolsHTML() {
+  let h = `<div class="sec${secFold('tools')}" data-sec="tools">${secHead('tools', 'Tools')}<button type="button" class="grp" data-tool="mscheck" aria-label="Cite Check"${msToolTitle()}>${ICON.citecheck}<span class="nm">Cite Check</span>${msToolCount()}</button>`;
+  if (gs) {
+    h += `<button type="button" class="grp" data-tool="newpapers" aria-label="New papers" title="New work citing you, or by authors and in journals you follow">${ICON.bell}<span class="nm">New papers</span>${npToolCount()}</button>`;
+    const kt = ENTRIES.length ? ktToDo() : 0, lc = ENTRIES.length ? lcToDo() : 0;
+    const tool = (id, name, label, title, icon, n) => `<button type="button" class="grp" data-tool="${id}" aria-label="${label}${n ? ' (' + n + ')' : ''}" title="${title}">${icon}<span class="nm">${name}</span>${n ? '<span class="ct">' + n.toLocaleString() + '</span>' : '<span class="ct tool-ok" aria-hidden="true">' + ICON.check + '</span>'}</button>`;
+    const kwt = tool('kwtidy', 'Tidy keywords', 'Tidy keywords', 'Merge, clear out or add keywords', ICON.tag, kt);
+    const lct = tool('linkch', 'Link chapters', 'Link chapters to books', 'Link chapters to their books', ICON.addChapter, lc);
+    if (kt) h += kwt;
+    if (lc) h += lct;
+    if (!kt || !lc) {
+      const open = !!store.get('toolsMore', false);
+      h += `<button type="button" class="grp grp-more" data-tools-more aria-expanded="${open}">${open ? ICON.chev : ICON.chevR}<span class="nm">More tools</span></button>`;
+      if (open) h += `<div class="tools-more">${kt ? '' : kwt}${lc ? '' : lct}</div>`;
+    }
+  }
+  return h + `</div>`;
+}
 function renderGroups() {
   const inboxCount = ENTRIES.filter(e => e.ib).length;
   // (Signed in: the Libraries section, the open one's lists under it.
@@ -1514,11 +1536,7 @@ function renderGroups() {
     ((n => (n || state.group === 'forth' ? grpBtn('forth', 'Forthcoming', n, ICON.forth) : ''))(ENTRIES.filter(isForthcoming).length)) +
     (gs && (Object.keys(TRASH.items).length || state.group === 'trash') ? grpBtn('trash', 'Trash', Object.keys(TRASH.items).length, ICON.trash) : '') +
     `</div>`) +
-    // (Tools: not lists, so no count.)
-    `<div class="sec${secFold('tools')}" data-sec="tools">${secHead('tools', 'Tools')}<button type="button" class="grp" data-tool="mscheck" aria-label="Cite Check"${msToolTitle()}>${ICON.citecheck}<span class="nm">Cite Check</span>${msToolCount()}</button>` +
-      (gs ? `<button type="button" class="grp" data-tool="newpapers" aria-label="New papers" title="New work citing you, or by authors and in journals you follow">${ICON.bell}<span class="nm">New papers</span>${npToolCount()}</button>` +
-        `<button type="button" class="grp" data-tool="kwtidy" aria-label="Tidy keywords" title="Merge, clear out or add keywords">${ICON.tag}<span class="nm">Tidy keywords</span></button>` +
-        `<button type="button" class="grp" data-tool="linkch" aria-label="Link chapters to books" title="Link chapters to their books">${ICON.addChapter}<span class="nm">Link chapters</span></button>` : '') + `</div>`;
+    toolsHTML();
   // (Saved searches just above the static groups.)
   if (SMART.list.length) h += `<div class="sec${secFold('q')}" data-sec="q">${secHead('q', 'Saved searches')}` + SMART.list.map(x => grpBtn('q:' + x.name, x.name, groupItems('q:' + x.name).length, ICON.search)).join('') + `</div>`;
   if (GROUPS.some(g => !(gs && g === readingGroup())) || gs) {
@@ -1661,6 +1679,7 @@ $('#groups').addEventListener('click', ev => {
   if (ev.target.closest('[data-new-lib]')) { closeDrawer(); openNewLibrary(); return; }
   const lb = ev.target.closest('[data-lib]');
   if (lb && !lb.classList.contains('cur')) { closeDrawer(); const l = LIBS.list.find(x => x.bibId === lb.dataset.lib); if (l) switchLibraryTo(l); return; }
+  if (ev.target.closest('[data-tools-more]')) { store.set('toolsMore', !store.get('toolsMore', false)); renderGroups(); const b = $('#groups [data-tools-more]'); if (b) b.focus(); return; }
   if (ev.target.closest('[data-tool="mscheck"]')) { closeDrawer(); openMsCheck(); return; }
   if (ev.target.closest('[data-tool="newpapers"]')) { closeDrawer(); openNewPapers(); return; }
   if (ev.target.closest('[data-tool="kwtidy"]')) { closeDrawer(); openKwTidy(); return; }

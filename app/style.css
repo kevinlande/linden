@@ -2076,6 +2076,14 @@ body.is-offline .fileicon:not(.saved), body.is-offline .pdf:not(.saved) { opacit
 .msf-row input { margin-top: 3px; flex: none; accent-color: var(--accent); }
 /* New papers: the count in the sidebar, the kinds, and each paper. */
 .grp .ct.np-ct { min-width: 18px; padding: 0 6px; border-radius: 999px; background: var(--accent); color: var(--accent-ink); font-weight: 600; text-align: center; }
+/* More tools (Tidy keywords and Link chapters when they've nothing new to
+   do): muted, opening in place; a tick for nothing to do. */
+.grp.grp-more { color: var(--muted); font-size: 12.5px; }
+.grp.grp-more .i { width: 14px; height: 14px; }
+.tools-more { margin-left: 14px; padding-left: 4px; border-left: 1px solid var(--line); }
+.grp .ct.tool-ok { display: inline-grid; color: var(--accent); }
+.grp .ct.tool-ok .i { width: 13px; height: 13px; color: var(--accent); }
+.np-cleared { margin: 10px 0 0; padding-top: 8px; border-top: 1px solid var(--line); font-size: 12px; }
 .np-head { display: flex; align-items: center; gap: 4px; margin-top: -2px; }
 .np-head > .np-status { flex: 1; min-width: 0; color: var(--muted); font-size: 13px; }
 .np-head .tb-btn { width: 38px; height: 38px; justify-content: center; padding: 0; }

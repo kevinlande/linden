@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/keywords.js'] = '2026-12-14.06';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/keywords.js'] = '2026-12-14.07';
 /* ------------------------------------------------------------ suggested keywords */
 // Suggested from your own keywords: those of the publications most like
 // this one (by the words of their titles and abstracts, their authors and
@@ -219,14 +219,10 @@ async function openKwTidy() {
   s.r = r;
   ktRender();
 }
-// What could be done: { groups: [[keyword...]], typos: [[keyword, misspelt]], rare: [{ k, e, to: [] }],
-// missing: Map keyword -> [{ e, s }], none: [{ e, sugg: [] }] }.
-async function ktFind(gone) {
-  KWS.idx = kwsBuild();
-  KWS.of = ENTRIES;
-  const idx = KWS.idx, count = k => (KEYWORDS.get(k) || []).length, names = [...KEYWORDS.keys()];
-  // The same written differently, or misspelt (a rare one a step or two
-  // from a common one).
+// The same written differently, or misspelt (a rare one a step or two
+// from a common one): for the tool, and counted for the sidebar.
+function ktSpelling() {
+  const count = k => (KEYWORDS.get(k) || []).length, names = [...KEYWORDS.keys()];
   const byKey = new Map();
   names.forEach(k => { const key = kwsKey(k); if (!byKey.has(key)) byKey.set(key, []); byKey.get(key).push(k); });
   const groups = [...byKey.values()].filter(g => g.length > 1);
@@ -248,6 +244,32 @@ async function ktFind(gone) {
     }).sort((x, y) => count(y) - count(x))[0];
     if (near) { typos.push([near, k]); grouped.add(k); }
   });
+  return { groups, typos, grouped };
+}
+// (For the sidebar: how many of those you haven't been shown, worked out
+// again only when the keywords change.)
+const KT_SEEN = { at: '', n: 0 };
+const ktKeys = sp => sp.groups.map(g => 'g:' + g.slice().sort().join('|')).concat(sp.typos.map(t => 't:' + t[1]));
+function ktToDo() {
+  let uses = 0;
+  KEYWORDS.forEach(l => { uses += l.length; });
+  const sig = KEYWORDS.size + ':' + uses + ':' + ENTRIES.length;
+  if (KT_SEEN.at === sig) return KT_SEEN.n;
+  const seen = store.get('ktSeen', {});
+  KT_SEEN.at = sig;
+  KT_SEEN.n = ktKeys(ktSpelling()).filter(k => !seen[k]).length;
+  return KT_SEEN.n;
+}
+// What could be done: { groups: [[keyword...]], typos: [[keyword, misspelt]], rare: [{ k, e, to: [] }],
+// missing: Map keyword -> [{ e, s }], none: [{ e, sugg: [] }] }.
+async function ktFind(gone) {
+  KWS.idx = kwsBuild();
+  KWS.of = ENTRIES;
+  const idx = KWS.idx, count = k => (KEYWORDS.get(k) || []).length, names = [...KEYWORDS.keys()];
+  const { groups, typos, grouped } = ktSpelling();
+  // (What's shown now counts as seen: the sidebar counts only new ones.)
+  store.set('ktSeen', Object.fromEntries(ktKeys({ groups, typos }).map(k => [k, 1])));
+  KT_SEEN.at = '';
   // Used once: changed to one with a word in common, or one suggested for
   // its publication.
   const rare = names.filter(k => count(k) === 1 && !grouped.has(k)).sort(COLLATE.compare).map(k => {

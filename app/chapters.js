@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/chapters.js'] = '2026-12-14.06';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/chapters.js'] = '2026-12-14.07';
 /* ------------------------------------------------------------ link chapters */
 // A chapter is linked to its book by its crossref field (see findChapters).
 // Chapters added before that are linked here, after you've looked:
@@ -119,10 +119,23 @@ function lcChanges(c, key, book) {
 }
 const lcBookFields = b => ({ title: rawOf(b, 'title'), editor: rawOf(b, 'editor'), publisher: rawOf(b, 'publisher'), address: rawOf(b, 'address'), year: rawOf(b, 'year') });
 
+// (For the sidebar: matches and books you haven't been shown, worked out
+// again only when the library changes.)
+const LC_SEEN = { at: null, n: 0 };
+const lcKeys = r => r.sure.concat(r.near).map(x => 'c:' + x.c.k).concat(r.groups.map(g => 'g:' + g.chapters.map(c => c.k).sort().join('|')));
+function lcToDo() {
+  if (LC_SEEN.at === ENTRIES && LC_SEEN.len === ENTRIES.length) return LC_SEEN.n;
+  const seen = store.get('lcSeen', {});
+  Object.assign(LC_SEEN, { at: ENTRIES, len: ENTRIES.length, n: lcKeys(lcFind()).filter(k => !seen[k]).length });
+  return LC_SEEN.n;
+}
 function openLinkChapters() {
   if (!gs) return;
   const s = sheet = { mode: 'linkch', r: lcFind(), more: new Set() };
   const r = s.r;
+  // (What's shown now counts as seen.)
+  store.set('lcSeen', Object.fromEntries(lcKeys(r).map(k => [k, 1])));
+  LC_SEEN.at = null;
   r.sure.forEach(x => { x.on = true; });
   r.near.forEach(x => { x.on = false; });
   r.groups.forEach(g => { g.on = !g.why; });
