@@ -2785,9 +2785,6 @@ a.ms-ib { text-decoration: none; }
 .ready-bar span { flex: 1; min-width: 0; font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* Asked once for your account: Reviews on? (Its words wrap; the buttons
    go under them on a phone.) */
-.ready-bar.rv-ask { bottom: calc(64px + env(safe-area-inset-bottom, 0px)); width: min(560px, calc(100vw - 32px)); padding: 12px 12px 12px 16px; gap: 12px; flex-wrap: wrap; }
-.ready-bar.rv-ask #rvAskText { flex: 1 1 260px; white-space: normal; font-size: 14px; line-height: 1.4; }
-.ready-bar.rv-ask .rv-ask-btns { flex: 0 0 auto; display: flex; gap: 8px; margin-left: auto; overflow: visible; }
 .toast {
   position: fixed; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%) translateY(12px);
   background: var(--text); color: var(--bg); padding: 8px 14px; border-radius: 8px; font-size: 13px;
@@ -3509,6 +3506,36 @@ button.rel-title, a.rel-title { cursor: pointer; }
 /* ------------------------------------------------------------ Reviews */
 /* (Drafts you review: see reviews.js. Over the library, under the reader.) */
 .toolbar .tb-btn.tb-reviews { position: relative; }
+/* Offered until decided: a dashed third side of the switch, + Reviews (on
+   a computer or tablet; a phone has Settings), and its card under it. */
+.toolbar .tb-btn.tb-rv-offer { display: none; }
+@media (min-width: 700px) {
+  .toolbar .tb-btn.tb-rv-offer:not([hidden]) { display: inline-flex; align-items: center; height: 26px; min-height: 26px; box-sizing: border-box; padding: 0 11px 0 9px; gap: 4px; border: 1px dashed var(--faint); border-radius: 7px; background: none; color: var(--muted); }
+  .toolbar .tb-btn.tb-rv-offer .tb-reader-lbl { font-weight: 500; }
+  .toolbar .tb-btn.tb-rv-offer .i { width: 14px; height: 14px; }
+  .toolbar .tb-btn.tb-rv-offer:hover, .toolbar .tb-btn.tb-rv-offer[aria-expanded="true"] { background: var(--panel); color: var(--text); }
+}
+.rv-offer-card { position: fixed; z-index: 70; width: 300px; max-width: calc(100vw - 16px); box-sizing: border-box; padding: 14px 16px 12px; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow); font: 13px var(--ui); }
+.rv-offer-card::before { content: ''; position: absolute; top: -6px; left: var(--tip, 40px); width: 10px; height: 10px; background: var(--panel); border-left: 1px solid var(--line); border-top: 1px solid var(--line); transform: rotate(45deg); }
+.rv-offer-card h3 { display: flex; align-items: center; gap: 7px; margin: 0 0 4px; font: 600 14px var(--ui); }
+.rv-offer-card h3 .i { color: var(--accent); }
+.rv-offer-card p { margin: 0 0 10px; color: var(--muted); line-height: 1.45; }
+.rv-offer-card ul { margin: 0 0 12px; padding: 0; list-style: none; display: grid; gap: 3px; font-size: 12.5px; }
+.rv-offer-card li::before { content: '\2013\00a0\00a0'; color: var(--muted); }
+.rv-offer-card .rv-ask-btns { display: flex; justify-content: flex-end; gap: 8px; }
+/* Turned on for the first time: Reviews slides into the switch and glows
+   three times (the one pulse in Linden: docs/design.md, Motion), then
+   keeps a dot until it's first opened. Reduced motion: a steady ring. */
+.rv-dot { display: none; }
+.toolbar .tb-btn.tb-reviews.rv-new { color: var(--accent); background: var(--accent-soft); }
+.toolbar .tb-btn.tb-reviews.rv-new .rv-dot { display: block; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); flex: none; }
+.toolbar .tb-btn.tb-reviews.rv-glow { overflow: hidden; animation: rvIn .24s ease-out both, rvGlow 1.6s ease-out .3s 3; }
+@keyframes rvIn { from { max-width: 0; opacity: 0; padding-inline: 0; } to { max-width: 200px; opacity: 1; } }
+@keyframes rvGlow { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 55%, transparent); } 70% { box-shadow: 0 0 0 7px color-mix(in srgb, var(--accent) 0%, transparent); } 100% { box-shadow: 0 0 0 0 transparent; } }
+@media (prefers-reduced-motion: reduce) {
+  .toolbar .tb-btn.tb-reviews.rv-glow { animation: none; }
+  .toolbar .tb-btn.tb-reviews.rv-new { box-shadow: 0 0 0 2px var(--accent); }
+}
 .reviews { position: fixed; inset: 0; z-index: 55; display: grid; grid-template-columns: var(--side-w, 236px) minmax(0, 1fr); background: var(--bg); color: var(--text); padding-inline: env(safe-area-inset-left, 0px) env(safe-area-inset-right, 0px); }
 .reviews.side-collapsed { grid-template-columns: 0 minmax(0, 1fr); }
 /* (As wide as the library's: the same setting.) */

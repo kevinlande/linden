@@ -77,7 +77,7 @@ try {
       <button class="tb-btn tb-back" id="back">
         <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg><span id="backLabel">Groups</span>
       </button>
-      <span class="tb-reader-pair" id="readerPair"><button type="button" class="tb-btn tb-reader" id="readerBtn" hidden title="Back to your open papers" aria-label="Back to your open papers"><svg class="i" viewBox="0 0 24 24"><path d="M2 5h6a4 4 0 0 1 4 4v11a3 3 0 0 0-3-3H2z"/><path d="M22 5h-6a4 4 0 0 0-4 4v11a3 3 0 0 1 3-3h7z"/></svg><span class="tb-reader-lbl">Reader</span><span class="ct" id="readerCt"></span></button><button type="button" class="tb-btn tb-reader-more" id="readerMore" hidden title="List your open papers" aria-label="List your open papers" aria-haspopup="menu" aria-expanded="false"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"/></svg></button><span class="mode-lib" id="modeLib" aria-current="page" title="Library"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h3v16H5zM10.5 4h3v16h-3z"/><path d="M16 5.2l2.9-.8 3.1 15.4-2.9.8z"/></svg><span>Library</span></span><button type="button" class="tb-btn tb-reviews" id="reviewsBtn" hidden title="Reviews" aria-label="Reviews"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8.5L19 7.5V21H6z"/><path d="M14.5 3v4.5H19"/><path d="M9 14l2.2 2.2L16 11.5"/></svg><span class="tb-reader-lbl">Reviews</span><span class="ct" id="reviewsCt"></span></button></span>
+      <span class="tb-reader-pair" id="readerPair"><button type="button" class="tb-btn tb-reader" id="readerBtn" hidden title="Back to your open papers" aria-label="Back to your open papers"><svg class="i" viewBox="0 0 24 24"><path d="M2 5h6a4 4 0 0 1 4 4v11a3 3 0 0 0-3-3H2z"/><path d="M22 5h-6a4 4 0 0 0-4 4v11a3 3 0 0 1 3-3h7z"/></svg><span class="tb-reader-lbl">Reader</span><span class="ct" id="readerCt"></span></button><button type="button" class="tb-btn tb-reader-more" id="readerMore" hidden title="List your open papers" aria-label="List your open papers" aria-haspopup="menu" aria-expanded="false"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"/></svg></button><span class="mode-lib" id="modeLib" aria-current="page" title="Library"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h3v16H5zM10.5 4h3v16h-3z"/><path d="M16 5.2l2.9-.8 3.1 15.4-2.9.8z"/></svg><span>Library</span></span><button type="button" class="tb-btn tb-reviews" id="reviewsBtn" hidden title="Reviews" aria-label="Reviews"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8.5L19 7.5V21H6z"/><path d="M14.5 3v4.5H19"/><path d="M9 14l2.2 2.2L16 11.5"/></svg><span class="tb-reader-lbl">Reviews</span><span class="ct" id="reviewsCt"></span><span class="rv-dot" aria-hidden="true"></span></button><button type="button" class="tb-btn tb-rv-offer" id="rvOffer" hidden aria-haspopup="dialog" aria-expanded="false" aria-controls="rvAsk" title="Reviews: drafts you comment on"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span class="tb-reader-lbl">Reviews</span></button></span>
       <div class="tb-title tb-tabs" id="tabs" role="tablist" aria-label="Open lists"><button type="button" class="tb-btn" id="recentBtn" aria-label="Recently viewed" title="Recently viewed"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.8 12a8.2 8.2 0 1 0 2.4-5.8"/><path d="M3.5 3.8v4.4h4.4"/><path d="M12 8v4.2l2.8 1.8"/></svg></button><button type="button" class="tab pinned" role="tab" data-tab="all" aria-selected="true"><span class="nm">Library</span><span class="ct"></span></button><div class="tab-scroll-wrap"><div class="tab-scroll" id="tabScroll"></div><button type="button" class="v-tabs-more left" id="tabLeft" aria-label="Lists out of sight to the left" hidden></button><button type="button" class="v-tabs-more right" id="tabRight" aria-label="Lists out of sight to the right" hidden></button></div></div>
       <button type="button" class="tb-btn net-badge" id="netBadge" data-net hidden aria-live="polite"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M7.5 18.5h9.8a3.7 3.7 0 0 0 .6-7.35A5.6 5.6 0 0 0 7.2 9.6a4.45 4.45 0 0 0 .3 8.9z"/><path class="net-slash" d="M4 4l16 16"/></svg><span class="net-n"></span></button>
       <button type="button" class="tb-btn select-btn" id="selectBtn" title="Select several" aria-label="Select several publications" aria-pressed="false"><svg class="i" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><path d="M5.5 7l1.5 1.5 2.5-3"/><path d="M14 7h7M14 17h7"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/></svg></button>
@@ -233,9 +233,11 @@ try {
   </div>
   <div class="v-status" id="vStatus" role="status" hidden></div>
 </div>
-<div class="ready-bar rv-ask" id="rvAsk" hidden role="region" aria-labelledby="rvAskText">
-  <span id="rvAskText"><b>Reviewing drafts?</b> Turn on Reviews to keep peer reviews, editorial work and students&#x2019; drafts apart from your library, with a report beside each.</span>
-  <span class="rv-ask-btns"><button type="button" class="btn" id="rvAskNo">Not now</button><button type="button" class="btn primary" id="rvAskOn">Turn on</button></span>
+<div class="rv-offer-card" id="rvAsk" hidden role="dialog" aria-labelledby="rvAskTitle">
+  <h3 id="rvAskTitle"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8.5L19 7.5V21H6z"/><path d="M14.5 3v4.5H19"/><path d="M9 14l2.2 2.2L16 11.5"/></svg>Reviews</h3>
+  <p>Drafts you comment on, kept apart from your library, each with its notes and your report.</p>
+  <ul><li>Peer reviews and editorial work</li><li>Colleagues&#x2019; drafts and students&#x2019; work</li></ul>
+  <div class="rv-ask-btns"><button type="button" class="btn" id="rvAskNo">Not now</button><button type="button" class="btn primary" id="rvAskOn">Turn on</button></div>
 </div>
 <div class="ready-bar" id="readyBar" hidden role="status">
   <span></span>
@@ -462,7 +464,7 @@ try {
     </div>
   </form>
 </div>
-<div class="loading" id="loading"><b>Linden</b><span>Starting up&#x2026;</span><small id="version">Version 2026-12-14.04</small></div>
+<div class="loading" id="loading"><b>Linden</b><span>Starting up&#x2026;</span><small id="version">Version 2026-12-14.05</small></div>
 <script>
 // Show any error that stops the page on the loading screen, including
 // syntax errors in the main script below; once the library is showing, in
@@ -477,7 +479,7 @@ try {
     if (l && !l.hidden) {
       l.innerHTML = '<b>The page hit an error</b><span></span><small></small>';
       l.querySelector('span').textContent = msg;
-      l.querySelector('small').textContent = 'Version 2026-12-14.04';
+      l.querySelector('small').textContent = 'Version 2026-12-14.05';
       return;
     }
     var bar = document.getElementById('errBar');
@@ -490,7 +492,7 @@ try {
       bar.addEventListener('click', function () { bar.remove(); });
       document.body.appendChild(bar);
     }
-    bar.firstChild.textContent = 'Linden hit an error (version 2026-12-14.04): ' + msg;
+    bar.firstChild.textContent = 'Linden hit an error (version 2026-12-14.05): ' + msg;
   }
   window.addEventListener('error', function (e) { report((e.message || 'Unknown error') + (e.lineno ? ' [line ' + e.lineno + ':' + (e.colno || 0) + ']' : '')); });
   window.addEventListener('unhandledrejection', function (e) { report((e.reason && e.reason.message) || String(e.reason)); });

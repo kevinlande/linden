@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reviews.js'] = '2026-12-14.04';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reviews.js'] = '2026-12-14.05';
 /* ------------------------------------------------------------ Reviews */
 // See docs/reviews-plan.md. A third side of the switch (Reader | Library
 // | Reviews), there when Settings > Reviews is on. Each draft is kept in
@@ -1012,6 +1012,9 @@ function rvSettingsRows() {
 // For your account. Turned on here, it shows here too; from another
 // device (other), it's only taken in.
 function rvSetAcct(on, other) {
+  // (Turned on for the first time: new, with a dot till it's first opened,
+  // and a glow once it's in view.)
+  if (on && !reviewsAcct()) store.set('rvNew', true);
   store.set('reviewsOn', on);
   if (!other) {
     sendPrefs({ reviews: on });
@@ -1020,8 +1023,24 @@ function rvSetAcct(on, other) {
   rvSettingsRows();
   rvSwitch();
   if (reviewsOn()) rvLoad(true);
+  if (on && store.get('rvNew', false)) rvGlowSoon();
 }
-// On this device only.
+// The new side of the switch: slides in and glows (three times), once it
+// can be seen (not under Settings); see style.css.
+function rvGlowSoon() {
+  clearTimeout(rvGlowSoon.t);
+  const b = $('#reviewsBtn');
+  if (!b || b.hidden || !store.get('rvNew', false)) return;
+  if (!$('#setup').hidden || !$('#viewer').hidden) { rvGlowSoon.t = setTimeout(rvGlowSoon, 400); return; }
+  b.classList.remove('rv-glow');
+  void b.offsetWidth;
+  b.classList.add('rv-glow');
+  b.addEventListener('animationend', function end(ev) {
+    if (ev.animationName !== 'rvGlow') return;
+    b.classList.remove('rv-glow');
+    b.removeEventListener('animationend', end);
+  });
+}
 function rvSetHere(on) {
   store.set('reviewsHere', on);
   rvSettingsRows();
@@ -1048,20 +1067,35 @@ function rvPrefs(prefs) {
   rvSetAcct(acct, true);
   if (acct && reviewsHere()) toast('Reviews turned on from another device', 8000, { label: 'Hide here', run: () => rvSetHere(false) });
 }
-// Asked once (Turn on, or Not now, saved for your account), when the
-// library's showing: not over setup, the tour or a paper.
+// Offered until decided (Turn on, or Not now, saved for your account): a
+// dashed third side of the switch, + Reviews, once the library's showing
+// (not over setup, the tour or a paper); a tap on it says what it is.
 function rvAskSoon() {
-  if (store.get('rvAsked', false) || rvAskSoon.t || !$('#rvAsk').hidden) return;
+  if (store.get('rvAsked', false) || rvAskSoon.t || !$('#rvOffer').hidden) return;
   rvAskSoon.t = setTimeout(function go() {
     if ((TOUR && TOUR.on) || !$('#setup').hidden || !$('#viewer').hidden || !ENTRIES.length) { rvAskSoon.t = setTimeout(go, 5000); return; }
     rvAskSoon.t = 0;
-    if (!reviewsAcct() && !store.get('rvAsked', false)) $('#rvAsk').hidden = false;
+    if (!reviewsAcct() && !store.get('rvAsked', false)) $('#rvOffer').hidden = false;
   }, 3000);
 }
 function rvAskDone() {
   store.set('rvAsked', true);
   clearTimeout(rvAskSoon.t); rvAskSoon.t = 0;
-  $('#rvAsk').hidden = true;
+  rvOfferCard(false);
+  $('#rvOffer').hidden = true;
+}
+// The card under + Reviews: what it is, Not now and Turn on.
+function rvOfferCard(open) {
+  const card = $('#rvAsk'), btn = $('#rvOffer');
+  card.hidden = !open;
+  btn.setAttribute('aria-expanded', String(!!open));
+  if (!open) return;
+  const r = btn.getBoundingClientRect(), w = card.offsetWidth;
+  const left = Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - 44));
+  card.style.left = left + 'px';
+  card.style.top = (r.bottom + 10) + 'px';
+  card.style.setProperty('--tip', Math.round(r.left + r.width / 2 - left - 5) + 'px');
+  $('#rvAskOn').focus();
 }
 
 /* ---- the switch */
@@ -1072,6 +1106,8 @@ function rvSwitch() {
   ['#reviewsCt', '#rvReviewsCt', '#vReviewsCt'].forEach(s => { const ct = $(s); if (ct) ct.textContent = on && n ? String(n) : ''; });
   const lbl = n ? 'Reviews (' + n + ' due within a week)' : 'Reviews';
   ['#reviewsBtn', '#vReviews'].forEach(s => { const b = $(s); if (b) { b.title = lbl; b.setAttribute('aria-label', lbl); } });
+  $('#reviewsBtn').classList.toggle('rv-new', on && store.get('rvNew', false));
+  if (on && !$('#rvOffer').hidden) rvAskDone();
   if (!on && !$('#reviews').hidden) hideReviews();
 }
 function showReviews() {
@@ -1081,6 +1117,8 @@ function showReviews() {
   document.documentElement.classList.add('rv-open');
   // (Notes or a report written in the reader meanwhile: drawn again.)
   $('#rvDet').dataset.tab = '';
+  // (Opened once: no longer new.)
+  if (store.get('rvNew', false)) { store.set('rvNew', false); rvSwitch(); }
   // (Its sidebar as the library's left it; the list first on a phone.)
   v.dataset.view = 'list';
   v.classList.remove('side-open');
@@ -2424,10 +2462,15 @@ document.addEventListener('focusout', ev => { const inp = ev.target.closest && e
   $('#rvTrashBox').addEventListener('change', ev => rvPut({ id: 'archiveTrash', on: ev.target.checked }, 'prefs'));
   $('#reviewsBox').addEventListener('change', ev => { rvAskDone(); rvSetAcct(ev.target.checked); });
   $('#rvHereBox').addEventListener('change', ev => rvSetHere(ev.target.checked));
+  $('#rvOffer').addEventListener('click', () => rvOfferCard($('#rvAsk').hidden));
+  // (The card closed by Esc, or a tap or click elsewhere.)
+  document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && !$('#rvAsk').hidden) { ev.preventDefault(); rvOfferCard(false); $('#rvOffer').focus(); } });
+  document.addEventListener('pointerdown', ev => { if (!$('#rvAsk').hidden && !ev.target.closest('#rvAsk, #rvOffer')) rvOfferCard(false); });
+  window.addEventListener('resize', () => { if (!$('#rvAsk').hidden) rvOfferCard(false); });
   $('#rvAskOn').addEventListener('click', () => {
     rvAskDone();
     rvSetAcct(true);
-    toast('Reviews is on, on all your devices: the third side of the switch', 6000);
+    toast('Reviews is on, on all your devices', 5000);
   });
   $('#rvAskNo').addEventListener('click', () => {
     rvAskDone();
