@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/editing.js'] = '2026-12-15.05';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/editing.js'] = '2026-12-15.06';
 /* ------------------------------------------------------------ add and edit */
 const TYPE_FIELDS = {
   article: ['journal', 'volume', 'number', 'pages'],
@@ -438,6 +438,7 @@ function openAdd(pdf, inbox) {
   // (A PDF chosen here is read for its DOI or ISBN too, as one dropped is.)
   $('#sheetBody .add-pdf-pick').addEventListener('keydown', ev => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); $('#addPdf').click(); } });
   $('#addPdf').addEventListener('change', ev => { const f = ev.target.files[0]; if (f && sheet && f !== sheet.pdf) setAddPdf(f); });
+  $('#addPdfName').addEventListener('click', ev => { if (ev.target.closest('[data-add-pdf-x]')) clearAddPdf(); });
   if (pdf) setAddPdf(pdf);
 }
 // Adding from a paper's web page: a link to Linden ending

@@ -876,6 +876,11 @@ body:has(#sheet:not([hidden])) .pick-bar { visibility: hidden; }
 .attach-choice { display: grid; gap: 10px; margin-top: 10px; }
 .setup-card .attach-choice input[type="radio"] { width: 16px; height: 16px; accent-color: var(--accent); }
 .add-pdf-name { font-size: 13px; color: var(--muted); }
+.add-pdf-name:not([hidden]) { display: flex; align-items: center; gap: 4px; }
+.add-pdf-name > span { min-width: 0; overflow-wrap: anywhere; }
+.add-pdf-x { flex: none; display: inline-grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--faint); cursor: pointer; }
+@media (hover: hover) { .add-pdf-x:hover { color: var(--text); background: var(--side-hover); } }
+.add-pdf-x .i { width: 14px; height: 14px; }
 /* (In the compact form, beside the PDF box, not under its name.) */
 .sheet.compact .fld > .add-pdf-name { grid-column: 2; margin: 0; overflow-wrap: anywhere; }
 .sheet.compact .fld > .ts-list { grid-column: 2; }
@@ -2885,6 +2890,7 @@ a.ms-ib { text-decoration: none; }
   .set-file a { display: inline-block; min-height: 36px; line-height: 36px; }
   .kw-chip button { min-width: 32px; min-height: 32px; }
   .kw-sugs-x { width: 36px; height: 36px; }
+  .add-pdf-x { width: 36px; height: 36px; }
   .add-pdf-row .menu > summary.btn, .add-pdf-row .add-pdf-pick { min-height: 40px; height: 40px; }
   .sheet.compact .sheet-head .btn, .sheet.compact .sheet-head .tb-btn, .sheet.compact .doi-row .btn { height: 40px; min-height: 40px; }
   .setup-card .check { min-height: 44px; }

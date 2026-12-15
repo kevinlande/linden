@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/library.js'] = '2026-12-15.05';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/library.js'] = '2026-12-15.06';
 const $ = s => document.querySelector(s);
 // The version, as the page gives it (index.html, the loading screen): the
 // one place the app's scripts take it from.
@@ -1059,6 +1059,19 @@ document.addEventListener('drop', ev => {
   attachFile(t.e, file);
 });
 
+// The PDF chosen for Add, unchosen (the work added without it; one from
+// the Inbox, if it came with one, goes with it again).
+function clearAddPdf() {
+  if (!sheet || sheet.mode !== 'add') return;
+  sheet.pdf = null;
+  $('#addPdf').value = '';
+  const note = $('#addPdfName');
+  note.hidden = true;
+  note.textContent = '';
+  if (/DOI or ISBN in the PDF/.test($('#sheetStatus').textContent)) sheetMsg('');
+  ibAddPdfNote();
+}
+
 // A PDF for the Add form: shown by name, and its DOI (if its first pages
 // have one) or, for a book, its ISBN (on the copyright page, in the first
 // ten pages or the last two) looked up to fill in the details.
@@ -1068,7 +1081,7 @@ async function setAddPdf(file) {
   try { const dt = new DataTransfer(); dt.items.add(file); $('#addPdf').files = dt.files; } catch (err) { /* shown below instead */ }
   const note = $('#addPdfName');
   note.hidden = false;
-  note.textContent = 'PDF: ' + file.name;
+  note.innerHTML = '<span>PDF: ' + esc(file.name) + '</span><button type="button" class="add-pdf-x" data-add-pdf-x title="Don\u2019t add this PDF" aria-label="Don\u2019t add this PDF">' + ICON.x + '</button>';
   if ($('#doiLookup').value.trim()) return;
   sheetMsg('Looking for a DOI or ISBN in the PDF\u2026');
   let id = null;
