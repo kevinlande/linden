@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/library.js'] = '2026-12-15.06';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/library.js'] = '2026-12-15.07';
 const $ = s => document.querySelector(s);
 // The version, as the page gives it (index.html, the loading screen): the
 // one place the app's scripts take it from.
@@ -2376,70 +2376,76 @@ function openColMenu(x, y) {
 function closeColMenu() { const m = $('#colMenu'); if (m) m.remove(); }
 document.addEventListener('pointerdown', ev => { if ($('#colMenu') && !ev.target.closest('#colMenu, #colMenuBtn')) closeColMenu(); }, true);
 document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && $('#colMenu')) { ev.stopPropagation(); closeColMenu(); } }, true);
-(() => {
-  const head = $('#colhead');
-  head.addEventListener('contextmenu', ev => { ev.preventDefault(); openColMenu(ev.clientX, ev.clientY); });
+// A list's headings (the library's, and Reviews'): a right-click or a long
+// press opens the columns menu; a grip at a heading's edge drags its width
+// (double-click: back to the usual). Delegated from box, so headings drawn
+// again keep working. o: { cols(), widths(), setWidths(w), apply(),
+// menu(x, y), cell(k), min }.
+function colHeadWire(box, o) {
+  const inHead = ev => ev.target.closest && ev.target.closest('.colhead');
+  box.addEventListener('contextmenu', ev => { if (!inHead(ev)) return; ev.preventDefault(); o.menu(ev.clientX, ev.clientY); });
   // A long press on the headings (touch screens).
   let t = 0, at = null;
-  head.addEventListener('pointerdown', ev => {
-    if (ev.pointerType === 'mouse' || ev.target.closest('.col-grip')) return;
+  box.addEventListener('pointerdown', ev => {
+    if (!inHead(ev) || ev.pointerType === 'mouse' || ev.target.closest('.col-grip')) return;
     const x = ev.clientX, y = ev.clientY;
     at = [x, y];
-    t = setTimeout(() => { colDragged = true; openColMenu(x, y); setTimeout(() => { colDragged = false; }, 400); }, 550);
+    t = setTimeout(() => { colDragged = true; o.menu(x, y); setTimeout(() => { colDragged = false; }, 400); }, 550);
   });
-  head.addEventListener('pointermove', ev => { if (at && Math.hypot(ev.clientX - at[0], ev.clientY - at[1]) > 8) clearTimeout(t); });
-  ['pointerup', 'pointercancel'].forEach(n => head.addEventListener(n, () => { clearTimeout(t); at = null; }));
-})();
-(() => {
-  const head = $('#colhead');
+  box.addEventListener('pointermove', ev => { if (at && Math.hypot(ev.clientX - at[0], ev.clientY - at[1]) > 8) clearTimeout(t); });
+  ['pointerup', 'pointercancel'].forEach(n => box.addEventListener(n, () => { clearTimeout(t); at = null; }));
   let drag = null;
-  head.addEventListener('pointerdown', ev => {
-    const grip = ev.target.closest('.col-grip');
-    if (!grip) return;
+  box.addEventListener('pointerdown', ev => {
+    const grip = ev.target.closest && ev.target.closest('.col-grip');
+    if (!grip || !box.contains(grip)) return;
     ev.preventDefault();
     ev.stopPropagation();
-    const col = grip.dataset.col;
-    const cell = head.querySelector(`[data-sort="${CSS.escape(col)}"]`);
+    const head = grip.closest('.colhead'), col = grip.dataset.col, cell = o.cell(col);
     // Room the fixed columns may take, leaving Title at least 120px.
-    const others = COL_LIST.filter(k => k !== col && k !== 'title')
-      .map(k => head.querySelector(`[data-sort="${CSS.escape(k)}"]`)).filter(b => b && b.offsetParent)
+    const others = o.cols().filter(k => k !== col && k !== 'title')
+      .map(k => o.cell(k)).filter(b => b && b.offsetParent)
       .reduce((n, b) => n + b.getBoundingClientRect().width, 0) + 26;
     drag = { grip, col, dir: +grip.dataset.dir, x: ev.clientX, w: cell.getBoundingClientRect().width,
       max: head.getBoundingClientRect().width - others - 34 - 120 };
     colDragged = false;
     grip.classList.add('dragging');
     document.body.classList.add('col-resizing');
-    grip.setPointerCapture(ev.pointerId);
+    try { grip.setPointerCapture(ev.pointerId); } catch (err) { /* (a pointer already gone) */ }
   });
-  head.addEventListener('pointermove', ev => {
+  box.addEventListener('pointermove', ev => {
     if (!drag) return;
     const dx = (ev.clientX - drag.x) * drag.dir;
     if (Math.abs(dx) > 2) colDragged = true;
-    colWidths = Object.assign({}, colWidths, { [drag.col]: Math.round(Math.max(COL_MIN[drag.col] || 50, Math.min(drag.max, drag.w + dx))) });
-    applyColumns();
+    o.setWidths(Object.assign({}, o.widths(), { [drag.col]: Math.round(Math.max((o.min || {})[drag.col] || 50, Math.min(drag.max, drag.w + dx))) }), false);
+    o.apply();
   });
   const end = () => {
     if (!drag) return;
     drag.grip.classList.remove('dragging');
     document.body.classList.remove('col-resizing');
     drag = null;
-    store.set('colWidths', colWidths);
+    o.setWidths(o.widths(), true);
     // Swallow the click that follows a drag, so it doesn't re-sort.
     setTimeout(() => { colDragged = false; }, 0);
   };
-  head.addEventListener('pointerup', end);
-  head.addEventListener('pointercancel', end);
-  head.addEventListener('dblclick', ev => {
-    const grip = ev.target.closest('.col-grip');
-    if (!grip) return;
+  box.addEventListener('pointerup', end);
+  box.addEventListener('pointercancel', end);
+  box.addEventListener('dblclick', ev => {
+    const grip = ev.target.closest && ev.target.closest('.col-grip');
+    if (!grip || !box.contains(grip)) return;
     ev.stopPropagation();
-    const next = Object.assign({}, colWidths);
+    const next = Object.assign({}, o.widths());
     delete next[grip.dataset.col];
-    colWidths = next;
-    store.set('colWidths', colWidths);
-    applyColumns();
+    o.setWidths(next, true);
+    o.apply();
   });
-})();
+}
+colHeadWire($('#colhead'), {
+  cols: () => COL_LIST, widths: () => colWidths, min: COL_MIN,
+  setWidths: (w, keep) => { colWidths = w; if (keep) store.set('colWidths', colWidths); },
+  apply: applyColumns, menu: openColMenu,
+  cell: k => $('#colhead').querySelector(`[data-sort="${CSS.escape(k)}"]`),
+});
 $('#sortSel').addEventListener('change', ev => setSort(ev.target.value, ev.target.value === 'added' || ev.target.value === 'year' || ev.target.value === 'rating' ? -1 : 1));
 $('#sortDir').addEventListener('click', () => setSort(state.sort, -state.dir));
 
@@ -3649,11 +3655,17 @@ detailEl.addEventListener('click', ev => {
 // Then Print or export... (pr): the sheet for some pages, comments written
 // out, a report or notes with it (see openSharePages).
 const SHARE_KEYS = { share: 's0', shareClean: 's1', download: 'd0', downloadClean: 'd1' };
-function shareItems(attr, keys) {
-  const id = k => Object.keys(SHARE_KEYS).find(x => SHARE_KEYS[x] === k);
-  const row = (k, icon, label, clean) => `<div class="mi-row"><button type="button" role="menuitem" class="mi" ${attr(k + '0')}>${icon}<span>${label}</span>` +
+// One row of a Share menu: the action, and at its side (past a thin line)
+// the same without annotations, Clean. attr(k + '0') marks the first,
+// attr(k + '1') the clean one. (The library's and Reviews' menus alike.)
+function shareRow(attr, k, icon, label, clean, keys) {
+  const id = x => Object.keys(SHARE_KEYS).find(y => SHARE_KEYS[y] === x);
+  return `<div class="mi-row"><button type="button" role="menuitem" class="mi" ${attr(k + '0')}>${icon}<span>${label}</span>` +
     (keys ? `<kbd data-key-hint="${id(k + '0')}"></kbd>` : '') + `</button>` +
     `<button type="button" role="menuitem" class="mi-side" ${attr(k + '1')} title="${clean}" aria-label="${clean}"${keys ? ` data-key-title="${id(k + '1')}"` : ''}>${ICON.eraser}<span>Clean</span></button></div>`;
+}
+function shareItems(attr, keys) {
+  const row = (k, icon, label, clean) => shareRow(attr, k, icon, label, clean, keys);
   return row('s', ICON.share, 'Share\u2026', 'Share a clean copy (no annotations)') + row('d', ICON.download, 'Download', 'Download a clean copy (no annotations)') +
     `<div class="mi-row"><button type="button" role="menuitem" class="mi" ${attr('pr')} title="Some pages, comments written out, notes; to download, share or print">${ICON.print}<span>Print or export\u2026</span>` +
     (keys ? `<kbd>\u2318P</kbd>` : '') + `</button></div>`;

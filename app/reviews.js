@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reviews.js'] = '2026-12-15.06';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reviews.js'] = '2026-12-15.07';
 /* ------------------------------------------------------------ Reviews */
 // See docs/reviews-plan.md. A third side of the switch (Reader | Library
 // | Reviews), there when Settings > Reviews is on. Each draft is kept in
@@ -755,7 +755,8 @@ async function rvDraftBytes(x) {
 // (how: 'share', the share sheet (on the Mac too); 'download'; else as
 // openIn does: the share sheet on touch, a download on the Mac.)
 // (clean: the draft without your marks, the report still first.)
-async function rpAnnotated(x, btn, how, clean) {
+// (plain: the draft alone, as it is or clean, without the report.)
+async function rpAnnotated(x, btn, how, clean, plain) {
   rpFlush();
   x = x ? RV.items[x.id] || x : RP.id && RV.items[RP.id];
   if (!x) return;
@@ -765,8 +766,9 @@ async function rpAnnotated(x, btn, how, clean) {
   try {
     let bytes = await rvDraftBytes(x);
     if (clean) bytes = (await cleanPdf(bytes)).bytes;
-    const out = rpDoc(x, false).empty ? bytes : await frontPagesPdf(await rpPdfBytes(x), bytes, x.title || '');
-    const name = clean ? rpAnnotName(x).replace(/\.pdf$/, ' (clean).pdf') : rpAnnotName(x);
+    const out = plain || rpDoc(x, false).empty ? bytes : await frontPagesPdf(await rpPdfBytes(x), bytes, x.title || '');
+    const base = plain ? (x.fileName || rvTitleOf(x.title) + '.pdf').replace(/(\.pdf)?$/i, '.pdf') : rpAnnotName(x);
+    const name = clean ? base.replace(/\.pdf$/i, ' (clean).pdf') : base;
     // (As prepareShare: soon enough after the click, the share sheet at
     // once; else "ready", whose click opens it.)
     if (how === 'share') {
@@ -775,7 +777,7 @@ async function rpAnnotated(x, btn, how, clean) {
     }
     else if (how === 'download') openIn(out, name, 'application/pdf', null, 'download');
     else openIn(out, name, 'application/pdf');
-  } catch (err) { toast('Couldn\u2019t make the annotated PDF: ' + errText(err), 5000); }
+  } catch (err) { toast((plain ? 'Couldn\u2019t get its PDF: ' : 'Couldn\u2019t make the annotated PDF: ') + errText(err), 5000); }
   finally { if (btn) btn.disabled = false; }
 }
 // (The PDF's own fonts write Western European letters, and the quotation
@@ -1183,10 +1185,59 @@ function rvPanesIn(els, dir) {
 const rvPanesBack = out => out.forEach(a => a.cancel());
 
 /* ---- the list */
-const RV_COLS = [
-  { k: 'title', name: 'Draft' }, { k: 'kind', name: 'Kind' }, { k: 'name', name: 'Name' },
-  { k: 'due', name: 'Due' }, { k: 'decision', name: 'Decision' },
-];
+// The list's columns, as the library's: Title always; the rest chosen in
+// the menu at the end of the headings (or a right-click or long press on
+// them), kept on this device for wide and narrower screens; their widths
+// dragged at a heading's edge.
+const RV_COLS = {
+  title: { name: 'Title' },
+  name: { name: 'Name', w: 'minmax(100px, 18%)' },
+  kind: { name: 'Kind', w: '112px' },
+  due: { name: 'Due', w: '110px' },
+  decision: { name: 'Decision', w: '140px' },
+  added: { name: 'Added', w: '86px' },
+  ms: { name: 'Manuscript', w: '120px' },
+  groups: { name: 'Groups', w: 'minmax(80px, 14%)' },
+};
+const RV_COL_DEFAULT = { wide: ['title', 'name', 'kind', 'due', 'decision'], narrow: ['title', 'name', 'due'] };
+function rvCols() {
+  const c = store.get('rvColumns.' + colLayout(), null);
+  const list = Array.isArray(c) && c.includes('title') ? c : RV_COL_DEFAULT[colLayout()];
+  return Object.keys(RV_COLS).filter(k => list.includes(k));
+}
+let rvColWidths = store.get('rvColWidths', {});
+function rvApplyCols() {
+  const tracks = [coarseMQ.matches ? '34px' : '30px'].concat(rvCols().map(k => k === 'title' ? 'minmax(0, 1fr)' : rvColWidths[k] ? rvColWidths[k] + 'px' : RV_COLS[k].w), ['26px']);
+  $('#rvList').style.setProperty('--cols', tracks.join(' '));
+}
+function rvSetCols(list) {
+  store.set('rvColumns.' + colLayout(), list);
+  rvRenderList();
+}
+// (The columns menu: the library's, with Reviews' columns.)
+function rvColMenu(x, y) {
+  closeColMenu();
+  const on = new Set(rvCols()), box = document.createElement('div');
+  box.className = 'col-menu';
+  box.id = 'colMenu';
+  box.setAttribute('role', 'dialog');
+  box.setAttribute('aria-label', 'Columns');
+  box.innerHTML = '<h4>Columns</h4>' + Object.keys(RV_COLS).map(k => '<label class="' + (k === 'title' ? 'off' : '') + '"><input type="checkbox" data-col-toggle="' + k + '"' + (on.has(k) ? ' checked' : '') + (k === 'title' ? ' disabled' : '') + '>' + esc(RV_COLS[k].name) + '</label>').join('') +
+    '<button type="button" class="linkish" id="colReset">Back to the usual columns</button>';
+  document.body.appendChild(box);
+  const w = box.offsetWidth, h = box.offsetHeight;
+  box.style.left = Math.max(8, Math.min(window.innerWidth - w - 8, x - w + 20)) + 'px';
+  box.style.top = Math.max(8, Math.min(window.innerHeight - h - 8, y + 6)) + 'px';
+  box.addEventListener('change', ev => {
+    const c = ev.target.closest('[data-col-toggle]');
+    if (!c) return;
+    const k = c.dataset.colToggle, now = rvCols();
+    rvSetCols(c.checked ? now.concat(now.includes(k) ? [] : [k]) : now.filter(z => z !== k));
+  });
+  box.querySelector('#colReset').addEventListener('click', () => { store.set('rvColumns.' + colLayout(), null); rvRenderList(); rvColMenu(x, y); });
+}
+const rvAddedText = x => { if (!x.added) return ''; const d = new Date(x.added); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+const rvGroupNames = x => rvGroups().filter(g => (x.groups || []).includes(g.id)).map(g => g.name).join(', ');
 const rvShown = () => rvShownIn(RV.view);
 // (A line's latest for each line, as the view and the search have them.)
 function rvShownIn(v) {
@@ -1198,10 +1249,10 @@ function rvShownIn(v) {
   if (q) list = list.filter(x => rvLineOf(x).some(y => rvMatch(y, q)));
   else if (v.startsWith('g:')) list = list.filter(x => (x.groups || []).includes(v.slice(2)));
   const { k, d } = RV.sort;
-  const val = x => k === 'due' ? (rvDueAt(x) ?? Infinity) : k === 'kind' ? Object.keys(RV_KINDS).indexOf(x.kind) : k === 'decision' ? Object.keys(RV_DEC).indexOf(x.decision || '') : String(x[k] || '').toLowerCase();
+  const val = x => k === 'due' ? (rvDueAt(x) ?? Infinity) : k === 'kind' ? Object.keys(RV_KINDS).indexOf(x.kind) : k === 'decision' ? Object.keys(RV_DEC).indexOf(x.decision || '') : k === 'added' ? (x.added || 0) : k === 'file' ? (x.fileId && !x.trashed ? 0 : 1) : k === 'groups' ? rvGroupNames(x).toLowerCase() || '\uffff' : String(x[k] || '').toLowerCase();
   return list.sort((a, b) => { const p = val(a), q = val(b); return (p < q ? -1 : p > q ? 1 : (b.added || 0) - (a.added || 0)) * d; });
 }
-const rvMatch = (x, q) => q.split(/\s+/).every(w => norm([x.title, x.name, x.ms, (RV_KINDS[x.kind] || {}).name].join(' ')).includes(w));
+const rvMatch = (x, q) => q.split(/\s+/).every(w => norm([x.title, x.name, x.ms, x.abstract, (RV_KINDS[x.kind] || {}).name].join(' ')).includes(w));
 // The rows as shown: each line's latest, and under it, unfolded (or one
 // of them found by the search), the line's earlier ones, latest first.
 const RV_OPEN = new Set(store.get('rvOpenLines', []));
@@ -1299,22 +1350,45 @@ function rvRenderList() {
     rvListHTML(h);
     return;
   }
-  h += '<table class="rv-table"><thead><tr>' + RV_COLS.map(c => {
-    const on = RV.sort.k === c.k;
-    return '<th class="c-' + c.k + '"' + (on ? ' aria-sort="' + (RV.sort.d > 0 ? 'ascending' : 'descending') + '"' : '') + '><button type="button" data-rv-sort="' + c.k + '"' + (on ? ' class="on"' : '') + '>' + esc(c.name) + (on ? (RV.sort.d > 0 ? ' \u25b4' : ' \u25be') : '') + '</button></th>';
-  }).join('') + '</tr></thead><tbody>';
+  // (The headings and rows are the library's: its file column, grips,
+  // sort arrow and the columns button at the end.)
+  const cols = rvCols(), ti = cols.indexOf('title');
+  rvApplyCols();
+  const headBtn = (k, inner, extra) => {
+    const on = RV.sort.k === k;
+    return '<button type="button" data-rv-sort="' + k + '" data-col-cell="' + k + '"' + (on ? ' class="on"' : '') + ' aria-sort="' + (on ? (RV.sort.d > 0 ? 'ascending' : 'descending') : 'none') + '"' + (extra || '') + '>' + inner + (on && k !== 'file' ? '<i class="arr">' + (RV.sort.d > 0 ? ICON.up : ICON.down) + '</i>' : '') + '</button>';
+  };
+  h += '<div class="colhead rv-colhead" role="row">' + headBtn('file', '<svg class="i" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></svg>', ' title="Its PDF" aria-label="Its PDF"') +
+    cols.map((k, i) => {
+      const name = '<span>' + esc(RV_COLS[k].name) + '</span>';
+      if (k === 'title') return headBtn(k, name);
+      const grip = '<i class="col-grip" data-col="' + k + '" data-dir="' + (i < ti ? 1 : -1) + '" title="Drag to resize; double-click to reset"></i>';
+      return headBtn(k, i < ti ? name + grip : grip + name);
+    }).join('') +
+    '<button type="button" class="col-menu-btn" data-rv-cols aria-label="Choose columns" title="Choose columns" aria-haspopup="dialog"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="18" cy="12" r="1.3"/></svg></button></div><div class="rv-rows" role="listbox" aria-label="Drafts">';
+  const cell = (k, x, head, line, disc, up) => {
+    if (k === 'title') return '<span class="c-title">' + disc + '<span class="t">' + esc(x.title || 'Untitled draft') + '</span>' + (line.length > 1 ? '<span class="rv-step">' + esc(rvStepChip(x)) + '</span>' : '') + (up ? '<span class="rv-up">' + esc(up) + '</span>' : '') + '</span>';
+    if (k === 'kind') return '<span class="c-kind">' + rvBadge(x.kind) + '</span>';
+    if (k === 'name') return '<span class="c-name">' + esc(rvNameText(x)) + '</span>';
+    if (k === 'due') return '<span class="c-due' + (rvSoon(x) ? ' soon' : '') + '">' + esc(head ? rvDueText(x) : rvDueDate(x)) + '</span>';
+    if (k === 'decision') return '<span class="c-decision">' + rvDec(x) + '</span>';
+    if (k === 'added') return '<span class="c-added">' + esc(rvAddedText(x)) + '</span>';
+    if (k === 'ms') return '<span class="c-x">' + esc(x.ms || '') + '</span>';
+    return '<span class="c-x">' + esc(rvGroupNames(x)) + '</span>';
+  };
   rows.forEach((x, i) => {
     const up = RV.up.get(x.id), line = rvLineOf(x), head = line[line.length - 1] === x, open = head && line.length > 1 && rows[i + 1] && rows[i + 1].line === x.line;
-    // (A line's latest: its > to show the earlier ones; an earlier one: under it.)
-    const disc = head && line.length > 1 ? '<button type="button" class="book-disc rv-disc' + (open ? ' open' : '') + '" data-rv-fold="' + esc(x.line) + '" aria-expanded="' + !!open + '" aria-label="' + (open ? 'Hide' : 'Show') + ' its earlier ' + rvStepWord(x.kind) + 's" title="' + (open ? 'Hide' : 'Show') + ' the earlier ' + rvStepWord(x.kind) + 's"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>' : head ? '<span class="rv-disc-sp"></span>' : '';
-    h += '<tr data-rv="' + esc(x.id) + '" id="rvr-' + esc(x.id) + '"' + (coarseMQ.matches ? '' : ' draggable="true"') + ' class="' + (i % 2 ? 'odd' : '') + (head ? '' : ' rv-older') + (RV.sel === x.id ? ' sel" aria-selected="true"' : '" aria-selected="false"') + '>' +
-      '<td class="c-title">' + disc + '<span class="t">' + esc(x.title || 'Untitled draft') + '</span>' + (line.length > 1 ? '<span class="rv-step">' + esc(rvStepChip(x)) + '</span>' : '') + (up ? ' <span class="rv-up">' + esc(up) + '</span>' : '') + '</td>' +
-      '<td class="c-kind">' + rvBadge(x.kind) + '</td>' +
-      '<td class="c-name">' + esc(rvNameText(x)) + '</td>' +
-      '<td class="c-due' + (rvSoon(x) ? ' soon' : '') + '">' + esc(head ? rvDueText(x) : rvDueDate(x)) + '</td>' +
-      '<td class="c-decision">' + rvDec(x) + '</td></tr>';
+    // (A line's latest: its > to show the earlier ones; an earlier one:
+    // under it, as a book's chapters are in the library.)
+    const disc = head && line.length > 1 ? '<button type="button" class="book-disc rv-disc' + (open ? ' open' : '') + '" data-rv-fold="' + esc(x.line) + '" aria-expanded="' + !!open + '" aria-label="' + (open ? 'Hide' : 'Show') + ' its earlier ' + rvStepWord(x.kind) + 's" title="' + (open ? 'Hide' : 'Show') + ' the earlier ' + rvStepWord(x.kind) + 's"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>' : '';
+    // (Its PDF: the library's file icon, with its cloud when kept on this
+    // device for offline.)
+    const kept = x.fileId && SAVED.has(x.fileId), wait = !kept && x.fileId && PINNED.has(x.fileId);
+    const file = x.fileId && !x.trashed ? '<button type="button" class="fileicon' + (kept ? ' saved' : '') + '" data-rv-read="' + esc(x.id) + '" title="Read it' + (kept ? ' (kept on this device)' : wait ? ' (to be kept on this device)' : '') + '" aria-label="Read the PDF' + (kept ? ' (kept on this device)' : '') + '">' + ICON.doc + (kept ? KEPT_BADGE : wait ? WAIT_BADGE : '') + '</button>' : '';
+    h += '<div role="option" data-rv="' + esc(x.id) + '" id="rvr-' + esc(x.id) + '"' + (coarseMQ.matches ? '' : ' draggable="true"') + ' class="row rv-row' + (i % 2 ? ' odd' : '') + (head ? '' : ' child') + (RV.sel === x.id ? ' sel" aria-selected="true"' : '" aria-selected="false"') + '>' +
+      '<span class="c-file">' + file + '</span>' + cols.map(k => cell(k, x, head, line, disc, up)).join('') + '</div>';
   });
-  rvListHTML(h + '</tbody></table>');
+  rvListHTML(h + '</div>');
 }
 // (Drawn again, the search keeps what's typed and where.)
 function rvListHTML(h) {
@@ -1394,26 +1468,34 @@ function rvRenderDetail() {
   h += '</div>';
   // (Groups: as keywords are, each to its list; + Group to put it in one, or make one.)
   const mine = rvGroups().filter(g => (x.groups || []).includes(g.id));
+  // (Its abstract, as the library's; a tap on it changes it, in Edit.)
+  h += x.abstract ? '<section class="d-sec rv-abs"><h3>Abstract</h3><p class="d-abstract" data-rv-act="editabs" title="Change the abstract">' + esc(x.abstract) + '</p></section>'
+    : '<button type="button" class="rv-val empty rv-abs-add" data-rv-act="editabs">Add an abstract</button>';
   h += '<div class="chips rv-gchips">' + mine.map(g => '<span class="chip grp-chip rv-gchip"><button type="button" data-rv-goto="g:' + esc(g.id) + '" title="Open the group">' + esc(g.name) + '</button><button type="button" class="rv-gx" data-rv-ungroup="' + esc(g.id) + '" aria-label="Take it out of ' + esc(g.name) + '" title="Take it out of the group">\u00d7</button></span>').join('') +
     (ed === 'group' ? '<span class="kw-add-wrap"><input class="kw-add-input" id="rvGroupIn" list="rvGroupList" placeholder="A group, or a new one" aria-label="Put it in a group" autocomplete="off"><datalist id="rvGroupList">' + rvGroups().filter(g => !mine.includes(g)).map(g => '<option value="' + esc(g.name) + '">').join('') + '</datalist></span>'
       : '<button type="button" class="chip kw-add" data-rv-edit="group" title="Put it in a group (a class, your supervisees, a journal)">+ Group</button>') + '</div>';
   const mi = (k, icon, name, title) => '<button type="button" role="menuitem" class="mi" data-rv-act="' + k + '"' + (title ? ' title="' + esc(title) + '"' : '') + '>' + icon + '<span>' + esc(name) + '</span></button>';
   const rep = mi('copyrep', ICON.copy, 'Copy the report', 'Copy the report: formatted (for email or Word) and as plain text (for a journal\u2019s form)') +
     (x.kind === 'peer' ? mi('copyed', ICON.copy, 'Copy for the editor', 'Your recommendation and what\u2019s for the editor only') : '') +
-    mi('pdfrep', ICON.download, 'PDF of the report', 'The report as a PDF (never what\u2019s for the editor)') +
-    (x.fileId && !j ? mi('annot', ICON.download, 'PDF with the report', 'The draft with your marks, and the report as its first page') : '');
+    mi('pdfrep', ICON.download, 'PDF of the report', 'The report as a PDF (never what\u2019s for the editor)');
+  // (Share: the library's menu, for the draft's PDF; a Feedback or
+  // Supervision draft's also with the report as its first page.)
+  const sa = k => 'data-rv-share="' + k + '"';
+  const share = x.fileId && !x.trashed ? shareRow(sa, 's', ICON.share, 'Share\u2026', 'Share a clean copy (no annotations)') + shareRow(sa, 'd', ICON.download, 'Download', 'Download a clean copy (no annotations)') +
+    (j ? '' : '<div class="menu-head">With the report</div>' + shareRow(sa, 'rs', ICON.share, 'Share with the report\u2026', 'With the report, and a clean copy of the draft') + shareRow(sa, 'rd', ICON.download, 'Download with the report', 'With the report, and a clean copy of the draft')) : '';
   const more = (x.fileId ? '<div class="menu-head">PDF in LibLande \u203a Reviews \u203a ' + esc(rvFolderName(x.kind)) + '</div>' : mi('attach', ICON.clip, 'Attach a PDF\u2026')) +
     mi('newstep', ICON.plus, 'New ' + word + '\u2026', 'The next ' + word + ': Add, filled in from this one') +
     mi('join', RV_LINE_ICON, 'Join with\u2026', 'Make it a ' + word + ' of another draft (or drag it onto one)') +
     (line.length > 1 ? mi('unline', RV_LINE_ICON, 'Take out of the ' + word + 's', 'Show it as a draft of its own') : '') +
     '<button type="button" role="menuitem" class="mi mi-danger" data-rv-act="remove">' + ICON.trash + '<span>Remove from Reviews</span></button>';
-  h += '</div><aside class="d-side rv-det-r">' +
+  h += '</div><aside class="d-side rv-det-r"><button type="button" class="btn d-edit" data-rv-act="edit">' + ICON.pencil + '<span>Edit</span></button>' +
     (x.fileId && !x.trashed ? '<div class="thumbs t-side"><button type="button" class="thumb rv-thumb" data-rv-act="read" title="Read it">' + thumbBox(x.fileId) + '</button></div>' : '') +
     '<div class="actions">' +
     (x.trashed ? '<button type="button" class="btn primary act-read" data-rv-act="untrash" title="Its PDF went to the Trash when it was archived">' + UNDO_ICON + '<span>Restore its PDF</span></button>'
       : x.fileId ? '<button type="button" class="btn primary act-read" data-rv-act="read">' + ICON.read + '<span>Read</span></button>'
       : '<button type="button" class="btn primary act-read" data-rv-act="attach" title="Attach its PDF, to read it here">' + ICON.clip + '<span>Attach a PDF</span></button>') +
     '<details class="menu"><summary class="btn" title="The report: Copy, or a PDF">' + RP_SVG.replace('<svg ', '<svg class="i" ') + '<span>Report</span>' + ICON.chev + '</summary><div class="menu-list" role="menu">' + rep + '</div></details>' +
+    (share ? '<details class="menu"><summary class="btn" title="Share a copy to another app">' + ICON.share + '<span class="share-word">Share</span>' + ICON.chev + '</summary><div class="menu-list" role="menu">' + share + '</div></details>' : '') +
     '<details class="menu act-more"><summary class="btn" title="More" aria-label="More"><svg class="i dots" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="18" cy="12" r="1.4"/></svg><span>More</span></summary><div class="menu-list" role="menu">' + more + '</div></details>' +
     '</div>' +
     '<div class="d-meta"><label class="q-read"><input type="checkbox" data-rv-done' + (x.done ? ' checked' : '') + '> Archived' + (rvArchiveTrash() && rvJournal(x.kind) && (x.fileId || x.trashed) ? ' <span class="muted">(its PDF to the Trash)</span>' : '') + '</label></div>' +
@@ -1644,22 +1726,25 @@ function rvAddFile(file) {
 const rvTitleOf = name => String(name || '').replace(/\.pdf$/i, '').replace(/[_]+/g, ' ').trim();
 // after: the line's latest, for New round (or version): filled in from it,
 // with the next number, and joined to it.
-function rvAddSheet(file, after) {
+// edit: a draft, all of it changed here (focus: a field to start in).
+function rvAddSheet(file, after, edit, focus) {
   rvAddClose();
-  const v = RV.view, kind = after ? after.kind : RV_KINDS[v] ? v : store.get('rvLastKind', 'peer');
+  const v = RV.view, kind = edit ? edit.kind : after ? after.kind : RV_KINDS[v] ? v : store.get('rvLastKind', 'peer');
   const g0 = after ? ((after.groups || [])[0] || '') : v.startsWith('g:') ? v.slice(2) : '';
   const word = after ? rvStepWord(after.kind) : '', next = after ? String((parseInt(rvStepNo(after), 10) || rvLineOf(after).length) + 1) : '';
   const wrap = document.createElement('div');
   wrap.className = 'rv-add-wrap';
   wrap.innerHTML = '<div class="np-scrim" data-rva-x></div><form class="rv-add" role="dialog" aria-modal="true" aria-labelledby="rvAddH" novalidate>' +
-    '<div class="sheet-head rv-add-head"><button type="button" class="tb-btn sheet-x" data-rva-x aria-label="Cancel" title="Cancel (Esc)">' + ICON.x + '</button><h2 id="rvAddH">' + (after ? 'New ' + word : 'Add a draft') + '</h2><button type="submit" class="btn primary sheet-go">Add</button></div>' +
-    '<div class="rv-add-file"></div>' +
+    '<div class="sheet-head rv-add-head"><button type="button" class="tb-btn sheet-x" data-rva-x aria-label="Cancel" title="Cancel (Esc)">' + ICON.x + '</button><h2 id="rvAddH">' + (edit ? 'Edit draft' : after ? 'New ' + word : 'Add a draft') + '</h2><button type="submit" class="btn primary sheet-go">' + (edit ? 'Save' : 'Add') + '</button></div>' +
+    (edit ? '' : '<div class="rv-add-file"></div>') +
     '<label class="rv-add-row"><span>Kind</span><select name="kind">' + Object.entries(RV_KINDS).map(([k, d]) => '<option value="' + k + '"' + (k === kind ? ' selected' : '') + '>' + esc(d.name) + '</option>').join('') + '</select></label>' +
     '<label class="rv-add-row"><span>Title</span><input name="title" autocomplete="off" placeholder="The draft\u2019s title"></label>' +
     '<label class="rv-add-row"><span class="rv-add-nl"></span><input name="name" list="rvAddNames" autocomplete="off"><datalist id="rvAddNames"></datalist></label>' +
     '<div class="rv-add-row rv-add-j"><span>Manuscript</span><span class="rv-pair"><input name="ms" placeholder="Number" aria-label="Manuscript number" autocomplete="off"><label for="rvAddRound">Round</label><input id="rvAddRound" class="rv-round" name="round" inputmode="numeric" aria-label="Round"></span></div>' +
     '<label class="rv-add-row"><span>Due</span><input type="date" name="due"></label>' +
-    '<label class="rv-add-row"><span>Group</span><select name="group"><option value="">None</option>' + rvGroups().map(g => '<option value="' + esc(g.id) + '"' + (g.id === g0 ? ' selected' : '') + '>' + esc(g.name) + '</option>').join('') + '</select></label>' +
+    (edit ? '<label class="rv-add-row rv-add-j"><span class="rv-add-dl">Decision</span><select name="decision"></select></label>' : '') +
+    '<label class="rv-add-row rv-add-abs"><span>Abstract</span><textarea name="abstract" rows="4" placeholder="Optional"></textarea></label>' +
+    (edit ? '' : '<label class="rv-add-row"><span>Group</span><select name="group"><option value="">None</option>' + rvGroups().map(g => '<option value="' + esc(g.id) + '"' + (g.id === g0 ? ' selected' : '') + '>' + esc(g.name) + '</option>').join('') + '</select></label>') +
     (after ? '<p class="rv-add-line">Joined to \u201c' + esc(after.title || 'Untitled draft') + '\u201d as ' + word + ' ' + esc(next) + '. Its notes and report start empty; ' + word + ' ' + esc(rvStepNo(after)) + '\u2019s stay with it.</p>' : '') +
     '</form>';
   document.body.appendChild(wrap);
@@ -1672,28 +1757,51 @@ function rvAddSheet(file, after) {
     const k = form.kind.value, j = rvJournal(k);
     form.querySelector('.rv-add-nl').textContent = j ? 'Journal' : 'Name';
     form.name.placeholder = j ? 'Ergo, No\u00fbs\u2026' : 'Whose draft';
-    form.querySelector('.rv-add-j').hidden = !j;
+    form.querySelectorAll('.rv-add-j').forEach(r => { r.hidden = !j; });
+    if (form.decision) {
+      const was = form.decision.value || (edit && edit.decision) || '';
+      form.querySelector('.rv-add-dl').textContent = k === 'editorial' ? 'Decision' : 'Recommendation';
+      form.decision.innerHTML = [''].concat(rvDecisions(k)).map(d => '<option value="' + d + '"' + (d === was ? ' selected' : '') + '>' + esc(RV_DEC[d]) + '</option>').join('');
+    }
     form.querySelector('#rvAddNames').innerHTML = [...new Set(rvLive().filter(y => y.name && rvJournal(y.kind) === j).map(y => y.name))].sort().map(n => '<option value="' + esc(n) + '">').join('');
   };
   kindNow();
   form.kind.addEventListener('change', kindNow);
+  if (edit) {
+    ['title', 'name', 'ms', 'round', 'due', 'abstract'].forEach(n => { form[n].value = edit[n] || ''; });
+  }
   if (after) {
     form.title.value = after.title || '';
     form.name.value = after.name || '';
     form.ms.value = after.ms || '';
     form.round.value = next;
   }
-  rvAddSetFile(file);
-  form.addEventListener('submit', ev => {
+  if (!edit) rvAddSetFile(file);
+  form.addEventListener('submit', async ev => {
     ev.preventDefault();
     const title = form.title.value.trim();
     if (!title) { form.title.focus(); toast('Add its title.', 2500); return; }
+    if (edit) {
+      // (Its kind first: its PDF moves with it; then the rest.)
+      const id = edit.id, k = form.kind.value, j = rvJournal(k);
+      const ch = { title, name: form.name.value.trim(), due: form.due.value, abstract: form.abstract.value.trim() };
+      if (j) Object.assign(ch, { ms: form.ms.value.trim(), round: form.round.value.trim(), decision: form.decision.value });
+      rvAddClose();
+      if (k !== edit.kind) { store.set('rvLastKind', k); await rvSetKind(RV.items[id], k); }
+      const now = RV.items[id];
+      if (!now) return;
+      const diff = {};
+      Object.keys(ch).forEach(n => { if ((now[n] || '') !== ch[n]) diff[n] = ch[n]; });
+      if (Object.keys(diff).length) rvSet(now, diff);
+      rvRender();
+      return;
+    }
     store.set('rvLastKind', form.kind.value);
     const f = RVA.file, to = RVA.after && RV.items[RVA.after];
     rvAddClose();
     const groups = to ? (to.groups || []).slice() : form.group.value ? [form.group.value] : [];
     if (to && form.group.value && !groups.includes(form.group.value)) groups.push(form.group.value);
-    rvAddMake({ kind: form.kind.value, title, name: form.name.value.trim(), ms: form.ms.value.trim(), round: form.round.value.trim(), due: form.due.value, groups }, f, to);
+    rvAddMake({ kind: form.kind.value, title, name: form.name.value.trim(), ms: form.ms.value.trim(), round: form.round.value.trim(), due: form.due.value, abstract: form.abstract.value.trim(), groups }, f, to);
   });
   wrap.addEventListener('click', ev => {
     if (ev.target.closest('[data-rva-x]')) { rvAddClose(); return; }
@@ -1709,7 +1817,7 @@ function rvAddSheet(file, after) {
     const f = ev.dataTransfer.files && ev.dataTransfer.files[0];
     if (f) rvAddFile(f);
   });
-  (after ? form.due : form.title.value ? form.name : form.title).focus();
+  (edit ? (focus && form[focus]) || form.title : after ? form.due : form.title.value ? form.name : form.title).focus();
 }
 // (The PDF chosen: its name, and its title from the file, or from the PDF
 // itself if it has one, unless one's been typed.)
@@ -1736,7 +1844,7 @@ function rvAddClose() {
 }
 // (after: the line's latest, for New round: the new one joined after it.)
 async function rvAddMake(d, file, after) {
-  const x = { id: rvId(), kind: d.kind, title: d.title, name: d.name || '', ms: d.ms || '', round: d.round || '', due: d.due || '', added: Date.now(), done: null, decision: '', groups: d.groups || [], fileId: null, fileName: file ? file.name || 'Draft.pdf' : '' };
+  const x = { id: rvId(), kind: d.kind, title: d.title, name: d.name || '', ms: d.ms || '', round: d.round || '', due: d.due || '', abstract: d.abstract || '', added: Date.now(), done: null, decision: '', groups: d.groups || [], fileId: null, fileName: file ? file.name || 'Draft.pdf' : '' };
   if (!rvJournal(x.kind)) { x.ms = ''; x.round = ''; }
   if (after && RV.items[after.id]) {
     const a = RV.items[after.id], line = a.line || a.id;
@@ -1909,6 +2017,8 @@ function rvAct(k, x) {
   else if (k === 'copyed') rpCopy(true, x);
   else if (k === 'pdfrep') rpPdf(x);
   else if (k === 'annot') rpAnnotated(x);
+  else if (k === 'edit') rvAddSheet(null, null, x);
+  else if (k === 'editabs') rvAddSheet(null, null, x, 'abstract');
   else if (k === 'remove') rvRemove(x);
   else if (k === 'attach') { RVA.attach = x.id; $('#rvFile').click(); }
   else if (k === 'done') rvDoneLine(x, !x.done);
@@ -2159,7 +2269,7 @@ function rvHoldDrag(v) {
     if (h.on) {
       RVH.held = true;
       setTimeout(() => { RVH.held = false; }, 400);
-      const el = at && document.elementFromPoint(at.x, at.y), r = el && el.closest('tr[data-rv]'), g = el && el.closest('#rvSide .rv-g.grp');
+      const el = at && document.elementFromPoint(at.x, at.y), r = el && el.closest('.rv-row[data-rv]'), g = el && el.closest('#rvSide .rv-g.grp');
       const m = RV.items[h.id], y = r && RV.items[r.dataset.rv];
       if (m && y && !rvLineOf(y).includes(m)) rvJoin(y, m);
       else if (m && g) { const gid = g.dataset.rvView.slice(2); rvToGroup(m, gid, true); toast('Added to \u201c' + ((RV.groups[gid] || {}).name || 'the group') + '\u201d.'); }
@@ -2168,7 +2278,7 @@ function rvHoldDrag(v) {
   };
   v.addEventListener('pointerdown', ev => {
     if (h || ev.pointerType === 'mouse') return;
-    const row = ev.target.closest('tr[data-rv]');
+    const row = ev.target.closest('.rv-row[data-rv]');
     if (!row || !RV.items[row.dataset.rv] || ev.target.closest('[data-rv-fold]')) return;
     h = { id: row.dataset.rv, pid: ev.pointerId, x0: ev.clientX, y0: ev.clientY, on: false };
     h.timer = setTimeout(() => {
@@ -2186,7 +2296,7 @@ function rvHoldDrag(v) {
     if (!h || ev.pointerId !== h.pid) return;
     if (!h.on) { if (Math.hypot(ev.clientX - h.x0, ev.clientY - h.y0) > 8) { clearTimeout(h.timer); h = null; } return; }
     h.ghost.style.left = ev.clientX + 'px'; h.ghost.style.top = ev.clientY + 'px';
-    const el = document.elementFromPoint(ev.clientX, ev.clientY), r = el && el.closest('tr[data-rv]'), g = el && el.closest('#rvSide .rv-g.grp');
+    const el = document.elementFromPoint(ev.clientX, ev.clientY), r = el && el.closest('.rv-row[data-rv]'), g = el && el.closest('#rvSide .rv-g.grp');
     const m = RV.items[h.id], y = r && RV.items[r.dataset.rv];
     if (y && m && !rvLineOf(y).includes(m)) rvJoinMark(r, y, m); else rvJoinMark(null);
     document.querySelectorAll('#rvSide .rv-drop').forEach(x => { if (x !== g) x.classList.remove('rv-drop'); });
@@ -2197,7 +2307,7 @@ function rvHoldDrag(v) {
   v.addEventListener('touchmove', ev => { if (h && h.on) ev.preventDefault(); }, { passive: false });
   v.addEventListener('contextmenu', ev => { if (h) ev.preventDefault(); });
   // (The tap that ends a drag doesn't pick a row.)
-  v.addEventListener('click', ev => { if (RVH.held && ev.target.closest('tr[data-rv], [data-rv-view]')) { RVH.held = false; ev.stopPropagation(); ev.preventDefault(); } }, true);
+  v.addEventListener('click', ev => { if (RVH.held && ev.target.closest('.rv-row[data-rv], [data-rv-view]')) { RVH.held = false; ev.stopPropagation(); ev.preventDefault(); } }, true);
 }
 
 /* ---- Editorial: the referees' reports */
@@ -2492,8 +2602,12 @@ document.addEventListener('focusout', ev => { const inp = ev.target.closest && e
     const go = t.closest('[data-rv-goto]');
     if (go) { rvOpenView(go.dataset.rvGoto); return; }
     if (t.closest('#rvGroupAdd')) { rvGroupNew(); return; }
+    if (t.closest('[data-rv-cols]')) { if ($('#colMenu')) closeColMenu(); else { const r = t.closest('[data-rv-cols]').getBoundingClientRect(); rvColMenu(r.right, r.bottom); } return; }
+    if (t.closest('.rv-colhead .col-grip') || (t.closest('.rv-colhead') && colDragged)) return;
+    const rd = t.closest('[data-rv-read]');
+    if (rd && RV.items[rd.dataset.rvRead]) { ev.stopPropagation(); RV.sel = rd.dataset.rvRead; rvRenderList(); rvRenderDetail(); rvOpen(RV.items[rd.dataset.rvRead]); return; }
     const sort = t.closest('[data-rv-sort]');
-    if (sort) { const k = sort.dataset.rvSort; RV.sort = { k, d: RV.sort.k === k ? -RV.sort.d : 1 }; store.set('rvSort', RV.sort); rvRenderList(); return; }
+    if (sort) { const k = sort.dataset.rvSort; RV.sort = { k, d: RV.sort.k === k ? -RV.sort.d : k === 'added' ? -1 : 1 }; store.set('rvSort', RV.sort); rvRenderList(); return; }
     const fold = t.closest('[data-rv-fold]');
     if (fold) { ev.stopPropagation(); rvFoldLine(fold.dataset.rvFold); return; }
     const step = t.closest('[data-rv-step]');
@@ -2502,7 +2616,7 @@ document.addEventListener('focusout', ev => { const inp = ev.target.closest && e
       if (!rvIsLatest(y) && y.line) { RV_OPEN.add(y.line); store.set('rvOpenLines', [...RV_OPEN]); }
       RV.sel = y.id; rvRenderList(); rvRenderDetail(); return;
     }
-    const row = t.closest('tr[data-rv]');
+    const row = t.closest('.rv-row[data-rv]');
     if (row) {
       if (RVH.held) { RVH.held = false; return; }
       RV.sel = RV.sel === row.dataset.rv && ev.metaKey ? null : row.dataset.rv; rvRenderList(); rvRenderDetail();
@@ -2522,6 +2636,14 @@ document.addEventListener('focusout', ev => { const inp = ev.target.closest && e
     if (edit && x) { rvEdit(edit.dataset.rvEdit); return; }
     const un = t.closest('[data-rv-ungroup]');
     if (un && x) { rvToGroup(x, un.dataset.rvUngroup, false); return; }
+    const sh = t.closest('[data-rv-share]');
+    if (sh && x) {
+      const m = /^(r?)([sd])([01])$/.exec(sh.dataset.rvShare);
+      const menu = sh.closest('details.menu');
+      if (menu) menu.open = false;
+      if (m) rpAnnotated(x, null, m[2] === 's' ? 'share' : 'download', m[3] === '1', !m[1]);
+      return;
+    }
     const act = t.closest('[data-rv-act]');
     if (!act) return;
     const k = act.dataset.rvAct;
@@ -2531,12 +2653,18 @@ document.addEventListener('focusout', ev => { const inp = ev.target.closest && e
   });
   // (Archived: a tick, as Have read is in the library.)
   v.addEventListener('change', ev => { if (ev.target.matches('[data-rv-done]')) { const x = RV.sel && RV.items[RV.sel]; if (x) rvDoneLine(x, ev.target.checked); } });
+  colHeadWire($('#rvList'), {
+    cols: rvCols, widths: () => rvColWidths, min: {},
+    setWidths: (w, keep) => { rvColWidths = w; if (keep) store.set('rvColWidths', w); },
+    apply: rvApplyCols, menu: rvColMenu,
+    cell: k => $('#rvList').querySelector('.rv-colhead [data-col-cell="' + CSS.escape(k) + '"]'),
+  });
   // (On a touch screen a hold on a draft drags it, as in the library: onto
   // another, to join it; onto a group, to put it in.)
   rvHoldDrag(v);
   // The list from the keyboard, as the library's: Up and Down, Return to read.
   $('#rvList').addEventListener('keydown', ev => {
-    if (ev.target !== $('#rvList') && !ev.target.closest('tr[data-rv]')) return;
+    if (ev.target !== $('#rvList') && !ev.target.closest('.rv-row[data-rv]')) return;
     const list = rvRows(), i = list.findIndex(x => x.id === RV.sel);
     let to = -1;
     if (ev.key === 'ArrowDown') to = Math.min(list.length - 1, i + 1);
@@ -2562,7 +2690,7 @@ document.addEventListener('focusout', ev => { const inp = ev.target.closest && e
   // (The search: typed in, the list as it goes; Esc closes it.)
   v.addEventListener('input', ev => { if (ev.target.id === 'rvSearch') { RV.q = ev.target.value; rvRenderList(); } });
   // (A draft's row double-clicked, or Return on it: read it.)
-  v.addEventListener('dblclick', ev => { const r = ev.target.closest('tr[data-rv]'); if (r && RV.items[r.dataset.rv]) rvOpen(RV.items[r.dataset.rv]); });
+  v.addEventListener('dblclick', ev => { const r = ev.target.closest('.rv-row[data-rv]'); if (r && RV.items[r.dataset.rv]) rvOpen(RV.items[r.dataset.rv]); });
   // (Typed fields kept as they're left, or on Return.)
   v.addEventListener('change', ev => {
     const x = RV.sel && RV.items[RV.sel], pk = ev.target.closest('[data-rv-pick]');
@@ -2621,7 +2749,7 @@ document.addEventListener('focusout', ev => { const inp = ev.target.closest && e
   // (A PDF dropped on the list is added; a draft dropped on a group goes in it.)
   const list = $('#rvList'), side = $('#rvSide');
   // ("move": Safari doesn't drop a "copy" drag on a row.)
-  list.addEventListener('dragstart', ev => { const r = ev.target.closest && ev.target.closest('tr[data-rv]'); if (r) { RVD.id = r.dataset.rv; ev.dataTransfer.setData('text/x-rv', r.dataset.rv); ev.dataTransfer.effectAllowed = 'copyMove'; } });
+  list.addEventListener('dragstart', ev => { const r = ev.target.closest && ev.target.closest('.rv-row[data-rv]'); if (r) { RVD.id = r.dataset.rv; ev.dataTransfer.setData('text/x-rv', r.dataset.rv); ev.dataTransfer.effectAllowed = 'copyMove'; } });
   list.addEventListener('dragend', () => { RVD.id = null; rvJoinMark(null); });
   // (Its row redrawn while dragged, its dragend may never come here.)
   document.addEventListener('dragend', () => { if (RVD.id) { RVD.id = null; rvJoinMark(null); } }, true);
@@ -2630,7 +2758,7 @@ document.addEventListener('focusout', ev => { const inp = ev.target.closest && e
   // said; Safari takes it as a place to drop only if told so as it enters.)
   const over = ev => {
     if (!RVD.id) return false;
-    const r = ev.target.closest && ev.target.closest('tr[data-rv]'), y = r && RV.items[r.dataset.rv], m = RV.items[RVD.id];
+    const r = ev.target.closest && ev.target.closest('.rv-row[data-rv]'), y = r && RV.items[r.dataset.rv], m = RV.items[RVD.id];
     if (!y || !m || rvLineOf(y).includes(m)) { rvJoinMark(null); return false; }
     ev.preventDefault();
     ev.dataTransfer.dropEffect = 'move';
@@ -2643,7 +2771,7 @@ document.addEventListener('focusout', ev => { const inp = ev.target.closest && e
   list.addEventListener('drop', ev => {
     list.classList.remove('rv-drop');
     if (RVD.id) {
-      const r = ev.target.closest && ev.target.closest('tr[data-rv]'), y = r && RV.items[r.dataset.rv], m = RV.items[RVD.id];
+      const r = ev.target.closest && ev.target.closest('.rv-row[data-rv]'), y = r && RV.items[r.dataset.rv], m = RV.items[RVD.id];
       rvJoinMark(null);
       RVD.id = null;
       if (y && m && !rvLineOf(y).includes(m)) { ev.preventDefault(); rvJoin(y, m); }
