@@ -17,7 +17,7 @@
   window.LIBLANDE_PAGES = true;
   // (Which version each part of the app is from: index.html checks they
   // match. build.py fills it in.)
-  (window.LIBLANDE_PARTS = window.LIBLANDE_PARTS || {}).server = '2026-12-15.03';
+  (window.LIBLANDE_PARTS = window.LIBLANDE_PARTS || {}).server = '2026-12-15.04';
   const CLIENT_ID = '789682218462-98mjugngb46ttd01ucp9dcj71ufspjgn.apps.googleusercontent.com';
   // Google Drive, in one of two ways (docs/drive-file-plan.md):
   // full: all of Drive (your .bib, papers and LibLande folder wherever
@@ -49,9 +49,6 @@
   // Google Drive or Dropbox (docs/dropbox-plan.md, stage 5): chosen at
   // the first sign-in on a device and kept on it; Sign out forgets it. A
   // device signed in to Google before there was a choice: Google.
-  // (Dropbox is offered only on a device that has opened Linden with
-  // ?dropbox, until reading and saving on it are built: stage 6.)
-  if (/[?&]dropbox(=|&|$)/.test(location.search)) store.set('dropboxOffered', true);
   let provider = store.get('provider', null);
   if (!provider && (store.get('token', null) || store.get('email', '') || store.get('access', null))) { provider = 'google'; store.set('provider', provider); }
   const isDropbox = () => provider === 'dropbox';
@@ -236,7 +233,7 @@
       (document.body || document.documentElement).appendChild(chooserEl);
     }
     chooserEl.hidden = false;
-    chooserCard(store.get('dropboxOffered', false) ? 'where' : 'google');
+    chooserCard('where');
   }
   function chooserCard(step) {
     const opt = (attr, key, title, sub, who) => '<button type="button" class="access-opt" ' + attr + '="' + key + '"><b>' + title + '</b><span>' + sub + '</span>' + (who ? '<span class="access-for">' + who + '</span>' : '') + '</button>';
@@ -250,7 +247,7 @@
         '<p>Linden keeps your references and their PDFs in your own Google Drive. How much of it may Linden reach?</p>' +
         opt('data-access', 'full', 'Full access', 'Linden finds your PDFs itself. Google will warn that Linden isn\u2019t verified.', 'For an existing library') +
         opt('data-access', 'limited', 'Limited access', 'Only the files you choose: your .bib and its PDFs, picked once.', 'For a new library, or one from Zotero') +
-        (store.get('dropboxOffered', false) ? '<button type="button" class="linkish access-back" data-access-back>\u2039 Back</button>' : '') + links) +
+        '<button type="button" class="linkish access-back" data-access-back>\u2039 Back</button>' + links) +
       '</div>';
     // (The keyboard's place: in it.)
     const card = chooserEl.querySelector('.access-card');
@@ -901,7 +898,7 @@
       try {
         // (Not the changes that couldn't be made: the only copy of them.
         // Nor whether Dropbox is offered here.)
-        Object.keys(localStorage).filter(k => k.indexOf('liblande.pages.') === 0 && k !== 'liblande.pages.outboxStuck' && k !== 'liblande.pages.dropboxOffered').forEach(k => localStorage.removeItem(k));
+        Object.keys(localStorage).filter(k => k.indexOf('liblande.pages.') === 0 && k !== 'liblande.pages.outboxStuck').forEach(k => localStorage.removeItem(k));
       } catch (e) { /* private mode */ }
       token = null; client = null; access = null; email = ''; provider = null;
       Object.assign(dbx, { access: null, expires: 0, refresh: null, root: null });

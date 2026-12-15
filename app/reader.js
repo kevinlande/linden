@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reader.js'] = '2026-12-15.03';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reader.js'] = '2026-12-15.04';
 /* ------------------------------------------------------------ PDF reader */
 // The reader downloads a paper straight from Google Drive and shows it with
 // PDF.js 5 (the viewer inside Firefox), which draws highlights, pen marks and
@@ -380,7 +380,7 @@ async function getPdfBytesFrom(url, file, onProgress) {
   try { r = await googleFetch(url, stop ? { signal: stop.signal } : {}); } catch (err) { clearTimeout(timer); throw stop && stop.signal.aborted ? noAnswer() : err; }
   if (!r.ok) {
     clearTimeout(timer);
-    if (r.status === 401) { const e = new Error('Not signed in to Google just now.'); e.status = 401; throw e; }
+    if (r.status === 401) { const e = new Error('Not signed in to ' + (dbxKind() === 'dropbox' ? 'Dropbox' : 'Google') + ' just now.'); e.status = 401; throw e; }
     throw new Error(r.status === 404
       ? STORE_NAME() + ' can\u2019t find this file any more. It may have been moved or deleted.'
       : STORE_NAME() + ' didn\u2019t send the file (error ' + r.status + ').');
