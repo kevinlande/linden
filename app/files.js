@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/files.js'] = '2026-12-14.07';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/files.js'] = '2026-12-15.01';
 /* ---- the files, in Google Drive */
 // Everything the app itself asks of the storage the PDFs are in, here in
 // one place (docs/storage-plan.md, stage 1), so that another storage
@@ -145,7 +145,7 @@ const FILES = {
   get reachUrl() { return dbxKind() === 'dropbox' ? 'https:\/\/api.dropboxapi.com/2/check/app' : DRIVE_API + 'about?fields=kind'; },
   // A file opened in Drive's own page (or, with no id, looked for there).
   // (In Dropbox: its own pages, where the file is found by name.)
-  link: f => inDropbox(f.id) ? 'https:\/\/www.dropbox.com/search/personal?query=' + encodeURIComponent((f.n || '').split('/').pop().replace(/\.[^.]+$/, ''))
+  link: f => inDropbox(f.id) || (!f.id && dbxKind() === 'dropbox') ? 'https:\/\/www.dropbox.com/search/personal?query=' + encodeURIComponent((f.n || '').split('/').pop().replace(/\.[^.]+$/, ''))
     : f.id
     ? 'https:\/\/drive.google.com/file/d/' + encodeURIComponent(f.id) + '/view'
     : 'https:\/\/drive.google.com/drive/search?q=' + encodeURIComponent('"' + f.n.replace(/\.[^.]+$/, '').replace(/[\s,]+\d*\s*$/, '') + '"'),

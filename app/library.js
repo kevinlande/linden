@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/library.js'] = '2026-12-14.07';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/library.js'] = '2026-12-15.01';
 const $ = s => document.querySelector(s);
 // The version, as the page gives it (index.html, the loading screen): the
 // one place the app's scripts take it from.
@@ -3281,7 +3281,12 @@ function renderDetail() {
       `. <button type="button" class="dup-no" data-notdup title="Stop showing ${twins.length === 1 ? 'these two' : 'these'} as possible duplicates">Not the same</button></span></div>`;
   }
   const missing = (e.files || []).filter(x => x.x);
-  if (missing.length) notices += `<div class="dup-note warn"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4l9 16H3z"/><path d="M12 10v4M12 17v.5"/></svg><span>The linked file ${esc(missing[0].p)} wasn\u2019t found in your papers folder on ${STORE_NAME()}.</span></div>`;
+  // (Or one linked from outside the library's folder, as a PDF left in
+  // Downloads on the Mac: never reachable from here.)
+  const outside = (e.files || []).filter(x => !x.id && !x.x && x.p);
+  const warn = t => `<div class="dup-note warn"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4l9 16H3z"/><path d="M12 10v4M12 17v.5"/></svg><span>${t}</span></div>`;
+  if (missing.length) notices += warn(`The linked file ${esc(missing[0].p)} wasn\u2019t found in your papers folder on ${STORE_NAME()}.`);
+  else if (outside.length) notices += warn(`The linked file ${esc(outside[0].p.replace(/^(\.\.\/)+/, ''))} is outside your library\u2019s folder, so Linden can\u2019t open it. Move it into your papers folder in ${STORE_NAME()} and it will show here.`);
 
   const meta = [];
   // Rating and Read: set here with a click (a click on the current rating
