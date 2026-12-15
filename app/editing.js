@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/editing.js'] = '2026-12-15.01';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/editing.js'] = '2026-12-15.02';
 /* ------------------------------------------------------------ add and edit */
 const TYPE_FIELDS = {
   article: ['journal', 'volume', 'number', 'pages'],
@@ -1397,30 +1397,101 @@ async function wtPapers() {
   try { keys = ((await JOURNAL.run('readonly', st => st.getAllKeys())) || []).filter(k => typeof k === 'string' && !k.startsWith('open:')); } catch (err) { keys = []; }
   return keys.map(id => { const e = ENTRIES.find(x => (x.files || []).some(f => f.id === id)); return e ? '\u201c' + shortTitle(e.f.title || e.k) + '\u201d' : 'A paper'; });
 }
+// Changes that couldn't be made because the publication was changed
+// elsewhere first: one row per publication and field (its last save),
+// yours beside what's there now. Those already there are let go.
+const wtClashed = x => x.name === 'saveEntry' && /changed since/i.test(x.reason || '');
+const wtNorm = v => String(v || '').replace(/\s+/g, ' ').trim();
+const wtShown = (f, v) => (f === 'annote' ? String(v || '').replace(/\\\{&\}|\\&/g, '&') : shownValue(String(v || '')));
+// (A reason kept from before, naming another app: not shown so.)
+const wtReason = t => String(t || '').replace(/\s*\((perhaps|say)[^)]*BibDesk[^)]*\)/gi, '');
+function wtGroups(stuck) {
+  const by = new Map();
+  stuck.filter(wtClashed).sort((x, y) => (x.at || 0) - (y.at || 0)).forEach(x => {
+    const r = x.args[0] || {}, e = r.where !== 'inbox' && BYKEY.get(r.key);
+    if (!e) return;
+    Object.keys(r.set || {}).filter(f => f !== 'date-modified').forEach(f => {
+      const id = r.key + '\n' + f, g = by.get(id) || { key: r.key, where: r.where, field: f, n: 0 };
+      Object.assign(g, { mine: r.set[f], at: x.at, n: g.n + 1, e, now: rawOf(e, f) });
+      by.set(id, g);
+    });
+  });
+  return [...by.values()];
+}
+// A field taken out of every kept change to that publication (one left
+// with nothing to do goes).
+function wtDropField(list, key, field) {
+  return list.filter(x => {
+    const r = (x.args || [])[0] || {};
+    if (!wtClashed(x) || r.key !== key || !r.set || !(field in r.set)) return true;
+    delete r.set[field];
+    const g = r.groups || {};
+    return Object.keys(r.set).some(f => f !== 'date-modified') || (g.add || []).length || (g.remove || []).length;
+  });
+}
+// (Words in one and not the other, marked: <del> in yours, <ins> in
+// what's there. Too long to compare: shown as they are.)
+function wtDiff(a, b) {
+  const A = a.split(/(\s+)/), B = b.split(/(\s+)/), n = A.length, m = B.length;
+  if (n * m > 4e6) return { a: esc(a), b: esc(b), onlyMine: true };
+  const L = Array.from({ length: n + 1 }, () => new Uint32Array(m + 1));
+  for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) L[i][j] = A[i] === B[j] ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
+  let i = 0, j = 0, x = '', y = '', onlyMine = false;
+  while (i < n || j < m) {
+    if (i < n && j < m && A[i] === B[j]) { x += esc(A[i]); y += esc(B[j]); i++; j++; }
+    else if (j < m && (i >= n || L[i][j + 1] >= L[i + 1][j])) { y += /^\s+$/.test(B[j]) ? esc(B[j]) : '<ins>' + esc(B[j]) + '</ins>'; j++; }
+    else { if (!/^\s+$/.test(A[i])) onlyMine = true; x += /^\s+$/.test(A[i]) ? esc(A[i]) : '<del>' + esc(A[i]) + '</del>'; i++; }
+  }
+  return { a: x, b: y, onlyMine };
+}
+const wtWhen = t => new Date(t).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 async function openWaiting() {
   if (sheet && sheet.mode !== 'waiting') { toast(netText(), 6000); return; }
-  const out = window.liblandeOutbox ? window.liblandeOutbox() : [], stuck = window.liblandeStuck ? window.liblandeStuck() : [];
+  const was = sheet && sheet.mode === 'waiting' ? sheet : null;
+  const out = window.liblandeOutbox ? window.liblandeOutbox() : [];
+  let stuck = window.liblandeStuck ? window.liblandeStuck() : [];
+  // (Already in the library: let go, and said.)
+  let cleared = was ? was.cleared : 0;
+  const same = window.liblandeSetStuck ? wtGroups(stuck).filter(g => wtNorm(g.mine) === wtNorm(g.now)) : [];
+  same.forEach(g => { stuck = wtDropField(stuck, g.key, g.field); cleared++; });
+  if (same.length) window.liblandeSetStuck(stuck);
+  const rows = wtGroups(stuck), others = stuck.filter(x => !wtClashed(x) || !rows.some(g => g.key === (x.args[0] || {}).key));
   const papers = await wtPapers(), inbox = Object.keys(INBOX.pending || {}).length, off = isOffline();
-  // (Changed meanwhile (in BibDesk, say): Apply anyway, its own fields over
-  // what's there now. A reading-list change isn't tried again: sent late,
-  // it could undo a newer one.)
-  const clashed = x => x.name === 'saveEntry' && /changed since/i.test(x.reason || '');
-  const retry = x => (x.name === 'readingOps' ? '' : clashed(x)
-    ? `<button type="button" class="btn" data-wt-retry="${esc(x.id)}" data-anyway="1" title="Your change, put over what\u2019s there now (only the fields you changed)">Apply anyway</button>`
-    : `<button type="button" class="btn" data-wt-retry="${esc(x.id)}">Try again</button>`);
-  const row = (x, s) => { const w = wtWhat(x); return `<li class="wt-row"><div class="wt-t"><b>${esc(w.title)}</b><span>${esc(w.what)}${x.at ? ' \u00b7 ' + esc(ago(Math.round(x.at / 1000))) : ''}</span>` +
-    (s ? `<span class="wt-why">${esc(x.reason || '')}</span>` : '') + `</div>` +
+  // (A reading-list change isn't tried again: sent late, it could undo a
+  // newer one.)
+  const retry = x => (x.name === 'readingOps' ? '' : `<button type="button" class="btn" data-wt-retry="${esc(x.id)}">Try again</button>`);
+  const row = (x, s) => { const w = wtWhat(x); return `<li class="wt-row"><div class="wt-t"><b>${esc(w.title)}</b><span>${esc(w.what)}${x.at ? ' · ' + esc(ago(Math.round(x.at / 1000))) : ''}</span>` +
+    (s && !wtClashed(x) ? `<span class="wt-why">${esc(wtReason(x.reason))}</span>` : '') + `</div>` +
     (s ? `<div class="wt-acts">${retry(x)}<button type="button" class="btn quiet" data-wt-copy="${esc(x.id)}">Copy</button><button type="button" class="btn quiet danger" data-wt-drop="${esc(x.id)}">Discard</button></div>` : '') + `</li>`; };
-  let h = `<h2>Waiting for ${STORE_NAME()}</h2><p class="sheet-note">${esc(netText())}</p>`;
+  const clash = (g, k) => {
+    const d = wtDiff(wtShown(g.field, g.mine), wtShown(g.field, g.now)), label = (FIELD_LABELS[g.field] || g.field);
+    return `<li class="wt-clash" data-wc="${k}"><b>“${esc(shortTitle(g.e.f.title || g.e.k))}”</b>` +
+      `<div class="wt-meta">${esc(label)} · your change from ${esc(wtWhen(g.at))}${g.n > 1 ? ' (' + g.n + ' saves, the last shown)' : ''}</div>` +
+      `<div class="wt-cmp"><div class="wt-box"><h4>Yours</h4><div>${d.a || '<i>empty</i>'}</div></div><div class="wt-box${d.onlyMine ? '' : ' pick'}"><h4>There now</h4><div>${d.b || '<i>empty</i>'}</div></div></div>` +
+      (d.onlyMine ? '' : `<p class="wt-hint">${ICON.check}<span>What’s there now has all of yours, and more. Keeping it is probably right.</span></p>`) +
+      `<div class="wt-acts"><button type="button" class="btn quiet" data-wc-copy>Copy yours</button><button type="button" class="btn" data-wc-mine>Use yours</button><button type="button" class="btn primary" data-wc-keep>Keep what’s there</button></div></li>`;
+  };
+  const only = rows.length + others.length && !out.length && !papers.length && !inbox;
+  const n = rows.length + others.length;
+  let h = only ? `<h2>${plural(n, 'change', 'changes')} not saved</h2>` : `<h2>Waiting for ${STORE_NAME()}</h2><p class="sheet-note">${esc(netText())}</p>`;
   if ((out.length || papers.length || inbox) && !off) h += `<p class="wt-send"><button type="button" class="btn primary" data-wt-send>Send now</button></p>`;
-  if (stuck.length) h += `<h3 class="wt-h attn">Couldn\u2019t be made (${stuck.length})</h3><p class="sheet-note">Changed elsewhere meanwhile, say. Apply it anyway (only the fields you changed), copy what it was, or discard it.</p><ul class="wt-list">${stuck.map(x => row(x, true)).join('')}</ul>`;
+  if (rows.length) {
+    if (!only) h += `<h3 class="wt-h attn">Not saved (${rows.length})</h3>`;
+    h += `<p class="sheet-note">${rows.length === 1 ? 'This publication was' : 'These publications were'} changed somewhere else before your ${rows.length === 1 ? 'change' : 'changes'} reached ${STORE_NAME()}. ${rows.length === 1 ? 'Keep' : 'For each, keep'} what’s there or use yours.</p>` +
+      (rows.length > 1 ? `<p class="wt-bulk"><button type="button" class="btn" data-wc-all>Keep what’s there for all</button></p>` : '') +
+      `<ul class="wt-list">${rows.map(clash).join('')}</ul>`;
+  }
+  if (others.length) h += `<h3 class="wt-h attn">Couldn’t be made (${others.length})</h3><ul class="wt-list">${others.map(x => row(x, true)).join('')}</ul>`;
+  if (cleared) h += `<p class="wt-cleared">${cleared === 1 ? '1 other was' : cleared + ' others were'} already in the library, so ${cleared === 1 ? 'it was' : 'they were'} cleared.</p>`;
   if (out.length) h += `<h3 class="wt-h">Changes to your library (${out.length})</h3><ul class="wt-list">${out.map(x => row(x, false)).join('')}</ul>`;
   if (papers.length) h += `<h3 class="wt-h">Marks kept on this device (${papers.length})</h3><ul class="wt-list">${papers.map(t => `<li class="wt-row"><div class="wt-t"><b>${esc(t)}</b><span>highlights and notes</span></div></li>`).join('')}</ul>`;
   if (inbox) h += `<h3 class="wt-h">Your Inbox</h3><ul class="wt-list"><li class="wt-row"><div class="wt-t"><b>${plural(inbox, 'change', 'changes')}</b><span>works added or removed</span></div></li></ul>`;
-  if (!stuck.length && !out.length && !papers.length && !inbox) h += `<p class="wt-none">Nothing waiting: everything is on ${STORE_NAME()}.</p>`;
-  showSheet(h, 'Done');
-  $('#sheetCancel').hidden = true;
-  sheet = { mode: 'waiting' };
+  if (!n && !out.length && !papers.length && !inbox) h += `<p class="wt-none">Nothing waiting: everything is on ${STORE_NAME()}.</p>`;
+  const top = was && $('#sheetBody') ? $('#sheetBody').scrollTop : 0;
+  if (was) { sheetBodyHTML(h); $('#sheetCancel').hidden = true; $('#sheetBody').scrollTop = top; } else { showSheet(h, 'Done'); $('#sheetCancel').hidden = true; }
+  sheet = { mode: 'waiting', rows, cleared };
+  // (Each box scrolled to where they differ.)
+  $('#sheetBody').querySelectorAll('.wt-box > div').forEach(b => { const m = b.querySelector('ins,del'); if (m && b.scrollHeight > b.clientHeight) b.scrollTop = Math.max(0, m.offsetTop - b.offsetTop - 24); });
 }
 $('#sheetBody').addEventListener('click', async ev => {
   if (!sheet || sheet.mode !== 'waiting') return;
@@ -1428,17 +1499,48 @@ $('#sheetBody').addEventListener('click', async ev => {
   const r = ev.target.closest('[data-wt-retry]'), c = ev.target.closest('[data-wt-copy]'), d = ev.target.closest('[data-wt-drop]');
   // (Drawn again when done, if it's still open.)
   const again = () => { netBadge(); if (sheet && sheet.mode === 'waiting') openWaiting(); };
+  const li = ev.target.closest('[data-wc]'), g = li && sheet.rows[+li.dataset.wc];
   const send = ev.target.closest('[data-wt-send]');
-  if (send) {
+  if (ev.target.closest('[data-wc-all]')) {
+    let list = stuck();
+    sheet.rows.forEach(x => { list = wtDropField(list, x.key, x.field); });
+    window.liblandeSetStuck(list);
+    toast('Kept what’s there for ' + plural(sheet.rows.length, 'publication', 'publications') + '.', 4000);
+    again();
+  } else if (g && ev.target.closest('[data-wc-keep]')) {
+    window.liblandeSetStuck(wtDropField(stuck(), g.key, g.field));
+    again();
+  } else if (g && ev.target.closest('[data-wc-copy]')) {
+    copy(wtShown(g.field, g.mine), 'Copied your version');
+  } else if (g && ev.target.closest('[data-wc-no]')) {
+    again();
+  } else if (g && ev.target.closest('[data-wc-mine]')) {
+    if (isOffline()) { toast('This needs a connection.', 3000); return; }
+    const b = ev.target.closest('[data-wc-mine]');
+    // (Over something else: said what goes, and asked.)
+    if (wtNorm(g.now) && b.dataset.sure !== '1') {
+      const now = wtNorm(wtShown(g.field, g.now));
+      li.querySelector('.wt-acts').outerHTML = `<div class="wt-sure"><p>Use yours? ${esc(FIELD_LABELS[g.field] || g.field)} will be your version from ${esc(wtWhen(g.at))}, and what’s there now (“${esc(now.length > 60 ? now.slice(0, 60) + '…' : now)}”) will be gone.</p>` +
+        `<div class="wt-acts"><button type="button" class="btn quiet" data-wc-no>Cancel</button><button type="button" class="btn danger" data-wc-mine data-sure="1">Use yours</button></div></div>`;
+      return;
+    }
+    b.disabled = true; b.textContent = 'Sending…';
+    const id = 'u' + Date.now().toString(36);
+    const list = wtDropField(stuck(), g.key, g.field).concat([{ id, name: 'saveEntry', at: Date.now(), reason: 'changed since',
+      args: [{ where: g.where, key: g.key, set: { [g.field]: g.mine }, groups: { add: [], remove: [] }, modified: bibdeskTime(), backupName: fileTime() }] }]);
+    window.liblandeSetStuck(list);
+    await window.liblandeRetryStuck(id, true);
+    afterWrite();
+    again();
+  } else if (send) {
     if (send.classList.contains('busy')) return;
     send.classList.add('busy'); send.disabled = true;
     await Promise.all([window.liblandeSendNow ? window.liblandeSendNow().catch(() => {}) : null, uploadKept(true), ibSend()]);
     again();
   } else if (r && window.liblandeRetryStuck) {
     if (isOffline()) { toast('This needs a connection.', 3000); return; }
-    if (r.dataset.anyway && r.dataset.sure !== '1') { r.dataset.sure = '1'; r.textContent = 'Apply it over what\u2019s there'; return; }
-    r.classList.add('busy'); r.disabled = true;
-    await window.liblandeRetryStuck(r.dataset.wtRetry, !!r.dataset.anyway);
+    r.disabled = true; r.textContent = 'Sending…';
+    await window.liblandeRetryStuck(r.dataset.wtRetry, false);
     again();
   } else if (c) {
     const x = stuck().find(y => y.id === c.dataset.wtCopy);
@@ -1458,7 +1560,7 @@ window.addEventListener('liblande-outbox', ev => {
   let msg = n ? n + ' change' + (n === 1 ? '' : 's') + ' made offline ' + (n === 1 ? 'is' : 'are') + ' now saved to ' + STORE_NAME() + '.' : '';
   if (failed.length) {
     const who = failed.map(f => { const e = f.key && BYKEY.get(f.key); return e ? '\u201c' + (e.f.title || e.k) + '\u201d' : f.key; }).filter(Boolean);
-    msg += (msg ? ' ' : '') + failed.length + ' couldn\u2019t be' + (who.length ? ' (' + who.slice(0, 3).join(', ') + (who.length > 3 ? '\u2026' : '') + ')' : '') + ': ' + failed[0].reason;
+    msg += (msg ? ' ' : '') + failed.length + ' couldn\u2019t be' + (who.length ? ' (' + who.slice(0, 3).join(', ') + (who.length > 3 ? '\u2026' : '') + ')' : '') + ': ' + wtReason(failed[0].reason);
   }
   toast(msg, failed.length ? 10000 : 5000, failed.length ? { label: 'Show', run: openWaiting } : null);
   afterWrite();

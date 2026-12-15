@@ -17,7 +17,7 @@
   window.LIBLANDE_PAGES = true;
   // (Which version each part of the app is from: index.html checks they
   // match. build.py fills it in.)
-  (window.LIBLANDE_PARTS = window.LIBLANDE_PARTS || {}).server = '2026-12-15.01';
+  (window.LIBLANDE_PARTS = window.LIBLANDE_PARTS || {}).server = '2026-12-15.02';
   const CLIENT_ID = '789682218462-98mjugngb46ttd01ucp9dcj71ufspjgn.apps.googleusercontent.com';
   // Google Drive, in one of two ways (docs/drive-file-plan.md):
   // full: all of Drive (your .bib, papers and LibLande folder wherever
@@ -1048,6 +1048,9 @@
   // One that can't be made (changed elsewhere meanwhile, say): kept, with
   // why, in a list of its own, never just dropped (liblandeStuck).
   window.liblandeStuck = () => store.get('outboxStuck', []).slice();
+  // (The list put back as given: a change cut down to some of its fields,
+  // or ones let go, from the Not saved sheet.)
+  window.liblandeSetStuck = list => { store.set('outboxStuck', list); window.dispatchEvent(new CustomEvent('liblande-waiting', {})); };
   // (One tried again: back in the queue, at its end, and sent; or let go.)
   // (anyway: a change to a publication changed since (in BibDesk, say)
   // made over it: its own fields set, the others left as they are now.)
