@@ -70,7 +70,7 @@
   // (In Docs, the add-on's own access: all of Drive.)
   let access = HOST === 'gdocs' ? 'full' : store.get('access', token || store.get('email', null) ? 'full' : null);
   if (access === 'full' && !store.get('access', null)) store.set('access', access);
-  const tokenOk = () => token && token.exp > Date.now();
+  const tokenOk = () => (provider === 'dropbox' ? !!(dbx.access && dbx.exp > Date.now()) || !!dbx.refresh : token && token.exp > Date.now());
   let gisReady = null;
   function loadGis() {
     return gisReady || (gisReady = new Promise((ok, no) => {
@@ -80,12 +80,116 @@
       document.head.appendChild(s);
     }));
   }
+  /* ---- Google Drive or Dropbox (in Word; Docs is always Drive) */
+  // Chosen at the first sign-in here; a panel signed in to Google before
+  // there was a choice: Google.
+  let provider = HOST === 'gdocs' ? 'google' : store.get('provider', token || store.get('email', null) || store.get('access', null) ? 'google' : null);
+  const isDbx = () => provider === 'dropbox';
+  const WHERE = () => (isDbx() ? 'Dropbox' : 'Google Drive');
+  // Dropbox: a short-lived token, renewed with the refresh token kept here
+  // (no tap needed); the first sign-in in Word's dialog (word/dropbox.html).
+  const DBX_KEY = 'zbliw00bvrvh5du', DBX_API = 'https://api.dropboxapi.com/2/', DBX_CONTENT = 'https://content.dropboxapi.com/2/';
+  const DBX_PAGE = new URL('dropbox.html', location.href).href.split('?')[0];
+  const dbx = { access: store.get('dbx.access', null), exp: store.get('dbx.exp', 0), refresh: store.get('dbx.refresh', null), root: store.get('dbx.root', null) };
+  const b64url = buf => btoa(String.fromCharCode.apply(null, new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  let tappedAt = 0;
+  async function dbxToken(params) {
+    let r;
+    try { r = await fetch('https://api.dropboxapi.com/oauth2/token', { method: 'POST', body: new URLSearchParams(Object.assign({ client_id: DBX_KEY }, params)) }); } catch (e) {
+      throw new Error('Dropbox can\u2019t be reached just now.');
+    }
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) {
+      if (j.error === 'invalid_grant' && params.refresh_token) { dbx.refresh = null; store.set('dbx.refresh', null); }
+      throw Object.assign(new Error('Dropbox didn\u2019t sign you in (' + (j.error_description || j.error || r.status) + ').'), { signIn: true });
+    }
+    dbx.access = j.access_token;
+    dbx.exp = Date.now() + (+j.expires_in || 14400) * 1000 - 60000;
+    store.set('dbx.access', dbx.access); store.set('dbx.exp', dbx.exp);
+    if (j.refresh_token) { dbx.refresh = j.refresh_token; store.set('dbx.refresh', dbx.refresh); }
+    return dbx.access;
+  }
+  // (Dropbox's page, in Word's dialog: its code back, for this verifier.)
+  function dbxDialog(url) {
+    return new Promise((ok, no) => {
+      const got = text => { let m = {}; try { m = typeof text === 'string' ? JSON.parse(text) : text; } catch (e) { m = {}; } ok(m); };
+      if (S.inWord && window.Office && Office.context && Office.context.ui && Office.context.ui.displayDialogAsync) {
+        Office.context.ui.displayDialogAsync(url, { height: 70, width: 40, promptBeforeOpen: false }, res => {
+          if (res.status !== Office.AsyncResultStatus.Succeeded) { no(new Error('Word didn\u2019t open Dropbox\u2019s sign-in (' + ((res.error && res.error.message) || 'no reason given') + ').')); return; }
+          const d = res.value;
+          d.addEventHandler(Office.EventType.DialogMessageReceived, ev => { try { d.close(); } catch (e) { /* closed */ } got(ev.message); });
+          d.addEventHandler(Office.EventType.DialogEventReceived, () => no(new Error('Sign-in was closed.')));
+        });
+        return;
+      }
+      // (Outside Word: a window, which posts the code back.)
+      const w = window.open(url, 'llDropbox', 'width=520,height=680');
+      if (!w) { no(new Error('The sign-in window was blocked.')); return; }
+      const onMsg = ev => { if (ev.origin !== location.origin || !ev.data || !ev.data.llDropbox) return; window.removeEventListener('message', onMsg); clearInterval(shut); got(ev.data.llDropbox); };
+      const shut = setInterval(() => { if (w.closed) { clearInterval(shut); window.removeEventListener('message', onMsg); no(new Error('Sign-in was closed.')); } }, 800);
+      window.addEventListener('message', onMsg);
+    });
+  }
+  async function dbxSignIn() {
+    if (dbx.access && dbx.exp > Date.now()) return dbx.access;
+    if (dbx.refresh) {
+      try { return await dbxToken({ grant_type: 'refresh_token', refresh_token: dbx.refresh }); } catch (e) { if (dbx.refresh) throw e; }
+    }
+    // (Only straight after a tap: Word's dialog, or a window, needs one.)
+    if (Date.now() - tappedAt > 8000) throw Object.assign(new Error('Sign in with Dropbox to use your library.'), { signIn: true });
+    const verifier = b64url(crypto.getRandomValues(new Uint8Array(48))), state = b64url(crypto.getRandomValues(new Uint8Array(12)));
+    const challenge = b64url(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)));
+    const m = await dbxDialog(DBX_PAGE + '?' + new URLSearchParams({ challenge, state }));
+    if (m.error || !m.code) throw new Error(m.error ? 'Dropbox didn\u2019t sign you in (' + m.error + ').' : 'Sign-in didn\u2019t finish.');
+    if (m.state !== state) throw new Error('Sign-in didn\u2019t finish (it came back for another sign-in). Try again.');
+    await dbxToken({ code: m.code, grant_type: 'authorization_code', code_verifier: verifier, redirect_uri: DBX_PAGE });
+    // (Who, for the menu; a team's shared space is seen only with its root
+    // named in each request.)
+    try {
+      const j = await (await fetch(DBX_API + 'users/get_current_account', { method: 'POST', headers: { Authorization: 'Bearer ' + dbx.access, 'Content-Type': 'application/json' }, body: 'null' })).json();
+      if (j.email) store.set('email', j.email);
+      const ri = j.root_info || {};
+      dbx.root = ri.root_namespace_id && ri.root_namespace_id !== ri.home_namespace_id ? ri.root_namespace_id : null;
+      store.set('dbx.root', dbx.root);
+    } catch (e) { /* only for the menu, and a team's folders */ }
+    return dbx.access;
+  }
+  // An authorised request to Dropbox: any answer given back (a 401 tried
+  // once more with a new sign-in, 429s waited out); one that can't reach
+  // Dropbox throws, with .offline (as store-dropbox.js expects).
+  async function dropbox(url, init = {}) {
+    const go = async t => {
+      const headers = Object.assign({}, init.headers, { Authorization: 'Bearer ' + t });
+      if (dbx.root) headers['Dropbox-API-Path-Root'] = JSON.stringify({ '.tag': 'root', root: dbx.root });
+      try { return await fetch(url, Object.assign({}, init, { headers })); } catch (e) { throw Object.assign(new Error(navigator.onLine ? 'Dropbox can\u2019t be reached just now.' : 'You\u2019re offline.'), { offline: true }); }
+    };
+    for (let tries = 0; ; tries++) {
+      let r = await go(await dbxSignIn());
+      if (r.status === 401) { dbx.access = null; store.set('dbx.access', null); r = await go(await dbxSignIn()); }
+      if (r.status === 429 && tries < 4) { await new Promise(done => setTimeout(done, Math.min(60, +r.headers.get('Retry-After') || 2 ** tries) * 1000)); continue; }
+      return r;
+    }
+  }
+  async function dbxRpc(name, arg) {
+    const r = await dropbox(DBX_API + name, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(arg) });
+    if (r.status === 409) return null;
+    if (!r.ok) throw new Error('Dropbox answered ' + r.status + '.');
+    return r.json();
+  }
+  async function dbxBytes(path) {
+    const r = await dropbox(DBX_CONTENT + 'files/download', { method: 'POST', headers: { 'Dropbox-API-Arg': JSON.stringify({ path }).replace(/[\u007f-\uffff]/g, c => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0')) } });
+    if (!r.ok) throw new Error(r.status === 409 ? 'Dropbox can\u2019t find that file any more.' : 'Dropbox answered ' + r.status + '.');
+    return r.arrayBuffer();
+  }
+
   async function signIn(prompt) {
     // (In Docs: the add-on's token, from its sidebar; not kept.)
     if (HOST === 'gdocs') {
       token = { value: await bridge('token'), exp: Date.now() + 45 * 60000 };
       return token;
     }
+    if (!provider) throw Object.assign(new Error(''), { choose: true });
+    if (isDbx()) { await dbxSignIn(); return { value: dbx.access, exp: dbx.exp }; }
     if (!access) throw Object.assign(new Error(''), { choose: true });
     await loadGis();
     return new Promise((ok, no) => {
@@ -114,6 +218,15 @@
 
   /* ---- the library: library.json.gz in My Drive's LibLande folder */
   async function findLibrary() {
+    // (Dropbox: the same folder, at its top: Linden, or Linden for one
+    // made before November 2026.)
+    if (isDbx()) {
+      for (const name of ['Linden', 'LibLande']) {   // keep-name: the folder in Dropbox
+        const md = await dbxRpc('files/get_metadata', { path: '/' + name + '/library.json.gz' });
+        if (md && md.id) return { id: md.id, modifiedTime: md.rev };
+      }
+      throw new Error('No library in your Dropbox (its Linden folder, or the LibLande folder for one made before November 2026).');
+    }
     const folders = (await (await drive('files?q=' + encodeURIComponent("(name = 'Linden' or name = 'LibLande') and 'root' in parents and mimeType = 'application/vnd.google-apps.folder' and trashed = false") + '&fields=files(id)')).json()).files || [];   // keep-name: the folder in Drive
     for (const f of folders) {
       const lib = ((await (await drive('files?q=' + encodeURIComponent("name = 'library.json.gz' and " + q(f.id) + ' in parents and trashed = false') + '&fields=files(id,modifiedTime)')).json()).files || [])[0];
@@ -126,7 +239,7 @@
     const lib = await findLibrary();
     const have = store.get('libStamp', null);
     if (!force && have === lib.modifiedTime && S.entries.length) return false;
-    const buf = await (await drive('files/' + encodeURIComponent(lib.id) + '?alt=media')).arrayBuffer();
+    const buf = isDbx() ? await dbxBytes(lib.id) : await (await drive('files/' + encodeURIComponent(lib.id) + '?alt=media')).arrayBuffer();
     const data = await gunzip(buf);
     useLibrary(data);
     store.set('libStamp', lib.modifiedTime);
@@ -134,6 +247,7 @@
     return true;
   }
   async function whoAmI() {
+    if (isDbx()) { paintAccount(); return; }
     try {
       const u = (await (await drive('about?fields=user(emailAddress)')).json()).user;
       if (u && u.emailAddress) store.set('email', u.emailAddress);
@@ -1511,11 +1625,11 @@
   }
   async function marksOf(fl) {
     let stamp = '';
-    try { stamp = (await (await drive('files/' + encodeURIComponent(fl.id) + '?fields=modifiedTime')).json()).modifiedTime || ''; } catch (e) { /* offline: what's kept */ }
+    try { stamp = isDbx() ? ((await dbxRpc('files/get_metadata', { path: fl.id })) || {}).rev || '' : (await (await drive('files/' + encodeURIComponent(fl.id) + '?fields=modifiedTime')).json()).modifiedTime || ''; } catch (e) { /* offline: what's kept */ }
     let r = NOTE.marks.get(fl.id) || await idb.getIn('marks', fl.id);
     if (r && (!stamp || r.stamp === stamp)) { NOTE.marks.set(fl.id, r); return r; }
     const lib = await loadPdfJs();
-    const data = new Uint8Array(await (await drive('files/' + encodeURIComponent(fl.id) + '?alt=media')).arrayBuffer());
+    const data = new Uint8Array(isDbx() ? await dbxBytes(fl.id) : await (await drive('files/' + encodeURIComponent(fl.id) + '?alt=media')).arrayBuffer());
     const task = lib.getDocument({ data, cMapUrl: new URL('../vendor/pdf.js/6.5.438/cmaps/', location.href).href, cMapPacked: true });
     const doc = await task.promise;
     try {
@@ -1877,7 +1991,7 @@
   function loadEdits() {
     return editsReady || (editsReady = (async () => {
       window.LIBLANDE_BUILD_WORKER = false;
-      for (const f of ['../build.js', '../builder.js', '../edits.js']) {
+      for (const f of ['../build.js', '../builder.js', '../edits.js'].concat(isDbx() ? ['../store-dropbox.js'] : [])) {
         await new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = f + '?v=' + encodeURIComponent(VERSION); sc.onload = ok; sc.onerror = () => no(new Error('Linden\u2019s editing code didn\u2019t load. Are you online?')); document.head.appendChild(sc); });
       }
       const io = async (path, opts, base) => {
@@ -1890,8 +2004,8 @@
         }
         return r;
       };
-      const builder = window.makeLiblandeBuilder({ drive: io, reconcile: async () => {} });
-      return window.makeLiblandeEdits({ drive: io, builder, getToken: async force => { if (force || !tokenOk()) await signIn(''); return token.value; } });
+      const builder = window.makeLiblandeBuilder(Object.assign({ drive: io, reconcile: async () => {} }, isDbx() ? { storage: window.makeLiblandeDropboxStorage(dropbox) } : {}));
+      return window.makeLiblandeEdits({ drive: io, builder, getToken: async force => { if (isDbx()) { if (force) { dbx.access = null; } return dbxSignIn(); } if (force || !tokenOk()) await signIn(''); return token.value; } });
     })().catch(e => { editsReady = null; throw e; }));
   }
   const pad2 = n => String(n).padStart(2, '0');
@@ -2113,7 +2227,7 @@
     $('acct').hidden = !email && !tokenOk();
     $('acct').textContent = (email[0] || '?').toUpperCase();
     $('acct').title = email;
-    $('menuWho').textContent = (email || 'Signed in') + (access === 'limited' ? ' \u00b7 limited access' : '');
+    $('menuWho').textContent = (email || 'Signed in') + (isDbx() ? ' \u00b7 Dropbox' : access === 'limited' ? ' \u00b7 limited access' : '');
   }
   function paintOffline() { $('offline').hidden = navigator.onLine; }
   // Linden, or a link into it: "#add=<what to look for>" opens Add with
@@ -2134,8 +2248,19 @@
       readZotero();
     } catch (e) {
       if (S.entries.length) { view('vMain'); showErr('citeErr', e.message); }
-      else { view('vSignin'); $('signinNote').textContent = e.message; $('signinPick').hidden = !!access; $('signin').hidden = !access; }
+      else signinView(e.message);
     }
+  }
+
+  // The sign-in screen: first where the library is (in Word); then
+  // Google's access, or Dropbox's sign-in.
+  function signinView(note) {
+    view('vSignin');
+    $('signinNote').textContent = note || '';
+    $('signinWhere').hidden = !!provider;
+    $('signinPick').hidden = !provider || isDbx() || !!access;
+    $('signin').hidden = !provider || (!isDbx() && !access);
+    $('signinLead').textContent = !provider ? 'Sign in to use your library. Where is it?' : 'Sign in to ' + (isDbx() ? 'Dropbox' : 'Google') + ' to use your library.';
   }
 
   /* ---- wiring */
@@ -2278,7 +2403,13 @@
     $('plainAskBtn').addEventListener('click', () => { $('plainAsk').hidden = false; });
     $('plainNo').addEventListener('click', () => { $('plainAsk').hidden = true; });
     $('plainYes').addEventListener('click', convertPlain);
-    $('signin').addEventListener('click', () => reload(false));
+    $('signin').addEventListener('click', () => { tappedAt = Date.now(); reload(false); });
+    document.querySelectorAll('[data-where]').forEach(b => b.addEventListener('click', () => {
+      provider = b.dataset.where;
+      store.set('provider', provider);
+      tappedAt = Date.now();
+      reload(false);
+    }));
     // (The first sign-in: full or limited access, as chosen in Linden.)
     document.querySelectorAll('[data-access]').forEach(b => b.addEventListener('click', () => {
       access = b.dataset.access;
@@ -2312,13 +2443,17 @@
     $('mOut').addEventListener('click', async () => {
       $('menu').hidden = true;
       try { if (token && window.google && google.accounts) google.accounts.oauth2.revoke(token.value, () => {}); } catch (e) { /* gone anyway */ }
+      // (Dropbox: its sign-in given back.)
+      if (dbx.access) { try { await fetch(DBX_API + 'auth/token/revoke', { method: 'POST', headers: { Authorization: 'Bearer ' + dbx.access } }); } catch (e) { /* gone anyway */ } }
+      ['access', 'exp', 'refresh', 'root'].forEach(k => { dbx[k] = null; store.set('dbx.' + k, null); });
+      provider = null; store.set('provider', null);
       token = null; store.set('token', null); store.set('email', null); store.set('libStamp', null);
       // (Whoever signs in next chooses full or limited access again.)
       access = null; store.set('access', null);
       await idb.clear();
       S.entries = []; S.byKey = new Map(); S.index = [];
       paintAccount();
-      view('vSignin');
+      signinView();
     });
     window.addEventListener('online', paintOffline);
     window.addEventListener('offline', paintOffline);
@@ -2352,7 +2487,7 @@
       refreshDocument().catch(() => {});
       if (tokenOk() && navigator.onLine) fetchLibrary(false).then(changed => { if (changed) { search(); refreshDocument().catch(() => {}); } }).catch(() => {});
     } else if (tokenOk()) reload(false);
-    else view('vSignin');
+    else signinView();
   }
 
   // In Word: Office.js says so. (Opened in a browser, as when testing,

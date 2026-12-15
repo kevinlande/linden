@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sign in with Dropbox</title>
+<style>
+body { margin: 0; font: 13px/1.45 -apple-system, system-ui, sans-serif; color: #1b2321; }
+@media (prefers-color-scheme: dark) { body { background: #151a19; color: #e4e9e7; } }
+p { margin: 16px; }
+</style>
+<script src="https://appsforoffice.microsoft.com/lib/1/hosted/office.js"></script>
+</head>
+<body>
+<p id="say">Going to Dropbox&#x2026;</p>
+<script>
+// Linden for Word: signing in to Dropbox, in Word's dialog
+// (Office.context.ui.displayDialogAsync), as the panel can't go to
+// Dropbox's page itself. Opened with the panel's challenge and state; goes
+// to Dropbox, which comes back here with a code; the code is handed to the
+// panel (messageParent; or, opened as a window outside Word, postMessage),
+// which trades it for the sign-in with its own verifier.
+(function () {
+  'use strict';
+  var KEY = 'zbliw00bvrvh5du';
+  var HERE = location.origin + location.pathname;
+  var q = new URLSearchParams(location.search);
+  var say = function (t) { document.getElementById('say').textContent = t; };
+  var send = function (m) {
+    var text = JSON.stringify(m);
+    try { if (window.Office && Office.context && Office.context.ui && Office.context.ui.messageParent) { Office.context.ui.messageParent(text); return; } } catch (e) { /* not in Word */ }
+    try { if (window.opener) { window.opener.postMessage({ llDropbox: m }, location.origin); setTimeout(function () { window.close(); }, 300); } } catch (e) { /* gone */ }
+  };
+  var done = function (m) {
+    if (window.Office && Office.onReady) Office.onReady(function () { send(m); });
+    else send(m);
+  };
+  if (q.get('code') || q.get('error')) {
+    say(q.get('code') ? 'Signed in. Going back to Word…' : 'Dropbox didn’t sign you in.');
+    done({ code: q.get('code') || '', state: q.get('state') || '', error: q.get('error_description') || q.get('error') || '' });
+    return;
+  }
+  var challenge = q.get('challenge'), state = q.get('state');
+  if (!challenge || !state) { say('This page is opened by Linden for Word.'); return; }
+  location.replace('https://www.dropbox.com/oauth2/authorize?' + new URLSearchParams({
+    client_id: KEY, response_type: 'code', code_challenge: challenge, code_challenge_method: 'S256',
+    redirect_uri: HERE, token_access_type: 'offline', state: state,
+  }));
+})();
+</script>
+</body>
+</html>

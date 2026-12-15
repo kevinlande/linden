@@ -231,7 +231,7 @@ if (/[?&]host=gdocs\b/.test(location.search)) document.documentElement.classList
 </header>
 
 <div class="view" id="vSignin" hidden>
-  <div class="body"><div class="empty">Sign in to Google to use your library.<br><button class="btn primary" id="signin" type="button">Sign in</button><span id="signinPick" hidden><br>With the access you chose in Linden:<br><button class="btn primary" data-access="limited" type="button">Limited access</button> <button class="btn" data-access="full" type="button">Full access</button></span><div class="note" id="signinNote" style="margin-top:10px"></div></div></div>
+  <div class="body"><div class="empty"><span id="signinLead">Sign in to Google to use your library.</span><br><span id="signinWhere" hidden><button class="btn primary" data-where="google" type="button">Google Drive</button> <button class="btn" data-where="dropbox" type="button">Dropbox</button></span><button class="btn primary" id="signin" type="button">Sign in</button><span id="signinPick" hidden><br>With the access you chose in Linden:<br><button class="btn primary" data-access="limited" type="button">Limited access</button> <button class="btn" data-access="full" type="button">Full access</button></span><div class="note" id="signinNote" style="margin-top:10px"></div></div></div>
 </div>
 
 <div class="view" id="vMain" hidden>
@@ -349,11 +349,11 @@ const NP_OA = 'https://api.openalex.org';
 const npFetch = (u, o) => fetch(u, o);
 const npDoi = d => String(d || '').trim().replace(/^https?:\/\/(dx\.)?doi\.org\//i, '').replace(/^doi:\s*/i, '').toLowerCase();
 </script>
-<script src="../app/apa.js?v=2026-12-15.04"></script>
-<script src="../app/csl.js?v=2026-12-15.04"></script>
-<script src="../app/marks.js?v=2026-12-15.04"></script>
-<script src="../app/titlesearch.js?v=2026-12-15.04"></script>
-<script src="../app/typed.js?v=2026-12-15.04"></script>
-<script src="../lookup.js?v=2026-12-15.04"></script>
-<script src="engine.js?v=2026-12-15.04"></script>
-<script src="panel.js?v=2026-12-15.04"></script>
+<script src="../app/apa.js?v=2026-12-15.05"></script>
+<script src="../app/csl.js?v=2026-12-15.05"></script>
+<script src="../app/marks.js?v=2026-12-15.05"></script>
+<script src="../app/titlesearch.js?v=2026-12-15.05"></script>
+<script src="../app/typed.js?v=2026-12-15.05"></script>
+<script src="../lookup.js?v=2026-12-15.05"></script>
+<script src="engine.js?v=2026-12-15.05"></script>
+<script src="panel.js?v=2026-12-15.05"></script>
