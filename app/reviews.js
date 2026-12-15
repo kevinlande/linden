@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reviews.js'] = '2026-12-15.02';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reviews.js'] = '2026-12-15.03';
 /* ------------------------------------------------------------ Reviews */
 // See docs/reviews-plan.md. A third side of the switch (Reader | Library
 // | Reviews), there when Settings > Reviews is on. Each draft is kept in
@@ -1720,7 +1720,7 @@ function rvAddSetFile(file) {
   const form = wrap.querySelector('form'), box = wrap.querySelector('.rv-add-file');
   box.innerHTML = file
     ? ICON.doc + '<span class="rv-add-fn">' + esc(file.name || 'Draft.pdf') + '</span><button type="button" class="btn quiet" data-rva-pick>Change\u2026</button>'
-    : '<button type="button" class="btn" data-rva-pick>' + ICON.doc + '<span>Choose a PDF\u2026</span></button>' + (gs ? '<button type="button" class="btn" data-rva-drive>' + ICON.drive + '<span>From Google Drive\u2026</span></button>' : '') + '<span class="rv-add-or">or drop one here; or add it without one</span>';
+    : '<button type="button" class="btn" data-rva-pick>' + ICON.doc + '<span>Choose a PDF\u2026</span></button>' + (gs && dbxKind() !== 'dropbox' ? '<button type="button" class="btn" data-rva-drive>' + ICON.drive + '<span>From Google Drive\u2026</span></button>' : '') + '<span class="rv-add-or">or drop one here; or add it without one</span>';
   if (!file) return;
   if (!RVA.after && (!form.title.value.trim() || form.title.value === RVA.auto)) form.title.value = RVA.auto = rvTitleOf(file.name);
   loadPdfLib().then(P => file.arrayBuffer().then(b => P.PDFDocument.load(b, { ignoreEncryption: true, updateMetadata: false }))).then(doc => {
@@ -1830,7 +1830,7 @@ function rvAddMenu(btn) {
   if (RVM.el && RVM.el.id === 'rvAddMenu') { rvMenuClose(); return; }
   rvMenu('rvAddMenu', 'Add a draft', [{ head: 'Add a draft' },
     { k: 'file', icon: ICON.doc, title: 'From this device\u2026', sub: 'A PDF here, then its details' }]
-    .concat(gs ? [{ k: 'drive', icon: ICON.drive, title: 'From Google Drive\u2026', sub: 'A copy of a PDF in your Drive' }] : [])
+    .concat(gs && dbxKind() !== 'dropbox' ? [{ k: 'drive', icon: ICON.drive, title: 'From Google Drive\u2026', sub: 'A copy of a PDF in your Drive' }] : [])
     .concat([{ k: 'none', icon: ICON.plus, title: 'Without a PDF', sub: 'Its details only; attach its PDF later' }]),
     btn, k => { if (k === 'file') { RVA.attach = null; $('#rvFile').click(); } else if (k === 'drive') rvFromDrive(); else rvAddSheet(null); }, { btn, alignRight: true });
 }
@@ -2320,7 +2320,7 @@ function rvRefMenu(x, r, at) {
   const items = [{ head: r.label }]
     .concat(r.fileId ? [{ k: 'read', icon: ICON.read, title: 'Read', sub: 'Beside the manuscript' }] : [])
     .concat(r.text ? [{ k: 'letter', icon: ICON.plus, title: 'Add to the letter', sub: 'At its end, under the referee\u2019s name' }, { k: 'edit', icon: ICON.pencil, title: 'Change the text\u2026' }] : [])
-    .concat(!rvRefIn(r) ? [{ k: 'dev', icon: ICON.doc, title: 'From this device\u2026' }].concat(gs ? [{ k: 'drive', icon: ICON.drive, title: 'From Google Drive\u2026' }] : []).concat([{ k: 'paste', icon: ICON.paste, title: 'Paste the report\u2026' }]) : [])
+    .concat(!rvRefIn(r) ? [{ k: 'dev', icon: ICON.doc, title: 'From this device\u2026' }].concat(gs && dbxKind() !== 'dropbox' ? [{ k: 'drive', icon: ICON.drive, title: 'From Google Drive\u2026' }] : []).concat([{ k: 'paste', icon: ICON.paste, title: 'Paste the report\u2026' }]) : [])
     .concat([{ k: 'rename', icon: ICON.pencil, title: 'Rename\u2026' }, { head: '' }, { k: 'remove', icon: ICON.trash, title: 'Remove', danger: true }]);
   rvMenu('rpRefMenu', r.label, items, at, k => {
     const y = RV.items[x.id], s = y && (y.referees || []).find(z => z.id === r.id);
@@ -2337,7 +2337,7 @@ function rvRefMenu(x, r, at) {
 function rvRefAddMenu(x, btn) {
   const r = rvRefNext(x);
   rvMenu('rpRefAdd', 'Add a referee\u2019s report', [{ head: r.label }, { k: 'dev', icon: ICON.doc, title: 'From this device\u2026' }]
-    .concat(gs ? [{ k: 'drive', icon: ICON.drive, title: 'From Google Drive\u2026' }] : [])
+    .concat(gs && dbxKind() !== 'dropbox' ? [{ k: 'drive', icon: ICON.drive, title: 'From Google Drive\u2026' }] : [])
     .concat([{ k: 'paste', icon: ICON.paste, title: 'Paste the report\u2026', sub: 'From an email or the journal\u2019s site' }, { k: 'wait', icon: ICON.clock, title: 'Not in yet', sub: 'Counted, to add the report when it comes' }]),
     btn, k => {
       const y = RV.items[x.id];

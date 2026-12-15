@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/citecheck.js'] = '2026-12-15.02';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/citecheck.js'] = '2026-12-15.03';
 /* ------------------------------------------------------------ manuscript check */
 // A manuscript's citations checked: a Google Doc, or a Word file from Google
 // Drive or this device, read (never changed). Each APA author-date citation
@@ -281,8 +281,8 @@ async function msDocx(bytes, name) {
 async function msFromFile(file) {
   if (/\.docx$/i.test(file.name)) return msDocx(new Uint8Array(await file.arrayBuffer()), file.name);
   if (/\.(txt|md|text)$/i.test(file.name)) return { name: file.name, paras: (await file.text()).split(/\r?\n/) };
-  if (/\.doc$/i.test(file.name)) throw new Error('An older Word file (.doc) can’t be read from this device. Save it as .docx (in Word: File › Save As), or put it in Google Drive and paste its link.');
-  throw new Error('Choose a Word file (.docx), or paste the link to a Google Doc.');
+  if (/\.doc$/i.test(file.name)) throw new Error('An older Word file (.doc) can’t be read from this device. Save it as .docx (in Word: File › Save As)' + (dbxKind() === 'dropbox' ? '.' : ', or put it in Google Drive and paste its link.'));
+  throw new Error(dbxKind() === 'dropbox' ? 'Choose a Word file (.docx).' : 'Choose a Word file (.docx), or paste the link to a Google Doc.');
 }
 // A file's id from its Google Docs or Drive link (or the id itself).
 function msDriveId(link) {
@@ -375,12 +375,14 @@ const msFileRow = (x, sub) => `<button type="button" class="ms-file" data-ms-ope
   `<span class="ms-fname">${esc(x.name)}</span><span class="ms-fsub">${sub}</span></button>`;
 function openMsCheck() {
   sheet = { mode: 'mscheck' };
-  const recent = MS.recent.filter(x => x.id);
+  // (Google Drive's files, and those checked from it: not with Dropbox,
+  // whose files are on the device through its app.)
+  const drive = gs && dbxKind() !== 'dropbox', recent = MS.recent.filter(x => x.id);
   showSheet(`<h2>Cite Check</h2>` +
     `<p class="sheet-note">Linden reads the manuscript, without changing it: every citation should have its reference, and every reference a citation.</p>` +
-    (gs && recent.length ? `<div class="ms-group"><div class="ms-gh">${ICON.history}Checked lately</div>` +
+    (drive && recent.length ? `<div class="ms-group"><div class="ms-gh">${ICON.history}Checked lately</div>` +
       recent.map(x => msFileRow(x, msAgo(x.at) + (x.todo ? ` · <b class="ms-todo">${x.todo} to fix</b>` : ' · all in order'))).join('') + `</div>` : '') +
-    (gs ? `<div class="ms-group"><div class="ms-gh">${ICON.folder}In your Google Drive</div>` +
+    (drive ? `<div class="ms-group"><div class="ms-gh">${ICON.folder}In your Google Drive</div>` +
       `<div class="ms-link">${ICON.search}<input id="msFind" type="search" placeholder="Search by name, or paste a link" autocapitalize="off" autocorrect="off" spellcheck="false"></div>` +
       `<div id="msDrive" class="ms-drive"><p class="ms-dim">Loading…</p></div></div>` : '') +
     `<div class="ms-group"><div class="ms-gh">${ICON.doc}On this device</div>` +
@@ -392,7 +394,7 @@ function openMsCheck() {
     $('#msFileName').textContent = f ? f.name : 'Choose a Word file (.docx)…';
     if (f) runMsCheck();
   });
-  if (!gs) { $('#sheetSave').hidden = true; return; }
+  if (!drive) { $('#sheetSave').hidden = true; return; }
   // The Drive list: the latest first, then as you type (a link pasted is
   // checked with Check).
   const list = async q => {

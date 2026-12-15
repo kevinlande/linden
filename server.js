@@ -17,7 +17,7 @@
   window.LIBLANDE_PAGES = true;
   // (Which version each part of the app is from: index.html checks they
   // match. build.py fills it in.)
-  (window.LIBLANDE_PARTS = window.LIBLANDE_PARTS || {}).server = '2026-12-15.02';
+  (window.LIBLANDE_PARTS = window.LIBLANDE_PARTS || {}).server = '2026-12-15.03';
   const CLIENT_ID = '789682218462-98mjugngb46ttd01ucp9dcj71ufspjgn.apps.googleusercontent.com';
   // Google Drive, in one of two ways (docs/drive-file-plan.md):
   // full: all of Drive (your .bib, papers and LibLande folder wherever
@@ -944,7 +944,10 @@
       // (Left out when not wanted: null.)
       if (req.bib != null) await builder.writeFile(folder.id, 'references.bib', req.bib, 'text/plain');
       if (req.rtf != null) await builder.writeFile(folder.id, 'references.rtf', req.rtf, 'application/rtf');
-      return { folderId: folder.id, url: 'https://drive.google.com/drive/folders/' + folder.id, name, token: await getToken() };
+      // (Dropbox's page for a folder is by its path.)
+      const url = isDropbox() ? 'https://www.dropbox.com/home' + String(folder.pathLower || '').split('/').map(encodeURIComponent).join('/')
+        : 'https://drive.google.com/drive/folders/' + folder.id;
+      return { folderId: folder.id, url, name, token: await getToken() };
     },
     // Where a new publication's PDF is uploaded: LibLande/Inbox/Papers.
     // (The .bib starts downloading meanwhile, for the change that follows.)

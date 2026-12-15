@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/editing.js'] = '2026-12-15.02';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/editing.js'] = '2026-12-15.03';
 /* ------------------------------------------------------------ add and edit */
 const TYPE_FIELDS = {
   article: ['journal', 'volume', 'number', 'pages'],
@@ -1649,7 +1649,7 @@ function selectionHTML() {
   return (side ? `<div class="d-two">` : '') + `<div class="d-inner"><div class="d-kicker"><span class="d-type">Selection</span></div>` +
     `<h1 class="d-title">${n} publication${n === 1 ? '' : 's'} selected</h1>` +
     `<p class="d-venue">${withPdf} of them ${withPdf === 1 ? 'has' : 'have'} a PDF in ${STORE_NAME()}.</p>` +
-    `<div class="actions sel-acts">` + (gs ? `<button type="button" class="btn primary" data-export title="Share: to Google Drive, this device, or another app">${ICON.share}<span>Share</span></button>` : '') +
+    `<div class="actions sel-acts">` + (gs ? `<button type="button" class="btn primary" data-export title="Share: to ${STORE_NAME()}, this device, or another app">${ICON.share}<span>Share</span></button>` : '') +
     (gs && n >= 2 && list.every(x => !x.ib) ? `<button type="button" class="btn" data-join title="Join as versions of one" aria-label="Join as versions of one">${JOIN_ICON}<span>Join</span></button>` : '') +
     (gs ? `<button type="button" class="btn" data-bulk title="Keywords and groups" aria-label="Keywords and groups">${ICON.tag}<span>Keywords</span></button>` +
       `<button type="button" class="btn" data-bulk-rl title="Add to reading list" aria-label="Add to reading list">${ICON.bookmark}<span>Reading list</span></button>` : '') +
@@ -2411,6 +2411,7 @@ function exportDefaultName() {
 // The choices as tiles: an icon, a name, and a line under it.
 const EXP_ICON = {
   drive: '<svg class="i" viewBox="0 0 24 24"><path d="M8.5 4h7l6 10.5-3.5 6h-12L2.5 14.5z"/><path d="M8.5 4l6.5 10.5h6.5"/><path d="M6 20.5l6.2-10.6"/></svg>',
+  dropbox: '<svg class="i" viewBox="0 0 24 24"><path d="M7 3.5l5 3.2-5 3.2-5-3.2z"/><path d="M17 3.5l5 3.2-5 3.2-5-3.2z"/><path d="M7 9.9l5 3.2-5 3.2-5-3.2z"/><path d="M17 9.9l5 3.2-5 3.2-5-3.2z"/><path d="M7 17.4l5 3.1 5-3.1"/></svg>',
   marked: '<svg class="i" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M8 12.5h8" stroke-width="3.2" opacity=".45"/><path d="M8 17h5"/></svg>',
   none: '<svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M6 18L18 6"/></svg>',
 };
@@ -2427,7 +2428,7 @@ function openExport(dest) {
   showSheet(`<h2>Share ${n} publication${n === 1 ? '' : 's'}</h2>` +
     `<p class="exp-what" id="expWhat"></p>` +
     `<fieldset class="fld grp-fieldset"><legend>To</legend><div class="exp-tiles">` +
-    expTile('expDest', 'drive', EXP_ICON.drive, 'Google Drive', 'A new folder in ' + DRIVE_DIR.name + ' \u203a Exports', !share) +
+    expTile('expDest', 'drive', dbxKind() === 'dropbox' ? EXP_ICON.dropbox : EXP_ICON.drive, STORE_NAME(), 'A new folder in ' + DRIVE_DIR.name + ' \u203a Exports', !share) +
     expTile('expDest', 'device', ICON.download, 'This device', coarseMQ.matches ? 'Save to Files' : 'One .zip file', false) +
     (navigator.canShare ? expTile('expDest', 'share', ICON.share, 'Another app', 'Mail, Messages, AirDrop\u2026', share) : '') +
     `</div></fieldset>` +
@@ -2457,7 +2458,7 @@ function openExport(dest) {
 
 async function driveCopy(id, name, folderId, token) {
   const r = await FILES.copy(id, name, folderId, token);
-  if (!r.ok) throw new Error('Google Drive couldn\u2019t copy it (error ' + r.status + ')');
+  if (!r.ok) throw new Error(STORE_NAME() + ' couldn\u2019t copy it (error ' + r.status + ')');
 }
 
 async function runExport() {
@@ -2510,7 +2511,7 @@ async function runExport() {
     $('#sheetBody').insertAdjacentHTML('beforeend', `<div class="export-done"><p><b>Exported to ${esc(DRIVE_DIR.name)} \u203a Exports \u203a ${esc(res.name)}</b>: ` +
       exportWhat(!!docs, pdfs.length, ok, mode) + `.</p>` +
       (failed.length ? `<p class="warn">${failed.length} PDF${failed.length === 1 ? '' : 's'} couldn\u2019t be added: ${esc(failed.join('; '))}</p>` : '') +
-      `<a class="btn primary" href="${esc(res.url)}" target="_blank" rel="noopener">${ICON.drive}<span>Open the folder in Google Drive</span></a></div>`);
+      `<a class="btn primary" href="${esc(res.url)}" target="_blank" rel="noopener">${ICON.drive}<span>Open the folder in ${STORE_NAME()}</span></a></div>`);
     $('#sheetSave').hidden = true;
     $('#sheetCancel').textContent = 'Close';
     $('#sheetBody').querySelectorAll('input').forEach(i => { i.disabled = true; });
