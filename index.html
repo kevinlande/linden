@@ -266,6 +266,11 @@ try {
     <p>Linden forgets your sign-in here and removes the papers kept for reading offline. Nothing in <span id="signOutWhere">Google Drive</span> changes, and your other devices stay signed in.</p>
     <div class="ask-acts"><button type="button" class="btn" id="signOutNo">Cancel</button><button type="button" class="btn ask-danger" id="signOutYes">Sign out</button></div>
   </dialog>
+  <dialog class="ask-box" id="zotOffAsk" aria-labelledby="zotOffTitle">
+    <h2 id="zotOffTitle">Disconnect from Zotero?</h2>
+    <p id="zotOffText"></p>
+    <div class="ask-acts"><button type="button" class="btn" id="zotOffNo">Cancel</button><button type="button" class="btn ask-danger" id="zotOffYes">Disconnect</button></div>
+  </dialog>
   <form class="setup-card" id="setupForm" novalidate>
     <div class="set-top">
     <div class="sheet-head" id="setHead" hidden><button type="button" class="tb-btn sheet-x" id="setClose" hidden aria-label="Close" title="Close (Esc)"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button><h2>Settings</h2><button type="submit" class="btn primary sheet-go" id="setSave">Done</button></div>
@@ -379,6 +384,38 @@ try {
         </ol>
       </div>
       </section>
+      <section class="set-sec" id="zotSec" data-stab="ext" hidden><h3>Zotero</h3>
+      <div class="set-group">
+        <div id="zotOff">
+          <p class="hint">Keep a Zotero library matching your .bib: works you add or edit here reach Zotero. Nothing in Zotero is deleted.</p>
+          <div class="zot-acts"><button type="button" class="btn" id="zotConnect" aria-expanded="false" aria-controls="zotSteps">Connect to Zotero&#x2026;</button></div>
+          <div id="zotSteps" hidden>
+            <ol class="word-steps">
+              <li><a class="btn" id="zotMake" href="https://www.zotero.org/settings/keys/new" target="_blank" rel="noopener"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>Make a key at zotero.org</a>
+                <div class="zot-tick">Tick Allow library access and Allow write access, then Save Key.</div></li>
+              <li><b>Paste the key here.</b>
+                <div class="zot-key"><input id="zotKey" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="24 letters and digits" aria-label="Zotero key" aria-describedby="zotErr"><button type="button" class="btn" id="zotKeyGo" disabled>Connect</button></div></li>
+            </ol>
+            <div class="dup-note warn" id="zotErr" role="alert" hidden><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4l9 16H3z"/><path d="M12 10v4.5M12 17.2v.3"/></svg><span id="zotErrText"></span></div>
+            <div class="dup-note"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.5M12 7.6v.4"/></svg><span id="zotWhereText"></span></div>
+          </div>
+        </div>
+        <div id="zotOn" hidden>
+          <div class="set-files">
+            <div class="set-file"><span class="set-name">Connected as</span><span id="zotUser"></span></div>
+            <div class="set-file" id="zotLibRow" hidden><span class="set-name">Library</span><span id="zotLib"></span></div>
+            <div class="set-file"><span class="set-name">Key</span><span id="zotKeyWhere"></span></div>
+            <div class="set-file"><span class="set-name">Last synced</span><span id="zotLast"></span></div>
+          </div>
+          <p class="keep-prog" id="zotProg" role="status" tabindex="-1" hidden></p>
+          <div class="keep-meter" id="zotMeter" aria-hidden="true" hidden><i id="zotBar"></i></div>
+          <div id="zotPlan" hidden></div>
+          <div id="zotReport" hidden></div>
+          <div class="dup-note warn" id="zotOnErr" role="alert" hidden><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4l9 16H3z"/><path d="M12 10v4.5M12 17.2v.3"/></svg><span id="zotOnErrText"></span></div>
+          <div class="zot-acts" id="zotActs"><button type="button" class="btn" id="zotSync"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.3-4.5L4 8.5M4 4v4.5h4.5M4 13a8 8 0 0 0 14.3 4.5L20 15.5M20 20v-4.5h-4.5"/></svg>Sync now</button><button type="button" class="btn set-reset" id="zotOffBtn">Disconnect&#x2026;</button></div>
+        </div>
+      </div>
+      </section>
       <section class="set-sec" id="citeSec" data-stab="cite"><h3 class="tab-named">Citing</h3>
       <div class="set-group">
         <p class="hint">Now <b id="citeNow">APA 7th edition</b>. Used by Copy, Quote, the QR code, Export and Cite Check. Your .bib isn&#x2019;t changed.</p>
@@ -464,7 +501,7 @@ try {
     </div>
   </form>
 </div>
-<div class="loading" id="loading"><b>Linden</b><span>Starting up&#x2026;</span><small id="version">Version 2026-12-16.01</small></div>
+<div class="loading" id="loading"><b>Linden</b><span>Starting up&#x2026;</span><small id="version">Version 2026-12-16.02</small></div>
 <script>
 // Show any error that stops the page on the loading screen, including
 // syntax errors in the main script below; once the library is showing, in
@@ -479,7 +516,7 @@ try {
     if (l && !l.hidden) {
       l.innerHTML = '<b>The page hit an error</b><span></span><small></small>';
       l.querySelector('span').textContent = msg;
-      l.querySelector('small').textContent = 'Version 2026-12-16.01';
+      l.querySelector('small').textContent = 'Version 2026-12-16.02';
       return;
     }
     var bar = document.getElementById('errBar');
@@ -492,14 +529,14 @@ try {
       bar.addEventListener('click', function () { bar.remove(); });
       document.body.appendChild(bar);
     }
-    bar.firstChild.textContent = 'Linden hit an error (version 2026-12-16.01): ' + msg;
+    bar.firstChild.textContent = 'Linden hit an error (version 2026-12-16.02): ' + msg;
   }
   window.addEventListener('error', function (e) { report((e.message || 'Unknown error') + (e.lineno ? ' [line ' + e.lineno + ':' + (e.colno || 0) + ']' : '')); });
   window.addEventListener('unhandledrejection', function (e) { report((e.reason && e.reason.message) || String(e.reason)); });
 })();
 </script>
 
-<script id="appLoader" data-parts="app/files.js app/library.js app/apa.js app/csl.js app/marks.js app/reader.js app/save.js app/contents.js app/bookmarks.js app/pdflib.js app/editing.js app/cite.js app/notes.js app/citecheck.js app/newpapers.js app/ocr.js app/split.js app/outline.js app/findpdf.js app/titlesearch.js app/typed.js app/keywords.js app/chapters.js app/related.js app/marksindex.js app/inbox.js app/trash.js app/reviews.js app/citecard.js app/citein.js app/tour.js app/start.js">
+<script id="appLoader" data-parts="app/files.js app/library.js app/apa.js app/csl.js app/marks.js app/reader.js app/save.js app/contents.js app/bookmarks.js app/pdflib.js app/editing.js app/cite.js app/notes.js app/citecheck.js app/newpapers.js app/ocr.js app/split.js app/outline.js app/findpdf.js app/titlesearch.js app/typed.js app/keywords.js app/chapters.js app/related.js app/marksindex.js app/inbox.js app/trash.js app/reviews.js app/citecard.js app/citein.js app/tour.js app/zotero.js app/start.js">
 // The app's scripts (app/), fetched together and run joined as one script,
 // in one go, inside one function: so nothing else runs between them (a
 // timer one sets can't find the next not yet there), and their names stay

@@ -3294,6 +3294,34 @@ button.rel-title, a.rel-title { cursor: pointer; }
 .word-steps a { color: var(--accent); }
 .word-cmd { display: flex; gap: 8px; align-items: center; margin: 6px 0; }
 .word-cmd code { flex: 1; min-width: 0; overflow-wrap: anywhere; word-break: break-all; font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; }
+/* Settings > Extensions > Zotero (app/zotero.js; _test/mock-zotero.html): the steps to
+   connect (the Word steps), the rows as Account's, a sync's plan as a
+   sheet's list of works. */
+#zotSec .set-group { gap: 8px; }
+#zotSec .word-steps a.btn { color: var(--text); text-decoration: none; }
+.zot-tick { margin-top: 6px; }
+.word-steps b { color: var(--text); font-weight: 600; }
+.zot-key { display: flex; gap: 8px; align-items: center; margin-top: 6px; }
+.zot-key input { flex: 1; font-family: var(--mono); }
+.zot-key input[aria-invalid="true"] { border-color: var(--warn); }
+.zot-acts, .zot-go { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-top: 4px; }
+#zotOff .zot-acts { justify-content: flex-end; }
+#zotLast.zot-warn, #zotLast.zot-warn .linkish, .zot-m.zot-warn { color: var(--warn); }
+#zotLast .linkish { padding: 0; font-size: inherit; }
+#zotReport { display: grid; gap: 4px; margin-top: 4px; }
+#zotReport .zot-lh + .hint { margin: 0 0 4px; }
+.zot-sum { margin: 8px 0 0; font-size: 13.5px; line-height: 1.45; }
+#zotSec .btn:disabled { opacity: .5; cursor: default; }
+#zotSec .btn.busy:disabled { opacity: 1; }
+.zot-works { display: grid; }
+.zot-lh { padding: 10px 0 4px; font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.zot-w { display: grid; gap: 1px; padding: 5px 0; border-top: 1px solid var(--line); }
+.zot-t { font: 14.5px/1.35 var(--serif); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.zot-m { font-size: 12.5px; color: var(--muted); }
+.zot-works .linkish { justify-self: start; }
+@media (pointer: coarse) { .zot-works .linkish, .zot-go .linkish { min-height: 44px; } #zotLast .linkish { min-height: 44px; display: inline-flex; align-items: center; } }
+.zot-t.zot-ck { font-family: var(--mono); font-size: 12.5px; }
+#zotProg:focus, .zot-sum:focus { outline: none; }
 /* (The markup toolbar 44 points on an iPad; a phone's keeps to one row.) */
 @media (pointer: coarse) and (min-width: 700px) {
   .v-palette button, .v-palette.vertical button { width: 44px; height: 44px; }

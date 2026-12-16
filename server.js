@@ -17,7 +17,7 @@
   window.LIBLANDE_PAGES = true;
   // (Which version each part of the app is from: index.html checks they
   // match. build.py fills it in.)
-  (window.LIBLANDE_PARTS = window.LIBLANDE_PARTS || {}).server = '2026-12-16.01';
+  (window.LIBLANDE_PARTS = window.LIBLANDE_PARTS || {}).server = '2026-12-16.02';
   const CLIENT_ID = '789682218462-98mjugngb46ttd01ucp9dcj71ufspjgn.apps.googleusercontent.com';
   // Google Drive, in one of two ways (docs/drive-file-plan.md):
   // full: all of Drive (your .bib, papers and LibLande folder wherever
@@ -32,7 +32,7 @@
   const FOLDER = 'application/vnd.google-apps.folder';
   // As in Code.gs.
   const DATA_FOLDER = 'LibLande', LIBRARY_FILE = 'library.json.gz',   // keep-name: the folder in Drive
-    READING_FILE = 'reading-list.json', BACKUP_FOLDER = 'Backups', PDF_BACKUP_DAYS = 60;
+    READING_FILE = 'reading-list.json', BACKUP_FOLDER = 'Backups', PDF_BACKUP_DAYS = 60, ZOTERO_FILE = 'zotero.json';
   // Online: as the browser says, and as the page's check finds (a request
   // to Google answering: see REACH in library.js). The browser says it's
   // online on Wi-Fi with no internet.
@@ -781,6 +781,77 @@
       return { adopted: true, renamed: r.renamed };
     },
     async getPrefs() { prefsMemo = null; return loadPrefs(null); },
+    // Zotero (docs/zotero-plan.md; app/zotero.js): the key in
+    // settings.json (zotero: { key, userID, username, bibId, bibName },
+    // for every device), and what's linked in LibLande/zotero.json.
+    async getZotero() {
+      const s = await builder.settings(true);
+      const z = s && s.zotero;
+      if (!z || !z.key) return { connected: false };
+      const folder = await dataFolder();
+      const record = folder ? await builder.readJson(folder, ZOTERO_FILE) : null;
+      return { connected: true, key: z.key, user: { id: z.userID, name: z.username || '' }, bibName: z.bibName || '',
+        thisLibrary: !z.bibId || z.bibId === s.bibId, record: record && record.entries ? record : null };
+    },
+    // The key saved for the open library ({ key, userID, username }), or
+    // removed (null), and with it what was linked.
+    async setZoteroKey(z) {
+      let bibName = '';
+      if (z) { try { const w = await builder.look({}); bibName = w.bib ? w.bib.name : ''; } catch (e) { /* its name is a nicety */ } }
+      await builder.updateSettings(s => {
+        if (z) s.zotero = { key: String(z.key), userID: z.userID, username: z.username || '', bibId: s.bibId, bibName };
+        else delete s.zotero;
+      });
+      if (!z) {
+        const folder = await dataFolder();
+        if (folder && await fileIn(folder, ZOTERO_FILE)) await builder.writeFile(folder, ZOTERO_FILE, JSON.stringify({ v: 1, entries: {} }), 'application/json');
+      }
+      return { ok: true };
+    },
+    // base: the keys the sync started from; links another device made
+    // meanwhile (not among them, and not in this record) are kept.
+    async putZotero(record, base) {
+      const folder = await builder.dataFolder(true);
+      const now = Array.isArray(base) ? await builder.readJson(folder, ZOTERO_FILE) : null;
+      if (now && now.entries && record.entries) {
+        const had = new Set(base);
+        for (const k of Object.keys(now.entries)) if (!(k in record.entries) && !had.has(k)) record.entries[k] = now.entries[k];
+      }
+      delete record.lock;
+      await builder.writeFile(folder, ZOTERO_FILE, JSON.stringify(record), 'application/json');
+      return { ok: true };
+    },
+    // A device's turn to sync, taken in zotero.json (for 5 minutes, or
+    // until its putZotero), with the record as it is now; { busy: true }
+    // while another device has it.
+    async zoteroLock(device) {
+      const folder = await dataFolder();
+      const rec = folder ? await builder.readJson(folder, ZOTERO_FILE) : null;
+      if (!rec || !rec.entries) return { record: null };
+      const l = rec.lock;
+      if (l && l.device !== device && Date.now() - l.at < 5 * 60 * 1000) return { busy: true };
+      rec.lock = { device, at: Date.now() };
+      await builder.writeFile(folder, ZOTERO_FILE, JSON.stringify(rec), 'application/json');
+      delete rec.lock;
+      return { record: rec };
+    },
+    // The open library's works, read from its .bib, for a sync, with the
+    // .bib's stamp (which zoteroCheck compares).
+    async zoteroBib() {
+      const w = await builder.look({});
+      if (!w.configured) throw new Error('No library is set up.');
+      return { name: w.bib.name, stamp: w.bib.modifiedTime, entries: parseBib_(await builder.textAt(w.bib.id, w.bib.modifiedTime))[0] };
+    },
+    // Cheaply, before a sync on its own: connected, for the open library,
+    // and the .bib's stamp now.
+    async zoteroCheck() {
+      const s = await builder.settings(true);
+      const z = s && s.zotero;
+      if (!z || !z.key) return { connected: false };
+      const thisLibrary = !z.bibId || z.bibId === s.bibId;
+      const bib = thisLibrary ? await builder.meta(s.bibId, 'id,modifiedTime') : null;
+      return { connected: true, thisLibrary, bibStamp: bib ? bib.modifiedTime : null };
+    },
     // The PDFs' highlights, indexed for searching (LibLande/marks.json:
     // see marksindex.js): read whole; written as changes onto what's there.
     // The Inbox (LibLande/inbox.json: see inbox.js): read whole; written as

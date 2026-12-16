@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/tour.js'] = '2026-12-16.01';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/tour.js'] = '2026-12-16.02';
 /* -------------------------------------------------------------- features */
 // What Linden does, by area: each feature, what it's for, where to find
 // it, its icon (see featIcon), and other words it's found by (as "tag"
@@ -16,6 +16,7 @@ const FEATURES = [
     ['Your earlier folder', 'Used full access before? With limited access, give Linden the folder it made in your Drive before (its Linden or LibLande folder), and your settings, reading list and preferences come back.', 'Settings \u203a Library \u203a Google account \u203a Drive folder', 'path:M3.5 6.5h6l2 2h9v10h-17zM9 14l2 2 4-4', 'limited access adopt reading list settings missing second folder'],
     ['Add papers', 'With limited access: PDFs (and author folders) added since, by another app, are counted, and Linden offers to add them; choose them in Google\u2019s picker and they\u2019re linked.', 'Settings \u203a Library \u203a Add papers; the message when the library opens', 'path:M5.5 3.5h9l4 4v13h-13zM14.5 3.5v4h4M12 10.5v6M9 13.5h6', 'limited access link pdfs new folder grant'],
     ['From Zotero, or from nothing', 'Bring in a Zotero library: its BibTeX export, with its files, becomes a new library in your Google Drive or Dropbox, each PDF filed and linked. Or start with an empty one.', 'At setup; later, Settings \u203a Library \u203a Import from Zotero', 'path:M5 5.5h14L5 18.5h14', 'zotero import export new empty start'],
+    ['Zotero, kept matching', 'Keep a Zotero library matching your .bib: works you add or edit reach Zotero on their own, from any device. Nothing in Zotero is deleted.', 'Settings \u203a Extensions \u203a Zotero', 'path:M20 11a8 8 0 0 0-14.3-4.5L4 8.5M4 4v4.5h4.5M4 13a8 8 0 0 0 14.3 4.5L20 15.5M20 20v-4.5h-4.5', 'zotero sync copy mirror'],
     ['Sign out', 'Sign out of one device: its sign-in, settings, saved library and offline papers are forgotten there. Nothing in your library changes, and other devices stay signed in.', 'Settings \u203a Library', 'path:M14 4.5h4.5a1.5 1.5 0 0 1 1.5 1.5v12a1.5 1.5 0 0 1-1.5 1.5H14M10 8l-4 4 4 4M6 12h10', 'log out logout account switch account'],
     ['Install it', 'Add Linden to your Dock or Home Screen, to open it like an app.', 'Safari\u2019s Share menu: Add to Dock, or Add to Home Screen', 'path:M4.5 4.5h15v15h-15zM12 8v8M8 12h8', 'app web app home screen'],
     ['iPad and iPhone', 'Made for touch and the Apple Pencil: write with the Pencil, scroll with a finger.', '', 'path:M6.5 3h11a1.5 1.5 0 0 1 1.5 1.5v15a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 5 19.5v-15A1.5 1.5 0 0 1 6.5 3zM11 18h2', 'pencil touch mobile'],
