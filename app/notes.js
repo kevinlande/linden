@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/notes.js'] = '2026-12-15.08';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/notes.js'] = '2026-12-16.01';
 /* ------------------------------------------------------------ notes */
 // The details pane shows Details or Notes (a switch at its top, or Alt-N;
 // the choice kept). Notes has your notes, in a box you type in, formatted
@@ -96,7 +96,8 @@ function htmlToMd(root) {
     [...n.children].forEach(c => {
       if (isList(c)) { const m = listMd(c, depth + 1); if (m) out.push(m); return; }
       if (c.nodeName !== 'LI') return;
-      const own = tidy(inlList([...c.childNodes].filter(k => !isList(k)))).replace(/\n/g, ' ');
+      // (Its lines kept, each after the first indented under it.)
+      const own = tidy(inlList([...c.childNodes].filter(k => !isList(k)))).replace(/\n/g, '\n' + '    '.repeat(depth) + '   ');
       const kids = [...c.children].filter(isList).map(k => listMd(k, depth + 1)).filter(Boolean);
       if (!own && !kids.length) return;
       out.push('    '.repeat(depth) + (ord ? ++i + '. ' : '- ') + own);
@@ -141,6 +142,30 @@ function nvBlock(el) {
   const b = n && n.closest && n.closest('p,div,h3,h4,li,blockquote');
   return b && el.contains(b) && b !== el ? b : null;
 }
+// Heading: pressed again, a Subheading (small capitals, as a report's
+// "Main comments"); again, plain text.
+function nvHeading(el) {
+  const b = nvBlock(el), h = b && b.closest('h3, h4');
+  const now = h && el.contains(h) ? h.nodeName : '';
+  nvExec('formatBlock', now === 'H3' ? '<h4>' : now === 'H4' ? '<p>' : '<h3>');
+  nvHeadingShown();
+}
+// (The button says which the line is: H, a heading; h, a subheading.)
+function nvHeadingShown() {
+  const el = document.activeElement, ed = el && el.isContentEditable ? el.closest('[contenteditable="true"]') : null;
+  if (!ed) return;
+  const b = nvBlock(ed), h = b && b.closest('h3, h4'), lv = h && ed.contains(h) ? h.nodeName : '';
+  document.querySelectorAll('.nv-hl').forEach(m => {
+    const btn = m.closest('button'), bar = btn && btn.parentElement;
+    // (Only the toolbar of the box you're writing in.)
+    if (!bar || !bar.parentElement || !bar.parentElement.contains(ed)) return;
+    m.textContent = lv === 'H4' ? 'h' : 'H';
+    btn.classList.toggle('on', !!lv);
+    const t = lv === 'H3' ? 'Heading (again: Subheading)' : lv === 'H4' ? 'Subheading (again: plain text)' : 'Heading, then Subheading';
+    btn.title = t; btn.setAttribute('aria-label', t);
+  });
+}
+document.addEventListener('selectionchange', () => { if (document.querySelector('.nv-hl')) nvHeadingShown(); });
 function nvToggleBlock(el, tag) {
   const b = nvBlock(el), inside = b && (b.closest(tag) || null);
   // (Out of a quotation: outdented, as setting the line to a paragraph
@@ -157,7 +182,7 @@ function nvAutoFormat(el, ev) {
   let b = nvBlock(el);
   const loose = !b && el.textContent.trim() && getSelection().anchorNode && getSelection().anchorNode.parentNode === el;
   const t = (b ? b.textContent : loose ? getSelection().anchorNode.textContent : '').replace(/\u00a0/g, ' ');
-  if (!/^([-*]|1[.)]|#|>)$/.test(t)) return;
+  if (!/^([-*]|1[.)]|#|##|>)$/.test(t)) return;
   if (b && (!/^(P|DIV)$/.test(b.nodeName) || b.closest('li,blockquote'))) return;
   ev.preventDefault();
   if (!b) { nvExec('formatBlock', '<p>'); b = nvBlock(el); if (!b) return; }
@@ -168,6 +193,7 @@ function nvAutoFormat(el, ev) {
   if (t === '-' || t === '*') nvExec('insertUnorderedList');
   else if (/^1/.test(t)) nvExec('insertOrderedList');
   else if (t === '#') nvExec('formatBlock', '<h3>');
+  else if (t === '##') nvExec('formatBlock', '<h4>');
   else nvExec('formatBlock', '<blockquote>');
   nvEmpty(el);
   el.dispatchEvent(new Event('input'));
@@ -183,8 +209,10 @@ function noteEditor(el, md, changed, key) {
   el.addEventListener('beforeinput', ev => nvAutoFormat(el, ev));
   el.addEventListener('input', ev => {
     nvEmpty(el);
+    nvCaretInView(el);
     if (changed) changed();
   });
+  el.addEventListener('keyup', ev => { if (/^(Enter|ArrowDown|ArrowUp|PageDown|PageUp)$/.test(ev.key)) nvCaretInView(el); });
   el.addEventListener('keydown', ev => {
     const mod = (ev.metaKey || ev.ctrlKey) && !ev.altKey;
     // (Return on an empty line of a quotation or heading: out of it, to a
@@ -228,6 +256,32 @@ function noteEditor(el, md, changed, key) {
     if (a && (ev.metaKey || ev.ctrlKey)) { ev.preventDefault(); window.open(a.href, '_blank', 'noopener'); }
   });
 }
+// Typing past the foot of the box: the line you're on brought up into
+// view, above whatever is kept at the foot (Insert highlights), and above
+// the iPad's keyboard.
+function nvCaretInView(el) {
+  requestAnimationFrame(() => {
+    const sel = getSelection();
+    if (!sel.rangeCount || !el.contains(sel.anchorNode)) return;
+    const range = sel.getRangeAt(0).cloneRange();
+    range.collapse(false);
+    let r = range.getClientRects()[0] || range.getBoundingClientRect();
+    if (!r || (!r.height && !r.top)) { const b = nvBlock(el); if (!b) return; r = b.getBoundingClientRect(); }
+    let sc = el.parentElement;
+    while (sc && sc !== document.body) {
+      const o = getComputedStyle(sc).overflowY;
+      if ((o === 'auto' || o === 'scroll') && sc.scrollHeight > sc.clientHeight) break;
+      sc = sc.parentElement;
+    }
+    if (!sc || sc === document.body) return;
+    const box = sc.getBoundingClientRect(), foot = sc.querySelector(':scope > .rp-ins');
+    let bottom = box.top + sc.clientHeight - (foot ? foot.offsetHeight : 0);
+    if (window.visualViewport) bottom = Math.min(bottom, visualViewport.offsetTop + visualViewport.height);
+    const top = box.top;
+    if (r.bottom > bottom - 8) sc.scrollTop += r.bottom - bottom + 24;
+    else if (r.top < top + 4) sc.scrollTop -= top - r.top + 24;
+  });
+}
 // (Indented, a browser may put the new list beside the item rather than in
 // it: put in the item above.)
 function nvListTidy(el) {
@@ -239,22 +293,33 @@ function nvListTidy(el) {
 // A numbered list's number: resting the pointer on it (or a long press)
 // offers to continue the list before it, or to start again at 1.
 function nvListNumbers(el) {
-  let hold = 0, hide = 0;
+  let hold = 0, hide = 0, wait = 0, open = null;
+  // (The item whose number is at the pointer, found by where it is, not by
+  // the element under it: the number is drawn outside the list's box.)
   const olAt = ev => {
-    const ol = ev.target.closest && ev.target.closest('ol');
-    if (!ol || !el.contains(ol)) return null;
-    const li = [...ol.children].find(c => { if (c.nodeName !== 'LI') return false; const r = c.getBoundingClientRect(); return ev.clientY >= r.top && ev.clientY <= r.bottom; });
-    return li && ev.clientX < li.getBoundingClientRect().left ? { ol, li } : null;
+    let best = null;
+    el.querySelectorAll('ol > li').forEach(li => {
+      const r = li.getBoundingClientRect();
+      if (ev.clientY < r.top || ev.clientY > r.bottom || ev.clientX > r.left + 2 || ev.clientX < r.left - 48) return;
+      if (!best || r.left > best.left) best = { ol: li.parentElement, li, left: r.left };
+    });
+    return best;
   };
-  // (The list it would continue: the last numbered one before it, at its level.)
-  const before = ol => { let p = ol.previousElementSibling; while (p && p.nodeName !== 'OL') p = p.previousElementSibling; return p; };
+  // (The list it would continue: the last numbered one before it, at its
+  // level, wherever it is: beside it, or in another block.)
+  const depth = n => { let d = 0; for (let p = n.parentElement; p && p !== el; p = p.parentElement) if (p.nodeName === 'LI') d++; return d; };
+  const before = ol => {
+    const d = depth(ol);
+    return [...el.querySelectorAll('ol')].filter(o => o !== ol && !o.contains(ol) && (o.compareDocumentPosition(ol) & Node.DOCUMENT_POSITION_FOLLOWING) && depth(o) === d).pop() || null;
+  };
   const count = ol => [...ol.children].filter(c => c.nodeName === 'LI').length;
   const startOf = ol => parseInt(ol.getAttribute('start'), 10) || 1;
-  const close = () => { clearTimeout(hide); document.querySelectorAll('.nv-num').forEach(m => m.remove()); };
+  const close = () => { clearTimeout(hide); clearTimeout(wait); open = null; document.querySelectorAll('.nv-num').forEach(m => m.remove()); };
   const show = ({ ol, li }) => {
     const prev = before(ol), cont = prev ? startOf(prev) + count(prev) : 0, now = startOf(ol);
     if (!prev && now === 1) return;
     close();
+    open = li;
     const m = document.createElement('div');
     m.className = 'nv-num menu-list';
     m.setAttribute('role', 'menu');
@@ -263,10 +328,12 @@ function nvListNumbers(el) {
     document.body.appendChild(m);
     const r = li.getBoundingClientRect();
     m.style.left = Math.max(8, Math.min(innerWidth - m.offsetWidth - 8, r.left - 28)) + 'px';
-    m.style.top = Math.min(innerHeight - m.offsetHeight - 8, r.bottom + 4) + 'px';
+    // (Just under the number's line, so the pointer goes straight onto it.)
+    const line = Math.min(r.bottom, r.top + (parseFloat(getComputedStyle(li).lineHeight) || 20));
+    m.style.top = Math.min(innerHeight - m.offsetHeight - 8, line + 2) + 'px';
     m.addEventListener('mousedown', ev => ev.preventDefault());
     m.addEventListener('pointerenter', () => clearTimeout(hide));
-    m.addEventListener('pointerleave', () => { hide = setTimeout(close, 300); });
+    m.addEventListener('pointerleave', () => { hide = setTimeout(close, 400); });
     m.addEventListener('click', ev => {
       const b = ev.target.closest('[data-nv-num]');
       if (!b) return;
@@ -276,13 +343,22 @@ function nvListNumbers(el) {
       el.dispatchEvent(new Event('input'));
     });
   };
+  // (Shown once the pointer rests on a number a moment, not as it passes
+  // over; moved to another number at once once it's showing.)
   el.addEventListener('pointermove', ev => {
     if (ev.pointerType !== 'mouse') return;
     const at = olAt(ev);
-    if (at) { clearTimeout(hide); if (!document.querySelector('.nv-num')) show(at); }
-    else if (document.querySelector('.nv-num')) { clearTimeout(hide); hide = setTimeout(close, 300); }
+    if (at) {
+      clearTimeout(hide);
+      if (open === at.li) return;
+      clearTimeout(wait);
+      if (open) show(at); else wait = setTimeout(() => show(at), 120);
+    } else {
+      clearTimeout(wait);
+      if (open) { clearTimeout(hide); hide = setTimeout(close, 400); }
+    }
   });
-  el.addEventListener('pointerleave', () => { if (document.querySelector('.nv-num')) hide = setTimeout(close, 300); });
+  el.addEventListener('pointerleave', () => { clearTimeout(wait); if (open) hide = setTimeout(close, 400); });
   el.addEventListener('pointerdown', ev => {
     clearTimeout(hold);
     if (ev.pointerType === 'mouse') return;
@@ -290,6 +366,7 @@ function nvListNumbers(el) {
     if (at) hold = setTimeout(() => show(at), 500);
   });
   ['pointerup', 'pointercancel'].forEach(t => el.addEventListener(t, () => clearTimeout(hold)));
+  el.addEventListener('input', () => { if (open) close(); });
   document.addEventListener('pointerdown', ev => { if (!ev.target.closest('.nv-num') && !el.contains(ev.target)) close(); });
 }
 // A link, its address typed in a little box at the selection (not the
@@ -380,8 +457,8 @@ function nvPara(ed, text) {
   nvOutOfQuote(ed);
   const line = nvBlock(ed);
   if (line && line.textContent.trim()) nvExec('insertParagraph');
-  nvExec('insertText', String(text).replace(/\s*\n\s*/g, ' ').trim());
-  nvExec('insertParagraph');
+  // (Its paragraphs kept apart, as they were written.)
+  String(text).split(/\s*\n\s*/).filter(Boolean).forEach(t => { nvExec('insertText', t.trim()); nvExec('insertParagraph'); });
   nvTagPages(ed);
   nvToNextLine(ed);
 }
@@ -746,7 +823,7 @@ function openNotesPop(e) {
     if (t) {
       const k = t.dataset.np;
       back();
-      if (k === 'h') nvToggleBlock(ed, 'h3');
+      if (k === 'h') nvHeading(ed);
       else if (k === 'quote') nvToggleBlock(ed, 'blockquote');
       else if (k === 'ul') nvExec('insertUnorderedList');
       else if (k === 'ol') nvExec('insertOrderedList');
@@ -813,7 +890,7 @@ const RN_MOVE = {
 // The notes' toolbar, the same in the reader, the pop-out and the library:
 // Undo, Redo | Heading, Bold, Italic | lists, Quotation, Link.
 const NV_TOP = (b, sep) => b('undo', 'Undo (\u2318Z)', UNDO_ICON) + b('redo', 'Redo (\u21e7\u2318Z)', REDO_ICON) + sep +
-  b('bold', 'Bold (\u2318B)', '<b>B</b>') + b('italic', 'Italic (\u2318I)', '<i>I</i>') + b('h', 'Heading', '<b>H</b>') + sep;
+  b('bold', 'Bold (\u2318B)', '<b>B</b>') + b('italic', 'Italic (\u2318I)', '<i>I</i>') + b('h', 'Heading, then Subheading', '<b class="nv-hl">H</b>') + sep;
 // Cite (app/citein.js): the same button in every notes and report toolbar,
 // after the formatting.
 const ciToField = ev => !!(ev.relatedTarget && ev.relatedTarget.closest && ev.relatedTarget.closest('.ci-field'));
@@ -824,7 +901,7 @@ const NV_LISTS = (b, I) => b('quote', 'Quotation', I('<path d="M5 17c2.5-.4 4-2.
   b('link', 'Link (\u2318K)', I('<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>'));
 // (One command, for any of the three editors.)
 function nvCommand(ed, k) {
-  if (k === 'h') nvToggleBlock(ed, 'h3');
+  if (k === 'h') nvHeading(ed);
   else if (k === 'quote') nvToggleBlock(ed, 'blockquote');
   else if (k === 'ul') nvExec('insertUnorderedList');
   else if (k === 'ol') nvExec('insertOrderedList');

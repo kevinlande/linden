@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reader.js'] = '2026-12-15.08';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reader.js'] = '2026-12-16.01';
 /* ------------------------------------------------------------ PDF reader */
 // The reader downloads a paper straight from Google Drive and shows it with
 // PDF.js 5 (the viewer inside Firefox), which draws highlights, pen marks and
@@ -446,7 +446,7 @@ function openIn(bytes, name, type, downloadNote, mail, refused) {
   if (mail === 'download') { saveCopy(); return; }
   const mailNoSheet = () => {
     saveCopy();
-    if (navigator.clipboard) navigator.clipboard.writeText(mail.text).then(() => toast('Downloading ' + name + '; its citation is copied.', 5000)).catch(() => {});
+    if (navigator.clipboard) navigator.clipboard.writeText(mail.text).then(() => toast(mail.note || 'Downloading ' + name + '; its citation is copied.', 5000)).catch(() => {});
   };
   const canShare = (coarseMQ.matches || !type || mail) && navigator.canShare && navigator.canShare({ files: [file] });
   if (!canShare) { if (mail) mailNoSheet(); else saveCopy(); return; }
@@ -6359,8 +6359,11 @@ $('#vSideBtn').addEventListener('click', () => toggleSide());
 // width. The pages refit once it's let go, not at every move.
 (() => {
   const grip = $('#vSideGrip'), viewer = $('#viewer'), SIDE_W = 200;
-  const clamp = w => Math.round(Math.max(160, Math.min(w, Math.max(160, Math.min(480, window.innerWidth * 0.5)))));
-  const set = w => { const c = clamp(w); viewer.style.setProperty('--side-w', c + 'px'); grip.setAttribute('aria-valuenow', c); grip.setAttribute('aria-valuetext', c + ' pixels wide'); return c; };
+  // (As wide as you like, short of leaving the page less than 320 pixels
+  // beside it, and the search sidebar its room when it's open.)
+  const sideMax = () => Math.max(160, window.innerWidth - 320 - ($('#vFSide').hidden ? 0 : $('#vFSide').offsetWidth));
+  const clamp = w => Math.round(Math.max(160, Math.min(w, sideMax())));
+  const set = w => { const c = clamp(w); viewer.style.setProperty('--side-w', c + 'px'); grip.setAttribute('aria-valuemax', Math.round(sideMax())); grip.setAttribute('aria-valuenow', c); grip.setAttribute('aria-valuetext', c + ' pixels wide'); return c; };
   // (Two widths: narrow for Pages, Contents and Bookmarks; wide, to read
   // and write in, for Notes, the Report, Citation, Annotations and
   // Related, one width kept for them all, so going between them doesn't

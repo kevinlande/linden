@@ -17,7 +17,7 @@
   window.LIBLANDE_PAGES = true;
   // (Which version each part of the app is from: index.html checks they
   // match. build.py fills it in.)
-  (window.LIBLANDE_PARTS = window.LIBLANDE_PARTS || {}).server = '2026-12-15.08';
+  (window.LIBLANDE_PARTS = window.LIBLANDE_PARTS || {}).server = '2026-12-16.01';
   const CLIENT_ID = '789682218462-98mjugngb46ttd01ucp9dcj71ufspjgn.apps.googleusercontent.com';
   // Google Drive, in one of two ways (docs/drive-file-plan.md):
   // full: all of Drive (your .bib, papers and LibLande folder wherever
@@ -119,9 +119,11 @@
     try {
       const stop = window.AbortController ? new AbortController() : null;
       if (stop) setTimeout(() => stop.abort(), 20000);
-      const r = await fetch(API + 'about?fields=user(emailAddress)', Object.assign({ headers: { Authorization: 'Bearer ' + token.value } }, stop ? { signal: stop.signal } : {}));
+      const r = await fetch(API + 'about?fields=user(emailAddress,displayName)', Object.assign({ headers: { Authorization: 'Bearer ' + token.value } }, stop ? { signal: stop.signal } : {}));
       const j = await r.json();
       if (j.user && j.user.emailAddress) { email = j.user.emailAddress; store.set('email', email); }
+      // (Your name, to sign your comments on a student's or colleague's draft.)
+      if (j.user && j.user.displayName) store.set('userName', j.user.displayName);
     } catch (e) { /* only a hint for next time */ }
   }
   // (How long a request waits for a sign-in before going ahead without it.)
@@ -310,6 +312,7 @@
       if (!r.ok) return;
       const j = await r.json();
       if (j.email) { email = j.email; store.set('email', email); }
+      if (j.name && j.name.display_name) store.set('userName', j.name.display_name);
       const ri = j.root_info || {};
       dbx.root = ri.root_namespace_id && ri.root_namespace_id !== ri.home_namespace_id ? ri.root_namespace_id : null;
       store.set('dbx.root', dbx.root);

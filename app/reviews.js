@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reviews.js'] = '2026-12-15.08';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reviews.js'] = '2026-12-16.01';
 /* ------------------------------------------------------------ Reviews */
 // See docs/reviews-plan.md. A third side of the switch (Reader | Library
 // | Reviews), there when Settings > Reviews is on. Each draft is kept in
@@ -37,8 +37,15 @@ const rvJournal = kind => kind === 'peer' || kind === 'editorial';
 // (Students' and colleagues' drafts share a folder.)
 const rvFolderOf = kind => rvJournal(kind) ? kind : 'drafts';
 // (Who a draft's marks are by, saved in its PDF: a referee or editor stays
-// anonymous; marks on a student's or colleague's draft are left unsigned.)
-const rvMarkAuthor = fileId => Object.values(RV.items).some(x => x && !x.gone && rvJournal(x.kind) && (x.fileId === fileId || (x.referees || []).some(r => r.fileId === fileId))) ? 'Reviewer' : '';
+// anonymous, "Reviewer"; on a student's or colleague's draft (Supervision,
+// Feedback), you, by your account's name, or unsigned if it isn't known.)
+const rvMarkAuthor = fileId => {
+  const x = Object.values(RV.items).find(x => x && !x.gone && (x.fileId === fileId || (x.referees || []).some(r => r.fileId === fileId)));
+  if (!x) return '';
+  return rvJournal(x.kind) ? 'Reviewer' : rvMyName();
+};
+// (Your account's name, kept by the sign-in (pages/server.js) under its own key.)
+const rvMyName = () => { try { return String(JSON.parse(localStorage.getItem('liblande.pages.userName')) || '').trim(); } catch (err) { return ''; } };
 // Reviews: on or off for your account (prefs.json, so all your devices
 // show it), and hidden on this device if you choose (a phone, say).
 const reviewsAcct = () => !!store.get('reviewsOn', false);
@@ -521,7 +528,9 @@ function rpAddPassage(text, pg, note, many) {
   const x = RP.id && RV.items[RP.id];
   if (!x) return;
   pg = String(pg || '').trim().replace(/-+/g, '\u2013');
-  note = String(note || '').replace(/\s*\n\s*/g, ' ').trim();
+  // (A comment's paragraphs kept apart: paragraphs of their own, or lines
+  // of one point.)
+  note = String(note || '').replace(/[ \t]+/g, ' ').replace(/\s*\n\s*/g, '\n').trim();
   text = String(text || '').replace(/\s+/g, ' ').trim();
   if (!text && !note) return;
   const k = RP.last === 'editor' && RP.eds.editor ? 'editor' : 'body', ed = RP.eds[k];
@@ -540,7 +549,7 @@ function rpAddPassage(text, pg, note, many) {
   }
   const end = head ? (kids.slice(kids.indexOf(head) + 1).find(n => /^H[1-6]$/.test(n.nodeName)) || null) : null;
   const point = head ? /comment|point/i.test(head.textContent) : k === 'body';
-  const add = point ? '1. ' + (q ? q + (note ? ': ' + note : '') : note + at) : q ? '> ' + q + (note ? '\n\n' + note : '') : note + at;
+  const add = point ? ('1. ' + (q ? q + (note ? ': ' + note : '') : note + at)).replace(/\n/g, '\n   ') : q ? '> ' + q + (note ? '\n\n' + note.replace(/\n/g, '\n\n') : '') : (note + at).replace(/\n/g, '\n\n');
   const tmp = document.createElement('div');
   tmp.innerHTML = mdToHtml(add);
   // (Put after what's under the heading: an empty line taken, a list added to.)
@@ -771,9 +780,13 @@ async function rpAnnotated(x, btn, how, clean, plain) {
     const name = clean ? base.replace(/\.pdf$/i, ' (clean).pdf') : base;
     // (As prepareShare: soon enough after the click, the share sheet at
     // once; else "ready", whose click opens it.)
+    // (Its message, and an email's subject: "Comments on" its title.)
     if (how === 'share') {
-      const ready = () => showReady('Ready', name, 'Share', () => openIn(out, name, null), null);
-      if (performance.now() - t0 < (window.LIBLANDE_SHARE_WAIT == null ? 800 : window.LIBLANDE_SHARE_WAIT)) openIn(out, name, null, null, null, ready); else ready();
+      const words = 'Comments on ' + (x.title ? '\u201c' + x.title + '\u201d' : name.replace(/\.pdf$/i, ''));
+      const mail = { subject: words, text: words, note: 'Downloading ' + name + '; \u201c' + words + '\u201d is copied, for the message.' };
+      RP.lastShare = mail;
+      const ready = () => showReady('Ready', name, 'Share', () => openIn(out, name, null, null, mail), null);
+      if (performance.now() - t0 < (window.LIBLANDE_SHARE_WAIT == null ? 800 : window.LIBLANDE_SHARE_WAIT)) openIn(out, name, null, null, mail, ready); else ready();
     }
     else if (how === 'download') openIn(out, name, 'application/pdf', null, 'download');
     else openIn(out, name, 'application/pdf');

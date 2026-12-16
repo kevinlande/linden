@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/marks.js'] = '2026-12-15.08';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/marks.js'] = '2026-12-16.01';
 /* ---- a PDF's marks */
 // A note is a highlight drawn this faint (see reader.js).
 const NOTE_OPACITY = 0.03;
@@ -75,7 +75,8 @@ function mdListLabels(md) {
   const stack = [];
   return String(md || '').split('\n').map(line => {
     const m = /^(\s*)(?:([-*+])|(\d+)[.)])(\s+.*)$/.exec(line);
-    if (!m) { if (line.trim()) stack.length = 0; return line; }
+    // (A line indented under an item is more of it, not the list's end.)
+    if (!m) { if (line.trim() && !(stack.length && /^\s/.test(line))) stack.length = 0; return line; }
     const ind = m[1].replace(/\t/g, '    ').length;
     while (stack.length && ind < stack[stack.length - 1]) stack.pop();
     if (!stack.length || ind > stack[stack.length - 1]) stack.push(ind);
@@ -105,7 +106,7 @@ function mdToHtml(md) {
   const flushPara = () => { if (para.length) out.push('<p>' + para.map(mdInline).join('<br>') + '</p>'); para = []; };
   // (A list, its items' own lists in them; a numbered one starting where its first number says.)
   const listHtml = l => `<${l.tag}${l.tag === 'ol' && l.start !== 1 ? ` start="${l.start}"` : ''}>` +
-    l.items.map(x => '<li>' + mdInline(x.t) + x.kids.map(listHtml).join('') + '</li>').join('') + `</${l.tag}>`;
+    l.items.map(x => '<li>' + x.t.split('\n').map(mdInline).join('<br>') + x.kids.map(listHtml).join('') + '</li>').join('') + `</${l.tag}>`;
   const flushList = () => { if (stack.length) out.push(listHtml(stack[0])); stack = []; };
   const listLine = (ind, tag, num, t) => {
     while (stack.length > 1 && ind < stack[stack.length - 1].ind) stack.pop();
@@ -127,6 +128,9 @@ function mdToHtml(md) {
     if ((m = /^(#{1,6})\s+(.*)$/.exec(line))) { flushPara(); flushList(); const t = m[1].length === 1 ? 'h3' : 'h4'; out.push(`<${t}>${mdInline(m[2])}</${t}>`); continue; }
     if ((m = /^(\s*)(?:([-*+])|(\d+)[.)])\s+(.*)$/.exec(line))) { flushPara(); listLine(m[1].replace(/\t/g, '    ').length, m[2] ? 'ul' : 'ol', +m[3] || 0, m[4]); continue; }
     if (!line.trim()) { flushPara(); flushList(); continue; }
+    // (A line indented under an item, with no blank line between: more of
+    // that item, on a line of its own, as a comment's second paragraph.)
+    if (stack.length && /^\s+\S/.test(line)) { const top = stack[stack.length - 1], it = top.items[top.items.length - 1]; if (it && !it.kids.length) { it.t += '\n' + line.trim(); continue; } }
     flushList();
     para.push(line);
   }

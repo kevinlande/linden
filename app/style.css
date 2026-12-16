@@ -3782,6 +3782,9 @@ button.rel-title, a.rel-title { cursor: pointer; }
 .rp-body .rp-edit { min-height: 220px; }
 /* (A numbered list's number: continue, or start again.) */
 .nv-num { position: fixed; z-index: 120; display: flex; flex-direction: column; padding: 4px; min-width: 0; }
+.nv-num { animation: nv-num-in .12s ease-out; }
+@keyframes nv-num-in { from { opacity: 0; transform: translateY(-3px); } }
+@media (prefers-reduced-motion: reduce) { .nv-num { animation: none; } }
 .nv-num button { text-align: left; padding: 6px 10px 6px 26px; position: relative; white-space: nowrap; }
 .nv-num button[aria-checked="true"]::before { content: "\2713"; position: absolute; left: 9px; color: var(--accent); }
 @media (pointer: coarse) { .nv-num button { min-height: 44px; } }
