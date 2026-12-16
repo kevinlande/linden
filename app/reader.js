@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reader.js'] = '2026-12-15.07';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reader.js'] = '2026-12-15.08';
 /* ------------------------------------------------------------ PDF reader */
 // The reader downloads a paper straight from Google Drive and shows it with
 // PDF.js 5 (the viewer inside Firefox), which draws highlights, pen marks and
@@ -3760,6 +3760,8 @@ function closeComment(save) {
     dropMark(ed);
   }
   refreshAllPins();
+  // (The tool you had, back, if opening a PDF's comment changed it.)
+  if (V.toolBack != null) { const t = V.toolBack; V.toolBack = null; if (V.tool === 'comment' && t !== 'comment') setTool(t); }
 }
 // Saved: shown as text (an empty one is removed, and the box closes).
 $('#vCommentSave').addEventListener('click', () => {
@@ -4788,14 +4790,16 @@ $('#vPages').addEventListener('click', async ev => {
   const p = b._pin, anchor = b.getBoundingClientRect();
   if (p.ed) { openComment(p.ed, false, anchor); return; }
   // A comment in the PDF: PDF.js turns it into an editable mark in an
-  // editing mode, so switch to the comment tool and find it.
+  // editing mode, so the comment tool is used to find it, and the tool
+  // you had is put back when the comment closes.
   const idx = +b.closest('.page').dataset.pageNumber - 1;
-  if (V.tool !== 'comment') setTool('comment');
+  if (V.tool !== 'comment') { if (V.toolBack == null) V.toolBack = V.tool; setTool('comment'); }
   for (let i = 0; i < 20; i++) {
     const ed = V.ui && [...V.ui.getEditors(idx)].find(e => e.annotationElementId === p.annot.id);
     if (ed) { openComment(ed, false, anchor); return; }
     await new Promise(r => setTimeout(r, 100));
   }
+  if (V.toolBack != null) { const t = V.toolBack; V.toolBack = null; setTool(t); }
   toast('That comment can\u2019t be edited here.', 3000);
 }, true);
 $('#vPages').addEventListener('pointerdown', ev => { if (ev.target.closest('.note-pin')) ev.stopPropagation(); }, true);
