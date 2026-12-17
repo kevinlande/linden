@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/citein.js'] = '2026-12-17.01';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/citein.js'] = '2026-12-17.02';
 // Where you can cite: a report's sections, a publication's notes (in the
 // details, beside the paper, popped out) and your notes on a draft.
 const CI_ED = '.notes-rich[data-rp-sec], .notes-rich[data-notes-key], .rv-nedit';
@@ -117,6 +117,7 @@ function ciPut(ed, range, items, o = {}) {
     if (Object.keys(done.add).length) { rpSetReport(c.x, { cites: Object.assign({}, c.cites, done.add) }); rpRenderRefs(); CI.hist = [done].concat(CI.hist || []).slice(0, 20); }
   }
   ciKeep(list.filter(e => BYKEY.get(e.k) === e).map(e => e.k));
+  rwCited(list.filter(e => BYKEY.get(e.k) === e).map(e => e.k));
   // (Notes keep the citation as text: one found online can be added.)
   const out = !c.rp && gs && items.find(it => it.c && !it.c.have);
   if (done.warn) toast(done.warn, 9000);

@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, tour, zotero, retractions, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/retractions.js'] = '2026-12-17.01';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/retractions.js'] = '2026-12-17.02';
 /* ------------------------------------------------------------ retractions */
 // Asked from this page, 50 DOIs a request (docs/retractions-plan.md:
 // Crossref's own records carry Retraction Watch's notices, so OpenAlex
@@ -146,6 +146,46 @@ function rwCiteMsg(e) {
   if (lv !== 'out' && lv !== 'concern') return '';
   const m = rwMain(e), when = m.year ? ' in ' + m.year : '';
   return (lv === 'out' ? (RW_NAMES[m.kind] || 'Retracted').toLowerCase() + when : 'given an expression of concern' + when);
+}
+// Works you've cited (in a manuscript Cite Check read, or with the Cite
+// field), kept on this device for a year: New papers says when one of
+// them, or one of your own, is retracted or given a concern.
+const RW_CITED = store.get('rwCited', {});
+function rwCited(keys) {
+  const now = Date.now();
+  keys.forEach(k => { if (k) RW_CITED[k] = now; });
+  Object.keys(RW_CITED).forEach(k => { if (now - RW_CITED[k] > 365 * 86400000) delete RW_CITED[k]; });
+  store.set('rwCited', RW_CITED);
+}
+// (Yours, from New papers' "Your papers", then those cited.)
+function rwYours() {
+  const mine = new Set(npList(npPick(npCfg(), 'mine')).map(e => e.k));
+  return ENTRIES.filter(e => !e.ib && rwCiteMsg(e) && (mine.has(e.k) || RW_CITED[e.k]))
+    .map(e => ({ e, mine: mine.has(e.k) })).sort((a, b) => b.mine - a.mine);
+}
+const rwYoursNew = () => rwYours().filter(x => !RW.seen[rwDoi(x.e)]).length;
+function rwYoursSeen() {
+  const l = rwYours().filter(x => !RW.seen[rwDoi(x.e)]);
+  if (!l.length) return;
+  l.forEach(x => { RW.seen[rwDoi(x.e)] = Date.now(); });
+  store.set('rwSeen', RW.seen);
+  if (gs && SYNC.alerts !== false) sendPrefs({ rwSeen: RW.seen });
+}
+// At the top of New papers: each, with its notice and a way to it.
+function rwNpHTML() {
+  return rwYours().map(({ e, mine }) => {
+    const m = rwMain(e) || {};
+    return `<div class="rw-note rw-${rwLevel(e)} np-rw"><b>${mine ? 'Your paper' : 'A work you cited'}</b>, \u201c${esc(shortTitle(e.f.title || e.k))}\u201d, was ${esc(rwCiteMsg(e))}. ` +
+      (m.doi ? `<a href="https:\/\/doi.org/${esc(m.doi)}" target="_blank" rel="noopener">${esc(RW_NOTICE[m.kind] || 'The notice')} \u2197</a> ` : '') +
+      `<button type="button" class="linkish" data-rw-show="${esc(e.k)}">Show it</button></div>`;
+  }).join('');
+}
+// "Show it": the work, in Corrected & retracted.
+function rwShowWork(k) {
+  closeSheet();
+  setGroup('rw');
+  state.selKey = k;
+  paint(); renderDetail(); revealSelected();
 }
 // The list's mark, beside the title: retracted or a concern only.
 function rwTag(e) {

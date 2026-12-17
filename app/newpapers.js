@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/newpapers.js'] = '2026-12-17.01';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/newpapers.js'] = '2026-12-17.02';
 /* ------------------------------------------------------------ new papers */
 // Found with OpenAlex (citations, authors, journals) and Semantic Scholar
 // (papers like your examples), asked from this page: no key, and no email
@@ -300,7 +300,7 @@ function npVisible() {
 // you follow, not yet seen. The rest are marked new in the panel.)
 const npStrong = x => x.why.some(w => w.k === 'cites' || w.k === 'authors');
 const npUnseen = () => npVisible().filter(x => !NP.seen[x.id] && npStrong(x)).length;
-const npToolCount = () => { const n = gs ? npUnseen() : 0; return n ? '<span class="ct np-ct">' + n + '</span>' : ''; };
+const npToolCount = () => { const n = gs ? npUnseen() + rwYoursNew() : 0; return n ? '<span class="ct np-ct">' + n + '</span>' : ''; };
 
 /* ---------- the panel */
 function openNewPapers() {
@@ -309,6 +309,7 @@ function openNewPapers() {
   showSheet('<h2>New papers</h2><div id="npBody"></div>', 'Done');
   $('#sheetCancel').hidden = true;
   npRender();
+  rwYoursSeen();
   const now = Date.now();
   npVisible().forEach(x => { NP.seen[x.id] = NP.seen[x.id] || now; });
   Object.keys(NP.seen).forEach(k => { if (now - NP.seen[k] > 200 * DAY) delete NP.seen[k]; });
@@ -342,6 +343,7 @@ function npRender() {
     `<div class="np-head">` + `<span class="np-status">${NP.busy ? 'Checking\u2026' : (NP.checked ? 'Checked ' + msAgo(NP.checked) : 'Not checked yet')}</span>` +
     `<button type="button" class="tb-btn${NP.busy ? ' spinning' : ''}" data-np-check${NP.busy ? ' disabled' : ''} title="Check for new papers now" aria-label="Check for new papers now">${ICON.refresh}</button>` +
     `<button type="button" class="tb-btn" data-np-follow title="Choose what to follow" aria-label="Choose what to follow">${ICON.sliders}</button></div>` +
+    rwNpHTML() +
     (errs.length ? `<p class="np-err">${errs.map(([k, m]) => esc((NP_KINDS.find(x => x[0] === k) || [k, k])[1] + ': ' + m)).join('<br>')}</p>` : '') +
     `<div class="np-tabs" role="tablist">` + [['top', 'Top', 0], ['all', 'All', all.length]].concat(NP_KINDS.map(([k, l]) => [k, l, of(k).length])).map(([k, l, n]) =>
       `<button type="button" role="tab" class="np-tab" data-np-tab="${k}" aria-selected="${tab === k}">${l}${n ? `<span class="ct">${n}</span>` : ''}</button>`).join('') + `</div>` +
@@ -385,6 +387,8 @@ $('#sheetBody').addEventListener('click', ev => {
   if (!sheet || sheet.mode !== 'newpapers') return;
   const t = ev.target.closest('[data-np-tab]');
   if (t) { NP.tab = t.dataset.npTab; npRender(); return; }
+  const rw = ev.target.closest('[data-rw-show]');
+  if (rw) { rwShowWork(rw.dataset.rwShow); return; }
   if (ev.target.closest('[data-np-jadd]')) { NP.jAdd = !NP.jAdd; npRender(); if (NP.jAdd) $('#npBody [data-npf-find]').focus(); return; }
   // A journal chosen from the search: followed, and looked in at once.
   const pick = ev.target.closest('[data-npf-pick]');

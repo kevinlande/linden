@@ -3382,6 +3382,8 @@ button.rel-title, a.rel-title { cursor: pointer; }
 :root[data-theme="dark"] .rw-tag.rw-concern { color: #e3b34f; }
 .rw-note { margin: 6px 0 10px; padding: 8px 11px; border-radius: 8px; font: 13px/1.4 var(--ui); color: var(--muted); background: var(--panel); border: 1px solid var(--line); }
 .rw-note b { font-weight: 600; }
+.rw-note.np-rw { margin: 0 0 8px; }
+.rw-note .linkish { padding: 0; font-size: inherit; color: inherit; text-decoration: underline; }
 .rw-note a { color: inherit; }
 .rw-note.rw-out { color: var(--warn); background: color-mix(in srgb, var(--warn) 10%, var(--bg)); border-color: color-mix(in srgb, var(--warn) 35%, transparent); }
 .rw-note.rw-concern { color: #8a5c00; background: color-mix(in srgb, #c98a12 10%, var(--bg)); border-color: color-mix(in srgb, #c98a12 35%, transparent); }

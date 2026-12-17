@@ -937,7 +937,7 @@
   // made all the same. Offline, or Crossref not answering: nothing said.
   const RW_AGAIN = 90 * 86400000;
   const rwDoi = e => { const d = String(e && e.f && e.f.doi || '').trim().toLowerCase().replace(/^https?:\/\/(dx\.)?doi\.org\//, ''); return /^10\.\S+\/\S+$/.test(d) && !/,/.test(d) ? d : ''; };
-  async function warnRetracted(items, say) {
+  async function warnRetracted(items, say, did = 'Cited') {
     const now = Date.now(), kept = {};
     Object.entries(store.get('rw', {})).forEach(([d, v]) => { if (v && now - v.at < RW_AGAIN) kept[d] = v; });
     const works = (items || []).map(it => S.byKey.get(it.k)).filter(rwDoi);
@@ -951,8 +951,8 @@
         store.set('rw', kept);
       } catch (e) { return; }
     }
-    const bad = works.filter(e => kept[rwDoi(e)].said);
-    if (bad.length) say('Cited, but ' + bad.map(e => '\u201c' + String(e.f.title || e.k).replace(/[{}]/g, '') + '\u201d was ' + kept[rwDoi(e)].said).join(', and ') + '.');
+    const bad = [...new Set(works)].filter(e => kept[rwDoi(e)].said);
+    if (bad.length) say(did + ', but ' + bad.map(e => '\u201c' + String(e.f.title || e.k).replace(/[{}]/g, '') + '\u201d was ' + kept[rwDoi(e)].said).join(', and ') + '.');
   }
   /* ---- editing a citation: the cursor in one opens it here */
   // Its works, pages, words before, form and order, on Cite's own screen;
@@ -1438,6 +1438,7 @@
     $('lGo').disabled = false;
     try { await refreshDocument(); } catch (e) { /* Refresh will */ }
     paintLink();
+    warnRetracted(LINK.rows.filter(r => r.k).map(r => ({ k: r.k })), m => showErr('refsErr', m), 'Linked');
   }
   async function changeLink(i, k) {
     const r = LINK.rows[i], c = S.cites[r.id];

@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/citecheck.js'] = '2026-12-17.01';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/citecheck.js'] = '2026-12-17.02';
 /* ------------------------------------------------------------ manuscript check */
 // A manuscript's citations checked: a Google Doc, or a Word file from Google
 // Drive or this device, read (never changed). Each APA author-date citation
@@ -245,6 +245,8 @@ function msCheck(paras, notes) {
   const rid = r => plainTitle(r.raw).slice(0, 80);
   flags.forEach(f => { f.id = 'f:' + (f.w ? f.w.id : rid(f.r)) + ':' + (f.short || f.msg); });
   R.forEach(r => { r.id = rid(r); });
+  // (What it cites, from your library: remembered for New papers' retractions.)
+  rwCited(W.map(w => w.lib && w.lib.e && w.lib.e.k).concat(R.map(r => r.lib && r.lib.e && r.lib.e.k)));
   return { cites: cites.length, works: W, refs: refs ? R : null, missing, uncited: R.filter(r => !r.cited && !r.unread), unread: R.filter(r => r.unread),
     notInLib: R.filter(r => !r.unread && !r.lib), noLib: refs ? [] : W.filter(w => !w.lib), flags, ok: W.filter(w => w.refs.length === 1 && w.lib) };
 }
