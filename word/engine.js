@@ -206,5 +206,20 @@
 
   // (Citations typed by hand: app/typed.js's findTyped and matchTyped.)
 
-  root.LLWord = { render, citeText, plan, pageText, preText, order, counts, findTyped, matchTyped };
+  // ---- retractions: a work's notices as Crossref has them (its
+  // 'updated-by', which carries Retraction Watch's), and what to say when
+  // it's cited: 'retracted in 2010', 'given an expression of concern', or
+  // '' (nothing, or only a correction). As the app's retractions.js: a
+  // reinstatement after a retraction undoes it.
+  const RW_OUT = { retraction: 'retracted', partial_retraction: 'partly retracted', withdrawal: 'withdrawn', removal: 'removed' };
+  function retracted(ups) {
+    const list = (ups || []).map(u => ({ kind: String(u.type || '').replace(/-/g, '_'), year: ((((u.updated || {})['date-parts'] || [[]])[0] || [])[0]) || null }));
+    const when = n => n.year ? ' in ' + n.year : '';
+    let out = -1, back = -1;
+    list.forEach((n, i) => { if (RW_OUT[n.kind]) out = i; if (n.kind === 'reinstatement') back = i; });
+    if (out > back) return RW_OUT[list[out].kind] + when(list[out]);
+    const c = list.filter(n => n.kind === 'expression_of_concern').pop();
+    return c ? 'given an expression of concern' + when(c) : '';
+  }
+  root.LLWord = { render, citeText, plan, pageText, preText, order, counts, findTyped, matchTyped, retracted };
 })(typeof window !== 'undefined' ? window : globalThis);

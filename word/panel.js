@@ -919,6 +919,7 @@
       await D.insert(id, text, after);
     } catch (e) { showErr('citeErr', 'Couldn\u2019t insert it: ' + wordError(e)); return null; }
     S.cites[id] = c;
+    warnRetracted(c.items, m => showErr('citeErr', m));
     if (S.present) S.present.push(id);
     S.skipEdit = id;
     await saveSettings();
@@ -928,6 +929,30 @@
     $('q').focus();
     try { await refreshDocument(); } catch (e) { showErr('citeErr', 'The other citations couldn\u2019t be updated: ' + wordError(e)); }
     return id;
+  }
+  /* ---- a work cited that was retracted, or given an expression of concern */
+  // Its DOI asked of Crossref (whose records carry Retraction Watch's
+  // notices; only the DOIs are sent) as it's cited, and what was found
+  // kept in this panel for 90 days. Said where the citation was made; it's
+  // made all the same. Offline, or Crossref not answering: nothing said.
+  const RW_AGAIN = 90 * 86400000;
+  const rwDoi = e => { const d = String(e && e.f && e.f.doi || '').trim().toLowerCase().replace(/^https?:\/\/(dx\.)?doi\.org\//, ''); return /^10\.\S+\/\S+$/.test(d) && !/,/.test(d) ? d : ''; };
+  async function warnRetracted(items, say) {
+    const now = Date.now(), kept = {};
+    Object.entries(store.get('rw', {})).forEach(([d, v]) => { if (v && now - v.at < RW_AGAIN) kept[d] = v; });
+    const works = (items || []).map(it => S.byKey.get(it.k)).filter(rwDoi);
+    const ask = [...new Set(works.map(rwDoi))].filter(d => !kept[d]);
+    if (ask.length) {
+      try {
+        const r = await (window.LIBLANDE_NP_FETCH || fetch)('https://api.crossref.org/works?filter=' + ask.map(d => 'doi:' + encodeURIComponent(d)).join(',') + '&rows=' + ask.length + '&select=DOI,updated-by');
+        if (!r.ok) return;
+        const got = new Map((((await r.json()).message || {}).items || []).map(it => [String(it.DOI || '').toLowerCase(), it['updated-by'] || []]));
+        ask.forEach(d => { kept[d] = { at: now, said: LLWord.retracted(got.get(d)) }; });
+        store.set('rw', kept);
+      } catch (e) { return; }
+    }
+    const bad = works.filter(e => kept[rwDoi(e)].said);
+    if (bad.length) say('Cited, but ' + bad.map(e => '\u201c' + String(e.f.title || e.k).replace(/[{}]/g, '') + '\u201d was ' + kept[rwDoi(e)].said).join(', and ') + '.');
   }
   /* ---- editing a citation: the cursor in one opens it here */
   // Its works, pages, words before, form and order, on Cite's own screen;
@@ -1092,6 +1117,7 @@
       await D.linkAt(id, c.t, c.para);
     } catch (e) { showSelErr('Couldn\u2019t link it: ' + wordError(e)); return; }
     S.cites[id] = { items, form: c.t.form, own: true };
+    warnRetracted(items, showSelErr);
     if (S.present) S.present.push(id);
     S.skipEdit = id;
     hideSelCard();
@@ -1140,6 +1166,7 @@
     if (!id || !c.items.length) return;
     hideErr('citeErr');
     S.cites[id] = c;
+    warnRetracted(c.items, m => showErr('citeErr', m));
     await saveSettings();
     try {
       await refreshDocument();
@@ -1710,6 +1737,7 @@
       await D.quote(id, '\u201c' + m.text.trim() + '\u201d ', cite);
     } catch (e) { alertNotes('Couldn\u2019t quote it: ' + wordError(e)); return; }
     S.cites[id] = c;
+    warnRetracted(c.items, alertNotes);
     if (S.present) S.present.push(id);
     S.skipEdit = id;
     await saveSettings();
