@@ -17,7 +17,7 @@
   window.LIBLANDE_PAGES = true;
   // (Which version each part of the app is from: index.html checks they
   // match. build.py fills it in.)
-  (window.LIBLANDE_PARTS = window.LIBLANDE_PARTS || {}).server = '2026-12-16.02';
+  (window.LIBLANDE_PARTS = window.LIBLANDE_PARTS || {}).server = '2026-12-16.03';
   const CLIENT_ID = '789682218462-98mjugngb46ttd01ucp9dcj71ufspjgn.apps.googleusercontent.com';
   // Google Drive, in one of two ways (docs/drive-file-plan.md):
   // full: all of Drive (your .bib, papers and LibLande folder wherever
@@ -228,6 +228,7 @@
         if (ev.target.closest('[data-access-back]')) { chooserCard('where'); return; }
         if (!b) return;
         chooserEl.hidden = true;
+        splashStop();
         provider = 'google'; store.set('provider', provider);
         setAccess(b.dataset.access);
         ask();
@@ -240,12 +241,13 @@
   function chooserCard(step) {
     const opt = (attr, key, title, sub, who) => '<button type="button" class="access-opt" ' + attr + '="' + key + '"><b>' + title + '</b><span>' + sub + '</span>' + (who ? '<span class="access-for">' + who + '</span>' : '') + '</button>';
     const links = '<div class="access-links"><a href="start.html" target="_blank" rel="noopener">Getting started</a><a href="privacy.html#access" target="_blank" rel="noopener">' + (step === 'where' ? 'Privacy' : 'What each allows') + '</a></div>';
-    chooserEl.innerHTML = '<div class="access-card" tabindex="-1">' + (step === 'where'
-      ? '<b class="access-title" id="accessTitle">Where\u2019s your library?</b>' +
-        '<p>Linden keeps your references and their PDFs where you keep your files.</p>' +
-        opt('data-where', 'google', 'Google Drive', 'Sign in with Google.') +
-        opt('data-where', 'dropbox', 'Dropbox', 'Linden reads your Dropbox to find your library, and only changes files in your library\u2019s folder and its LibLande folder.') + links
-      : '<b class="access-title" id="accessTitle">Sign in with Google</b>' +
+    // (The first step, where the library is: the splash, the whole window,
+    // what Linden is and a look at it, then Google or Dropbox.)
+    chooserEl.className = step === 'where' ? 'access-wrap splash-wrap' : 'access-wrap';
+    if (step === 'where') { chooserEl.innerHTML = SPLASH; splashWire(chooserEl); const h = chooserEl.querySelector('h1'); if (h) { h.tabIndex = -1; h.focus({ preventScroll: true }); } return; }
+    splashStop();
+    chooserEl.innerHTML = '<div class="access-card" tabindex="-1">' + (
+        '<b class="access-title" id="accessTitle">Sign in with Google</b>' +
         '<p>Linden keeps your references and their PDFs in your own Google Drive. How much of it may Linden reach?</p>' +
         opt('data-access', 'full', 'Full access', 'Linden finds your PDFs itself. Google will warn that Linden isn\u2019t verified.', 'For an existing library') +
         opt('data-access', 'limited', 'Limited access', 'Only the files you choose: your .bib and its PDFs, picked once.', 'For a new library, or one from Zotero') +
@@ -254,6 +256,38 @@
     // (The keyboard's place: in it.)
     const card = chooserEl.querySelector('.access-card');
     if (card) card.focus({ preventScroll: true });
+  }
+  // The splash (mockup: _test/mock-splash-3.html; its look in app/style.css,
+  // .splash-wrap). The drawing on the right is the library, the reader and
+  // Reviews in turn, every 5 s: paused by its pause button, by a tap on
+  // the switch, while the pointer or focus is on it, and while the page is
+  // hidden; never turning with Reduce motion.
+  const SPLASH = '<div class="sp-wrap"><main class="sp-main"><img class="sp-icon" src="icon.png" onerror="this.style.visibility=\'hidden\'" alt=""><h1 id="accessTitle">Linden</h1><p class="sp-lede">Organize, annotate and cite your papers, all in one place. Built for academics.</p><ul class="sp-feat"><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h6l2 2h8v12H4z"/></svg><div><b>Your library stays yours</b><span>A plain BibTeX file and a folder of PDFs in your Google Drive or Dropbox, which other apps can open too.</span></div></li><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6zM9 12h7M9 16h5"/><path d="M8.5 8.5h4" stroke-width="3" opacity=".45"/></svg><div><b>Marks saved in the PDF itself</b><span>Highlights, comments and handwriting go into the PDF, so other PDF apps show them too.</span></div></li><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4H6.5A1.5 1.5 0 0 0 5 5.5v14A1.5 1.5 0 0 0 6.5 21h11a1.5 1.5 0 0 0 1.5-1.5v-14A1.5 1.5 0 0 0 17.5 4H15"/><rect x="9" y="2.5" width="6" height="3" rx="1"/><path d="M8.5 13l2.5 2.5 4.5-5"/></svg><div><b>Built for giving feedback</b><span>Organize the manuscripts and drafts you&rsquo;re reviewing, and streamline your referee reports and feedback.</span></div></li><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7h4v4c0 3-1.5 5-4 6M14 7h4v4c0 3-1.5 5-4 6"/></svg><div><b>Cite as you write</b><span>From your library, in your notes and in Word.</span></div></li><li><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg><div><b>Nothing to install</b><span>It runs in your browser on a Mac, an iPad or a phone, and offline with the papers you&rsquo;ve opened.</span></div></li></ul><button class="sp-go" type="button" data-where="google"><span class="sp-g"><svg width="14" height="14" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9 3.5l6.7-6.7C35.6 2.4 30.2 0 24 0 14.6 0 6.6 5.4 2.7 13.3l7.8 6C12.4 13.6 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.5 5.8c4.4-4 7.1-10 7.1-17.5z"/><path fill="#FBBC05" d="M10.5 28.7c-.5-1.4-.8-3-.8-4.7s.3-3.2.8-4.7l-7.8-6C1 16.6 0 20.2 0 24s1 7.4 2.7 10.7l7.8-6z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.5-5.8c-2.1 1.4-4.8 2.3-8.4 2.3-6.3 0-11.6-4.1-13.5-9.8l-7.8 6C6.6 42.6 14.6 48 24 48z"/></svg></span>Sign in with Google</button><button class="sp-go" type="button" data-where="dropbox"><span class="sp-g"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path fill="#0061FF" d="M6 2 0 5.8l6 3.8 6-3.8zM18 2l-6 3.8 6 3.8 6-3.8zM0 13.4l6 3.8 6-3.8-6-3.8zM18 9.6l-6 3.8 6 3.8 6-3.8zM6 18.4l6 3.8 6-3.8-6-3.8z"/></svg></span>Sign in with Dropbox</button><p class="sp-alt">New to Linden? <a href="start.html" target="_blank" rel="noopener">How it works</a></p></main><section class="sp-look" aria-label="A look at Linden"><div class="sp-look-head"><div class="sp-sw" role="group" aria-label="Show"><button type="button" aria-pressed="false" data-v="rd">Reader</button><button type="button" aria-pressed="true" data-v="lib">Library</button><button type="button" aria-pressed="false" data-v="rv">Reviews</button></div><button type="button" class="sp-pause" aria-label="Pause" title="Pause"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="2" width="3.5" height="12" rx="1"/><rect x="9.5" y="2" width="3.5" height="12" rx="1"/></svg></button></div><div class="sp-win" role="img" aria-label="A simple drawing of Linden: the library\'s list of papers, a paper open with highlights and notes beside it, and drafts under review with a report."><div aria-hidden="true"><div class="sp-bar"><i></i><i></i><i></i><span>Linden</span></div><div class="sp-view sp-lib sp-on" data-view="lib"><div class="sp-side"><small>Library</small><div>All</div><div>Reading list</div><div>Inbox</div><small>Groups</small><div class="sp-on">Perception</div><div>Attention</div><div>Teaching</div></div><div class="sp-list"><div class="sp-row sp-h"><span></span><span>Author</span><span>Year</span><span>Title</span></div><div class="sp-row"><span class="sp-pdf sp-kept"></span><span>Alder</span><span>2019</span><span>Seeing as and seeing that</span></div><div class="sp-row sp-sel"><span class="sp-pdf sp-kept"></span><span>Birch &amp; Rowan</span><span>2021</span><span>Colour constancy and the visual field</span></div><div class="sp-row"><span class="sp-pdf"></span><span>Cedar</span><span>2016</span><span>What the eye tells the mind</span></div><div class="sp-row"><span class="sp-pdf"></span><span>Elm et al.</span><span>2023</span><span>Ensemble perception</span></div><div class="sp-row"><span class="sp-pdf sp-kept"></span><span>Hazel</span><span>2018</span><span>Attention without awareness</span></div><div class="sp-det"><b>Colour constancy and the visual field</b><span>Birch, A. &amp; Rowan, K. (2021). <i>Journal of Perception</i>, 12(3), 201&ndash;230.</span></div></div></div><div class="sp-view sp-rd" data-view="rd"><div><div class="sp-page"><div class="sp-t"></div><div class="sp-l"></div><div class="sp-l" style="width:92%"></div><div class="sp-l sp-hl"></div><div class="sp-l sp-hl" style="width:70%"></div><div class="sp-l"></div><div class="sp-l sp-u" style="width:85%"></div><div class="sp-l"></div><div class="sp-l" style="width:60%"></div><div class="sp-l"></div><div class="sp-l" style="width:88%"></div><span class="sp-pin"></span><svg class="sp-ink" viewBox="0 0 80 26"><path d="M3 18c8-12 12 6 20-4s10 8 18-2 12 6 18-4 10 4 18 0" fill="none" stroke="#2f6fd0" stroke-width="2" stroke-linecap="round"/></svg></div></div><div class="sp-notes"><small>Notes</small><blockquote>&ldquo;A surface can look the same colour in shadow and in sunlight&rdquo; (p. 204)</blockquote><p>Compare <span class="sp-cite">Alder (2019)</span> on seeing as.</p></div></div><div class="sp-view sp-rv" data-view="rv"><div class="sp-list"><div class="sp-row sp-h"><span></span><span>Title</span><span>Name</span><span>Kind</span><span>Due</span></div><div class="sp-row sp-sel"><span class="sp-pdf sp-kept"></span><span>Chapter 3: Seeing in the dark</span><span>R. Ash</span><span class="sp-kind">Supervision</span><span class="sp-due sp-soon">in 2 days</span></div><div class="sp-row"><span class="sp-pdf"></span><span>Looking and seeing</span><span>Mind &amp; Language</span><span class="sp-kind sp-pr">Peer review</span><span class="sp-due">Feb 3</span></div><div class="sp-row"><span class="sp-pdf"></span><span>Draft for the workshop</span><span>J. Oak</span><span class="sp-kind">Feedback</span><span class="sp-due">Mar 10</span></div><div class="sp-rep"><h4>Main comments</h4><p>1. Section 2 would be easier to follow with a short overview of the argument. <span class="sp-pg">p. 12</span></p><p>2. The objection here deserves a reply, or a note on why it&rsquo;s set aside. <span class="sp-pg">p. 15</span></p></div></div></div></div></div><p class="sp-cap">Your references, grouped and searchable.</p></section><footer class="sp-foot">Free and open source. Linden has no server: your files go only between your device and your Drive or Dropbox. <a href="privacy.html" target="_blank" rel="noopener">Privacy</a></footer></div>';
+  const SPLASH_CAP = { lib: 'Your references, grouped and searchable, with a reading list and an inbox.', rd: 'Highlights, comments and handwriting on the page; your notes beside it.', rv: 'Drafts you\u2019re reviewing, when each is due, and your report.' };
+  let splashTimer = 0;
+  function splashStop() { clearInterval(splashTimer); splashTimer = 0; }
+  function splashWire(root) {
+    splashStop();
+    const order = ['rd', 'lib', 'rv'], look = root.querySelector('.sp-look'), pause = root.querySelector('.sp-pause');
+    if (!look || !pause) return;
+    let at = 1, held = false, stopped = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
+    const PAUSE = pause.innerHTML, PLAY = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2.5v11l9-5.5z"/></svg>';
+    const show = v => {
+      root.querySelectorAll('.sp-view').forEach(x => x.classList.toggle('sp-on', x.dataset.view === v));
+      root.querySelectorAll('.sp-sw button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === v)));
+      root.querySelector('.sp-cap').textContent = SPLASH_CAP[v];
+      at = order.indexOf(v);
+    };
+    const setStopped = on => { stopped = on; pause.innerHTML = on ? PLAY : PAUSE; pause.setAttribute('aria-label', on ? 'Play' : 'Pause'); pause.title = on ? 'Play' : 'Pause'; };
+    setStopped(stopped);
+    show('lib');
+    splashTimer = setInterval(() => { if (root.hidden || !root.isConnected) { splashStop(); return; } if (!stopped && !held && !document.hidden) show(order[(at + 1) % 3]); }, 5000);
+    root.querySelector('.sp-sw').addEventListener('click', ev => { const b = ev.target.closest('[data-v]'); if (!b) return; setStopped(true); show(b.dataset.v); });
+    pause.addEventListener('click', () => setStopped(!stopped));
+    look.addEventListener('pointerenter', ev => { if (ev.pointerType === 'mouse') held = true; });
+    look.addEventListener('pointerleave', () => { held = false; });
+    look.addEventListener('focusin', () => { held = true; });
+    look.addEventListener('focusout', () => { held = false; });
   }
   // Full or limited access from now on, on this device: signed in again
   // with that, on the next tap.

@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/citecheck.js'] = '2026-12-16.02';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/citecheck.js'] = '2026-12-16.03';
 /* ------------------------------------------------------------ manuscript check */
 // A manuscript's citations checked: a Google Doc, or a Word file from Google
 // Drive or this device, read (never changed). Each APA author-date citation
@@ -210,6 +210,8 @@ function msCheck(paras, notes) {
     if (w.suf) { const s = c.filter(r => r.suf === w.suf); if (s.length) c = s; }
     w.refs = c;
     w.lib = msFind(lib, c.length === 1 ? Object.assign({}, c[0], { etal: w.etal }) : w);
+    // (Retracted, or a concern: on the citation when there's no reference to put it on.)
+    if (c.length !== 1 && w.lib && w.lib.e && rwCiteMsg(w.lib.e)) flags.push({ w, msg: 'this work was ' + rwCiteMsg(w.lib.e), short: 'This work was ' + rwCiteMsg(w.lib.e) });
     // (Its in-text citation and reference both brought up to date.)
     if (msPublished(w, w.lib)) {
       const y = msLibYear(w.lib.e);
@@ -231,6 +233,7 @@ function msCheck(paras, notes) {
     r.lib = r.unread ? null : msFind(lib, r);
     if (r.lib && msPublished(r, r.lib)) { if (!r.pubShown) flags.push({ r, pub: r.lib.e, msg: 'published since, in ' + msLibYear(r.lib.e) + ': its reference brought up to date' }); }
     else if (r.lib && r.lib.yearDiffers) flags.push({ r, msg: 'your library has ' + r.lib.yearDiffers + ' for “' + (r.lib.e.f.title || r.lib.e.k) + '”' });
+    if (r.lib && r.lib.e && rwCiteMsg(r.lib.e)) flags.push({ r, msg: 'this work was ' + rwCiteMsg(r.lib.e) + ': \u201c' + (r.lib.e.f.title || r.lib.e.k) + '\u201d' });
   }
   // A citation with no reference: perhaps a misspelling of one.
   const missing = refs ? W.filter(w => !w.refs.length) : [];

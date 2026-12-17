@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reader.js'] = '2026-12-16.02';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reader.js'] = '2026-12-16.03';
 /* ------------------------------------------------------------ PDF reader */
 // The reader downloads a paper straight from Google Drive and shows it with
 // PDF.js 5 (the viewer inside Firefox), which draws highlights, pen marks and
@@ -6322,7 +6322,7 @@ function showInfo() {
   let h = `<div class="v-info">`;
   h += `<div class="vi-kicker"><span>${esc(TYPE_NAMES[e.t] || e.t)}</span>` +
     `<button type="button" class="vi-key" data-icopy="key" title="Copy the cite key"><span>${esc(e.k)}</span>${ICON.copy}</button></div>`;
-  h += `<h3 class="vi-title">${esc(f.title || '(untitled)')}</h3>`;
+  h += `<h3 class="vi-title">${esc(f.title || '(untitled)')}</h3>` + rwNoteHTML(e);
   if (people.length) h += `<p class="vi-authors">${people.map(n => esc(fullName(n))).join(', ')}${!(e.a && e.a.length) && e.e ? ' (Eds.)' : ''}</p>`;
   // (Copied in one click, with the button at its corner.)
   h += `<div class="vi-ref-box"><p class="vi-ref">${citeRef(e).html}</p>` +

@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/library.js'] = '2026-12-16.02';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/library.js'] = '2026-12-16.03';
 const $ = s => document.querySelector(s);
 // The version, as the page gives it (index.html, the loading screen): the
 // one place the app's scripts take it from.
@@ -323,6 +323,7 @@ function init(data, again) {
   if (!groupItems(state.group)) state.group = 'all';
   sweepCovers();
   npAuto();
+  rwAuto();
   ibLoad();
   trLoad();
   rvLoad();
@@ -1323,6 +1324,7 @@ const dupOrder = () => ENTRIES.filter(e => e.dup).sort((a, b) => cmpStr(a.dupSet
 function groupItems(id) {
   if (id === 'all') return ENTRIES;
   if (id === 'dups') return dupOrder();
+  if (id === 'rw') return rwItems();
   if (id === 'forth') return ENTRIES.filter(isForthcoming);
   if (id === 'recent') return RECENT.seen.map(x => BYKEY.get(x[0])).filter(Boolean).slice(0, recentShow());
   // (The Inbox: works not in the library yet, and any left in the old LibLande inbox.bib.)
@@ -1340,6 +1342,7 @@ function groupName(id) {
   if (id === 'all') return 'Library';
   if (id === 'inbox') return 'Inbox';
   if (id === 'dups') return 'Possible duplicates';
+  if (id === 'rw') return 'Retractions';
   if (id === 'forth') return 'Forthcoming';
   if (id === 'recent') return 'Recently viewed';
   if (id === 'toread') return 'Reading list';
@@ -1514,6 +1517,7 @@ function endLibSwitch() {
 // Each section of the sidebar can be folded away with its heading (kept on
 // this device): Libraries, Tools, Saved searches, Static groups, as
 // Keywords and Publication types are.
+ICON.rw = '<svg class="i" viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z"/><path d="M4.5 19.5l15-15"/></svg>';
 const SIDE_FOLD = new Set(store.get('sideFold', []));
 const secHead = (id, label) => `<button type="button" class="sec-h" data-fold="${id}" aria-expanded="${!SIDE_FOLD.has(id)}">${ICON.chev}${label}</button>`;
 const secFold = id => (SIDE_FOLD.has(id) ? ' folded' : '');
@@ -1528,12 +1532,16 @@ function toolsHTML() {
     const tool = (id, name, label, title, icon, n) => `<button type="button" class="grp" data-tool="${id}" aria-label="${label}${n ? ' (' + n + ')' : ''}" title="${title}">${icon}<span class="nm">${name}</span>${n ? '<span class="ct">' + n.toLocaleString() + '</span>' : '<span class="ct tool-ok" aria-hidden="true">' + ICON.check + '</span>'}</button>`;
     const kwt = tool('kwtidy', 'Tidy keywords', 'Tidy keywords', 'Merge, clear out or add keywords', ICON.tag, kt);
     const lct = tool('linkch', 'Link chapters', 'Link chapters to books', 'Link chapters to their books', ICON.addChapter, lc);
+    // (Retractions: listed when one is new, retracted or a concern; see retractions.js.)
+    const rn = ENTRIES.length ? rwNew().length : 0;
+    const rwt = tool('rw', 'Retractions', 'Retractions', 'Works in your library that were retracted, or corrected', ICON.rw, rn).replace('class="grp"', 'class="grp' + (state.group === 'rw' ? ' on' : '') + '"');
     if (kt) h += kwt;
     if (lc) h += lct;
-    if (!kt || !lc) {
+    if (rn) h += rwt;
+    if (!kt || !lc || !rn) {
       const open = !!store.get('toolsMore', false);
       h += `<button type="button" class="grp grp-more" data-tools-more aria-expanded="${open}">${open ? ICON.chev : ICON.chevR}<span class="nm">More tools</span></button>`;
-      if (open) h += `<div class="tools-more">${kt ? '' : kwt}${lc ? '' : lct}</div>`;
+      if (open) h += `<div class="tools-more">${kt ? '' : kwt}${lc ? '' : lct}${rn ? '' : rwt}</div>`;
     }
   }
   return h + `</div>`;
@@ -1697,6 +1705,7 @@ $('#groups').addEventListener('click', ev => {
   if (ev.target.closest('[data-tool="newpapers"]')) { closeDrawer(); openNewPapers(); return; }
   if (ev.target.closest('[data-tool="kwtidy"]')) { closeDrawer(); openKwTidy(); return; }
   if (ev.target.closest('[data-tool="linkch"]')) { closeDrawer(); openLinkChapters(); return; }
+  if (ev.target.closest('[data-tool="rw"]')) { setGroup('rw'); rwSeenAll(); renderGroups(); if (!RW.at && !RW.busy && !isOffline()) rwCheck(false).catch(err => toast('Couldn\u2019t check with Crossref: ' + errText(err), 5000)); return; }
   const b = ev.target.closest('.grp');
   if (!b) return;
   setGroup(b.dataset.g);
@@ -2197,11 +2206,12 @@ function refresh(resetSel) {
   const rl = state.group === 'toread', rlAt = e => { const x = RL.get(e.k); return x ? x.added : 0; };
   const cmp = rl && state.sort === 'added' ? (a, b) => rlAt(a) - rlAt(b) : SORTS[state.sort] || colSort(state.sort, v) || SORTS.added;
   if (rl && state.sort === 'list') { if (state.dir < 0) v.reverse(); }
-  else if (state.group !== 'dups' && state.group !== 'recent') v.sort(cmp.blank ? (a, b) => cmp.blank(a) - cmp.blank(b) || state.dir * cmp(a, b) : state.dir > 0 ? cmp : (a, b) => cmp(b, a));
-  if (state.group !== 'toread' && state.group !== 'dups' && state.group !== 'recent') v = nestVersions(v); else { NESTED = new Set(); CHAPTER_ROWS = new Set(); }
+  else if (state.group !== 'dups' && state.group !== 'recent' && state.group !== 'rw') v.sort(cmp.blank ? (a, b) => cmp.blank(a) - cmp.blank(b) || state.dir * cmp(a, b) : state.dir > 0 ? cmp : (a, b) => cmp(b, a));
+  if (state.group !== 'toread' && state.group !== 'dups' && state.group !== 'recent' && state.group !== 'rw') v = nestVersions(v); else { NESTED = new Set(); CHAPTER_ROWS = new Set(); }
   state.view = v;
   renderRLBar();
   renderForthBar();
+  renderRwBar();
   renderSmartBar();
   $('#searchSave').hidden = !match;
   renderTabs();
@@ -2689,7 +2699,7 @@ function bookBits(e, i) {
 }
 function colCell(k, e, i) {
   if (k === 'length') return lengthCell(e);
-  if (k === 'title') { const b = bookBits(e, i); return `<span class="c-title">${b.before}${rlTag(e)}<span class="t-text">${esc(e.f.title || '(untitled)')}</span>${b.after}</span>`; }
+  if (k === 'title') { const b = bookBits(e, i); return `<span class="c-title">${b.before}${rlTag(e)}<span class="t-text">${esc(e.f.title || '(untitled)')}</span>${rwTag(e)}${b.after}</span>`; }
   if (k === 'author') return `<span class="c-author" title="${esc(e.authorsInit)}">${esc(e.authorsInit)}</span>`;
   if (k === 'added') return addedCell(e);
   const d = colDef(k), v = d ? d.cell(e) : '';
@@ -3188,6 +3198,8 @@ function renderDetail() {
     (gs && !wide ? `<button type="button" class="btn d-edit" data-edit>${ICON.pencil}<span>Edit</span></button>` : '') + `</div>`;
   // (Click it to change it: see editTitle.)
   h += `<h1 class="d-title"${gs ? ' data-title-edit title="Click to edit the title"' : ''}>${esc(f.title || '(untitled)')}</h1>`;
+  // (Retracted, a concern, or corrected: see retractions.js.)
+  h += rwNoteHTML(e);
   const people = e.a && e.a.length ? e.a : e.e || [];
   if (people.length) {
     h += `<div class="d-authors">` + people.map((n, j) =>

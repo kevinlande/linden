@@ -2834,7 +2834,8 @@ a.ms-ib { text-decoration: none; }
 #loading small { font-size: 11px; color: var(--faint); }
 /* Light while loading, unless Dark is the chosen appearance (the system's
    dark mode alone doesn't count: the choice may not be known yet). */
-:root:not([data-theme="dark"]) #loading, :root:not([data-theme="dark"]) .access-wrap { --bg: #ffffff; --panel: #ffffff; --text: #1b2321; --muted: #5d6a66; --faint: #8b9692; --line: #d8dfdc; --accent: #1f6b5c; --accent-ink: #ffffff; --side-hover: #e1e7e4; }
+:root:not([data-theme="dark"]) #loading, :root:not([data-theme="dark"]) .access-wrap { --bg: #ffffff; --panel: #ffffff; --text: #1b2321; --muted: #5d6a66; --faint: #8b9692; --line: #d8dfdc; --accent: #1f6b5c; --accent-ink: #ffffff; --side-hover: #e1e7e4; --accent-soft: #dcebe6; --warn: #a4462c; --shadow: 0 10px 30px rgba(18, 26, 24, .18); }
+:root:not([data-theme="dark"]) .splash-wrap { --panel: #f7f9f8; }
 :root:not([data-theme="dark"]) #loading { background: #ffffff; color: #5d6a66; }
 :root:not([data-theme="dark"]) #loading b { color: #1b2321; }
 :root:not([data-theme="dark"]) #loading small { color: #8b9692; }
@@ -3372,6 +3373,127 @@ button.rel-title, a.rel-title { cursor: pointer; }
 .access-opt b { font-size: 14.5px; }
 .access-opt span { color: var(--muted); font-size: 12.5px; line-height: 1.35; }
 .access-opt .access-for { color: var(--accent); font-size: 12px; }
+/* Retractions (retractions.js): the list's mark beside a title, and a
+   work's notice in its details and the reader's Citation tab. Red for a
+   retraction, amber for a concern, quiet for a correction. */
+.rw-tag { display: inline-flex; align-items: center; margin-left: 6px; padding: 0 6px; border-radius: 9px; font: 600 10.5px/1.6 var(--ui); vertical-align: 1px; white-space: nowrap; }
+.rw-tag.rw-out { background: color-mix(in srgb, var(--warn) 16%, transparent); color: var(--warn); }
+.rw-tag.rw-concern { background: color-mix(in srgb, #c98a12 18%, transparent); color: #8a5c00; }
+:root[data-theme="dark"] .rw-tag.rw-concern { color: #e3b34f; }
+.rw-note { margin: 6px 0 10px; padding: 8px 11px; border-radius: 8px; font: 13px/1.4 var(--ui); color: var(--muted); background: var(--panel); border: 1px solid var(--line); }
+.rw-note b { font-weight: 600; }
+.rw-note a { color: inherit; }
+.rw-note.rw-out { color: var(--warn); background: color-mix(in srgb, var(--warn) 10%, var(--bg)); border-color: color-mix(in srgb, var(--warn) 35%, transparent); }
+.rw-note.rw-concern { color: #8a5c00; background: color-mix(in srgb, #c98a12 10%, var(--bg)); border-color: color-mix(in srgb, #c98a12 35%, transparent); }
+:root[data-theme="dark"] .rw-note.rw-concern { color: #e3b34f; }
+/* ---- The splash: the first sign-in on a device (pages/server.js,
+   chooserCard 'where'). Its parts all sp-, so the app's own .row, .list
+   and the rest never reach it. (Mockup: _test/mock-splash-3.html.) */
+.splash-wrap { --sp-hl: #ffe58a; display: flex; overflow: auto; padding: 24px 20px calc(24px + env(safe-area-inset-bottom)); place-items: unset; background: var(--bg); background-image: radial-gradient(1200px 600px at 50% -10%, var(--accent-soft), transparent 70%); font: 15px/1.5 var(--ui); }
+:root[data-theme="dark"] .splash-wrap { --sp-hl: #7a6420; }
+.splash-wrap .sp-wrap { margin: auto; }
+.splash-wrap svg { overflow: visible; }
+/* (Wide: the words and buttons on the left, the look at the app on the right; narrow: one column, the look after the buttons.) */
+.splash-wrap .sp-wrap { width: 100%; max-width: 1040px; display: grid; grid-template-columns: minmax(0, 420px) minmax(0, 1fr); gap: 56px; align-items: center; animation: sp-rise .24s ease-out; }
+@media (max-width: 860px) { .splash-wrap .sp-wrap { grid-template-columns: minmax(0, 1fr); max-width: 600px; gap: 28px; } .splash-wrap .sp-main { max-width: 440px; margin: 0 auto; } }
+.splash-wrap .sp-wrap > .sp-foot { grid-column: 1 / -1; }
+@keyframes sp-rise { from { opacity: 0; transform: translateY(8px); } }
+@media (prefers-reduced-motion: reduce) { .splash-wrap .sp-wrap { animation: none; } }
+.splash-wrap .sp-main { text-align: center; }
+.splash-wrap .sp-icon { width: 72px; height: 72px; border-radius: 17px; box-shadow: var(--shadow); }
+/* (The title: the serif, larger than the scale, here only.) */
+.splash-wrap h1 { font: 600 34px/1.1 var(--serif); margin: 12px 0 6px; letter-spacing: -.01em; }
+.splash-wrap .sp-lede { margin: 0 auto 20px; color: var(--muted); font-size: 15px; max-width: 340px; }
+.splash-wrap ul.sp-feat { list-style: none; margin: 0 0 22px; padding: 0; text-align: left; display: grid; gap: 10px; }
+.splash-wrap ul.sp-feat li { display: grid; grid-template-columns: 36px 1fr; gap: 12px; align-items: start; }
+.splash-wrap ul.sp-feat svg { width: 36px; height: 36px; padding: 8px; border-radius: 10px; background: var(--accent-soft); color: var(--accent); fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.splash-wrap ul.sp-feat b { display: block; font-weight: 600; font-size: 15px; line-height: 1.35; }
+.splash-wrap ul.sp-feat span { color: var(--muted); font-size: 13.5px; }
+/* (Both sign-ins alike, as Google's own button rules ask: neither is the preferred one.) */
+.splash-wrap .sp-go { display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; min-height: 44px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--text); font: 500 15px var(--ui); cursor: pointer; }
+.splash-wrap .sp-go + .sp-go { margin-top: 10px; }
+@media (hover: hover) { .splash-wrap .sp-go:hover { background: var(--panel); } .splash-wrap .sp-alt a:hover { text-decoration: underline; } }
+.splash-wrap :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.splash-wrap .sp-go .sp-g { width: 22px; height: 22px; border-radius: 50%; background: #fff; display: grid; place-items: center; }
+.splash-wrap .sp-go .sp-g { border: 1px solid var(--line); }
+.splash-wrap .sp-alt { margin: 8px 0 0; font-size: 13.5px; color: var(--muted); }
+.splash-wrap .sp-alt a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 8px; }
+/* (A footer link: tall enough to tap without making its line tall.) */
+.splash-wrap .sp-foot a { position: relative; padding: 0 4px; }
+.splash-wrap .sp-foot a::after { content: ""; position: absolute; inset: -12px -4px; }
+.splash-wrap .sp-alt a { color: var(--accent); text-decoration: none; font-weight: 500; }
+.splash-wrap .sp-foot { padding-top: 12px; border-top: 1px solid var(--line); font-size: 12.5px; color: var(--muted); text-align: center; }
+.splash-wrap .sp-foot a { color: inherit; }
+
+/* ---- The look at the app: a window, the app's three-way switch above it,
+   each view drawn simply (not a screenshot: no real names or papers). */
+.splash-wrap .sp-look { min-width: 0; }
+/* (The app's mode switch: docs/design.md, Mode switch.) */
+.splash-wrap .sp-sw { display: inline-flex; gap: 2px; padding: 2px; border-radius: 9px; background: var(--side-hover); }
+.splash-wrap .sp-look-head { display: flex; align-items: center; justify-content: center; gap: 8px; margin-bottom: 12px; }
+.splash-wrap .sp-sw button { position: relative; height: 26px; padding: 0 14px; border: 0; border-radius: 7px; background: none; color: var(--muted); font: 500 13px var(--ui); cursor: pointer; }
+.splash-wrap .sp-sw button[aria-pressed="true"] { background: var(--bg); color: var(--text); box-shadow: 0 1px 2px rgba(0, 0, 0, .12), 0 0 0 1px var(--line); }
+.splash-wrap .sp-pause { position: relative; width: 30px; height: 30px; border: 0; border-radius: 7px; background: none; color: var(--muted); cursor: pointer; display: grid; place-items: center; }
+.splash-wrap .sp-pause svg { width: 14px; height: 14px; fill: currentColor; }
+@media (hover: hover) { .splash-wrap .sp-pause:hover { background: var(--side-hover); } }
+@media (pointer: coarse) { .splash-wrap .sp-sw button::after, .splash-wrap .sp-pause::after { content: ""; position: absolute; inset: -9px 0; } }
+.splash-wrap .sp-win { border: 1px solid var(--line); border-radius: 12px; background: var(--bg); box-shadow: var(--shadow); overflow: hidden; height: 340px; position: relative; text-align: left; }
+@media (max-width: 860px) { .splash-wrap .sp-win { height: 280px; } }
+.splash-wrap .sp-bar { height: 30px; display: flex; align-items: center; gap: 6px; padding: 0 12px; border-bottom: 1px solid var(--line); background: var(--panel); }
+.splash-wrap .sp-bar i { width: 9px; height: 9px; border-radius: 50%; background: var(--line); }
+.splash-wrap .sp-bar span { margin-left: 10px; font: 600 12px var(--ui); color: var(--muted); }
+.splash-wrap .sp-view { position: absolute; inset: 30px 0 0; display: grid; opacity: 0; transition: opacity .3s; pointer-events: none; }
+.splash-wrap .sp-view.sp-on { opacity: 1; pointer-events: auto; }
+@media (prefers-reduced-motion: reduce) { .splash-wrap .sp-view { transition: none; } }
+.splash-wrap .sp-cap { text-align: center; color: var(--muted); font-size: 13px; margin: 10px 0 0; min-height: 20px; }
+
+/* Library: groups on the left, the list, a paper's details. */
+.splash-wrap .sp-lib { grid-template-columns: 120px 1fr; }
+.splash-wrap .sp-side { border-right: 1px solid var(--line); background: var(--panel); padding: 10px 8px; font-size: 11.5px; color: var(--muted); }
+.splash-wrap .sp-side div { padding: 4px 8px; border-radius: 6px; }
+.splash-wrap .sp-side .sp-on { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+.splash-wrap .sp-side small { display: block; margin: 10px 8px 4px; font: 600 9.5px var(--ui); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.splash-wrap .sp-list { font-size: 11.5px; overflow: hidden; }
+.splash-wrap .sp-row { display: grid; grid-template-columns: 22px 1.1fr 40px 2fr; gap: 8px; align-items: center; padding: 6px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.splash-wrap .sp-row > * { overflow: hidden; text-overflow: ellipsis; }
+.splash-wrap .sp-row.sp-h { font: 600 10px var(--ui); color: var(--muted); text-transform: uppercase; letter-spacing: .05em; background: var(--panel); }
+.splash-wrap .sp-row.sp-sel { background: var(--accent-soft); }
+.splash-wrap .sp-pdf { width: 12px; height: 15px; border: 1.5px solid var(--muted); border-radius: 2px; position: relative; }
+.splash-wrap .sp-pdf.sp-kept::after { content: ""; position: absolute; right: -4px; bottom: -3px; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
+.splash-wrap .sp-det { margin: 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; font-size: 11.5px; }
+.splash-wrap .sp-det b { font: 600 13px var(--serif); display: block; margin-bottom: 2px; }
+.splash-wrap .sp-det span { color: var(--muted); }
+
+/* Reviews: drafts, their kind, due dates. */
+.splash-wrap .sp-rv { grid-template-columns: 1fr; align-content: start; }
+.splash-wrap .sp-rv .sp-row { grid-template-columns: 22px 2fr 1fr 1.1fr 64px; }
+/* (The app's badges: Peer review green, Editorial purple, the others grey.) */
+.splash-wrap .sp-kind { justify-self: start; padding: 1px 8px; border-radius: 9px; font: 600 10px var(--ui); background: var(--side-hover); color: var(--muted); }
+.splash-wrap .sp-kind.sp-pr { background: var(--accent-soft); color: var(--accent); }
+.splash-wrap .sp-due { font-variant-numeric: tabular-nums; color: var(--muted); }
+.splash-wrap .sp-due.sp-soon { color: var(--warn); font-weight: 600; }
+.splash-wrap .sp-rep { margin: 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; font-size: 11.5px; }
+.splash-wrap .sp-rep h4 { margin: 0 0 4px; font: 600 9.5px var(--ui); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.splash-wrap .sp-rep p { margin: 0 0 4px; }
+.splash-wrap .sp-rep .sp-pg { display: inline-block; padding: 0 5px; border-radius: 4px; background: var(--accent-soft); color: var(--accent); font-size: 10px; }
+
+/* (On a phone: the list without its sidebar or year.) */
+@media (max-width: 500px) { .splash-wrap .sp-lib { grid-template-columns: 1fr; } .splash-wrap .sp-lib .sp-side { display: none; } .splash-wrap .sp-lib .sp-row { grid-template-columns: 22px 1.1fr 2fr; } .splash-wrap .sp-lib .sp-row > :nth-child(3) { display: none; } .splash-wrap .sp-rv .sp-row { grid-template-columns: 22px 2fr 1.1fr 56px; } .splash-wrap .sp-rv .sp-row > :nth-child(3) { display: none; } .splash-wrap .sp-rd { grid-template-columns: 1fr 120px; } }
+
+/* Reader: the page, a highlight and a comment; notes beside it. */
+.splash-wrap .sp-rd { grid-template-columns: 1fr 150px; background: var(--panel); }
+.splash-wrap .sp-page { margin: 14px auto; width: 78%; max-width: 300px; background: #fff; box-shadow: 0 1px 4px rgba(0, 0, 0, .18); padding: 18px 20px; position: relative; }
+:root[data-theme="dark"] .splash-wrap .sp-page { background: #e9e6df; }
+.splash-wrap .sp-page .sp-t { height: 9px; width: 60%; background: #3a3f3d; border-radius: 2px; margin-bottom: 12px; opacity: .8; }
+.splash-wrap .sp-page .sp-l { height: 5px; background: #c4c8c6; border-radius: 2px; margin: 7px 0; }
+.splash-wrap .sp-page .sp-l.sp-hl { background: linear-gradient(90deg, #c4c8c6 0 18%, var(--sp-hl) 18% 100%); outline: 3px solid color-mix(in srgb, var(--sp-hl) 70%, transparent); outline-offset: 0; }
+.splash-wrap .sp-page .sp-l.sp-u { box-shadow: 0 2px 0 #d1483a; }
+.splash-wrap .sp-page .sp-pin { position: absolute; right: -11px; top: 64px; width: 20px; height: 20px; border-radius: 6px 6px 6px 1px; background: var(--sp-hl); box-shadow: 0 1px 3px rgba(0, 0, 0, .3); }
+.splash-wrap .sp-page .sp-ink { position: absolute; left: 30%; bottom: 26px; width: 80px; height: 26px; }
+.splash-wrap .sp-notes { border-left: 1px solid var(--line); background: var(--bg); padding: 10px; font-size: 11px; }
+.splash-wrap .sp-notes small { display: block; font: 600 9.5px var(--ui); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin-bottom: 6px; }
+.splash-wrap .sp-notes blockquote { margin: 0 0 6px; padding-left: 8px; border-left: 2px solid var(--sp-hl); color: var(--muted); }
+.splash-wrap .sp-notes .sp-cite { color: var(--accent); border-bottom: 1px dotted var(--accent); }
 @media (hover: hover) { .access-opt:hover { border-color: var(--accent); background: var(--side-hover); } }
 .access-links { display: flex; gap: 14px; font-size: 12.5px; }
 .access-links a { color: var(--accent); }

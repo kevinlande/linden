@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/tour.js'] = '2026-12-16.02';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/tour.js'] = '2026-12-16.03';
 /* -------------------------------------------------------------- features */
 // What Linden does, by area: each feature, what it's for, where to find
 // it, its icon (see featIcon), and other words it's found by (as "tag"
@@ -104,6 +104,7 @@ const FEATURES = [
   { area: 'Keeping up', items: [
     ['New papers', 'New work citing yours, by authors you follow, like papers you choose, and in your journals; checked daily, the best first. + adds one, the bookmark adds it to your reading list, \u00d7 dismisses it (with Undo); tap a title for its abstract. Follow some authors or journals first.', 'Tools \u203a New papers', 'ICON:bell', 'alerts follow recommendations'],
     ['Forthcoming', 'Papers listed as forthcoming, checked for whether they\u2019ve been published since.', 'Forthcoming in the sidebar', 'ICON:forth', 'in press'],
+    ['Retractions', 'Works in your library that were retracted, withdrawn or corrected, from Retraction Watch\u2019s data in Crossref. Marked in the list, with the notice in their details.', 'Tools \u203a Retractions', 'ICON:rw', 'retracted retraction watch withdrawn expression of concern correction erratum'],
     ['Tidy keywords', 'Merge spellings of the same keyword, deal with one-offs, and add likely missing ones. Nothing changes until you apply.', 'Tools \u203a Tidy keywords', 'ICON:tag', 'tags clean up merge'],
   ] },
   { area: 'Appearance', items: [

@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/citein.js'] = '2026-12-16.02';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/citein.js'] = '2026-12-16.03';
 // Where you can cite: a report's sections, a publication's notes (in the
 // details, beside the paper, popped out) and your notes on a draft.
 const CI_ED = '.notes-rich[data-rp-sec], .notes-rich[data-notes-key], .rv-nedit';
@@ -109,6 +109,9 @@ function ciPut(ed, range, items, o = {}) {
   } else nvExec('insertText', text);
   ed.dispatchEvent(new Event('input'));
   const done = { ed, was, text: ed.textContent, rp: c.rp, x: c.x, add: {} };
+  // (A work retracted, or with an expression of concern: said as it's cited.)
+  const bad = list.filter(e => rwCiteMsg(e));
+  if (bad.length) done.warn = 'Cited. ' + bad.map(e => '\u201c' + shortTitle(e.f.title || e.k) + '\u201d was ' + rwCiteMsg(e) + '.').join(' ');
   if (c.rp) {
     snaps.forEach(sn => { if (!c.cites[sn.k]) done.add[sn.k] = sn; });
     if (Object.keys(done.add).length) { rpSetReport(c.x, { cites: Object.assign({}, c.cites, done.add) }); rpRenderRefs(); CI.hist = [done].concat(CI.hist || []).slice(0, 20); }
@@ -116,13 +119,14 @@ function ciPut(ed, range, items, o = {}) {
   ciKeep(list.filter(e => BYKEY.get(e.k) === e).map(e => e.k));
   // (Notes keep the citation as text: one found online can be added.)
   const out = !c.rp && gs && items.find(it => it.c && !it.c.have);
+  if (done.warn) toast(done.warn, 9000);
   if (out) toast('Cited. \u201c' + shortTitle(out.c.title || '') + '\u201d isn\u2019t in your library.', 7000, [{ label: 'Add to library\u2026', run: () => { if (NOTES.pop) NOTES.pop.close(); relAddFrom(out.c); } }]);
   return done;
 }
 // "Cited." with Undo: the text as it was, and a report's References.
 function ciCited(done) {
   if (!done) return;
-  toast('Cited.', 4000, [{ label: 'Undo', run: () => {
+  toast(done.warn || 'Cited.', done.warn ? 9000 : 4000, [{ label: 'Undo', run: () => {
     const ed = done.ed;
     if (!ed.isConnected || ed.textContent !== done.text) { toast('Written in since: use Edit \u203a Undo.', 3000); return; }
     ed.focus(); nvExec('undo'); ed.dispatchEvent(new Event('input'));
@@ -263,7 +267,7 @@ function ciDrawList(heads, typed) {
     const id = 'ciIt' + i, cur = i === f.at ? ' cur' : '';
     if (it.online != null) { h += '<button type="button" class="ci-it ci-on' + cur + '" id="' + id + '" role="option" aria-selected="' + !!cur + '" data-ci-at="' + i + '">' + (f.found && f.found.wait ? 'Looking online\u2026' : 'Find \u201c' + esc(it.online) + '\u201d online\u2026') + '</button>'; return; }
     const pill = it.c ? '<span class="ci-pill">online</span>' : it.e && !BYKEY.get(it.e.k) ? '<span class="ci-pill">in the References</span>' : '';
-    h += '<button type="button" class="ci-it' + cur + '" id="' + id + '" role="option" aria-selected="' + !!cur + '" data-ci-at="' + i + '"><b>' + esc(name(it)) + '</b><span class="ci-t">' + esc(title(it)) + '</span>' + pill + '</button>';
+    h += '<button type="button" class="ci-it' + cur + '" id="' + id + '" role="option" aria-selected="' + !!cur + '" data-ci-at="' + i + '"><b>' + esc(name(it)) + '</b><span class="ci-t">' + esc(title(it)) + '</span>' + (it.e ? rwTag(it.e) : '') + pill + '</button>';
   });
   if (!f.items.length) h += '<p class="ci-none" role="presentation">' + (typed ? 'Nothing found.' : 'Type an author, title words or a year. (Also \u2303\u2318C, or typing ((.)') + '</p>';
   if (f.found && f.found.none && !f.found.wait) h += '<p class="ci-none" role="presentation">Nothing found online.</p>';
