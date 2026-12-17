@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/library.js'] = '2026-12-16.05';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/library.js'] = '2026-12-17.01';
 const $ = s => document.querySelector(s);
 // The version, as the page gives it (index.html, the loading screen): the
 // one place the app's scripts take it from.
@@ -1342,7 +1342,7 @@ function groupName(id) {
   if (id === 'all') return 'Library';
   if (id === 'inbox') return 'Inbox';
   if (id === 'dups') return 'Possible duplicates';
-  if (id === 'rw') return 'Retractions';
+  if (id === 'rw') return 'Corrected & retracted';
   if (id === 'forth') return 'Forthcoming';
   if (id === 'recent') return 'Recently viewed';
   if (id === 'toread') return 'Reading list';
@@ -1534,7 +1534,7 @@ function toolsHTML() {
     const lct = tool('linkch', 'Link chapters', 'Link chapters to books', 'Link chapters to their books', ICON.addChapter, lc);
     // (Retractions: listed when one is new, retracted or a concern; see retractions.js.)
     const rn = ENTRIES.length ? rwNew().length : 0;
-    const rwt = tool('rw', 'Retractions', 'Retractions', 'Works in your library that were retracted, or corrected', ICON.rw, rn).replace('class="grp"', 'class="grp' + (state.group === 'rw' ? ' on' : '') + '"');
+    const rwt = tool('rw', 'Corrected &amp; retracted', 'Corrected and retracted', 'Works in your library that were retracted, given an expression of concern, or corrected', ICON.rw, rn).replace('class="grp"', 'class="grp' + (state.group === 'rw' ? ' on' : '') + '"');
     if (kt) h += kwt;
     if (lc) h += lct;
     if (rn) h += rwt;

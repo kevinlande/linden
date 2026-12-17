@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, tour, zotero, retractions, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/retractions.js'] = '2026-12-16.05';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/retractions.js'] = '2026-12-17.01';
 /* ------------------------------------------------------------ retractions */
 // Asked from this page, 50 DOIs a request (docs/retractions-plan.md:
 // Crossref's own records carry Retraction Watch's notices, so OpenAlex
@@ -122,8 +122,8 @@ function renderRwBar() {
   if (bar.hidden) return;
   const withDoi = ENTRIES.filter(e => !e.ib && rwDoi(e)).length, without = ENTRIES.filter(e => !e.ib).length - withDoi;
   const checked = ENTRIES.filter(e => !e.ib && RW.checked[rwDoi(e)]).length;
-  bar.querySelector('.rl-count').textContent = RW.busy ? 'Checking with Crossref… ' + RW.done.toLocaleString() + ' of ' + RW.of.toLocaleString()
-    : checked ? checked.toLocaleString() + ' works checked' + (RW.at ? ', ' + new Date(RW.at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : '') + (without ? '; ' + without.toLocaleString() + ' without a DOI can’t be' : '')
+  bar.querySelector('.rl-count').textContent = RW.busy ? 'Checking with Crossref\u2026 ' + RW.done.toLocaleString() + ' of ' + RW.of.toLocaleString()
+    : checked ? checked.toLocaleString() + ' works checked' + (RW.at ? ', ' + new Date(RW.at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : '') + (without ? '; ' + without.toLocaleString() + ' without a DOI can\u2019t be' : '')
     : 'Not checked yet';
   $('#rwCheck').disabled = !!RW.busy;
 }
@@ -133,11 +133,11 @@ function rwNoteHTML(e) {
   const lv = rwLevel(e);
   if (!lv) return '';
   const m = rwMain(e), when = m.year ? ' in ' + m.year : '';
-  const link = n => n.doi ? ` <a href="https:\/\/doi.org/${esc(n.doi)}" target="_blank" rel="noopener">${esc(RW_NOTICE[n.kind] || 'The notice')} ↗</a>` : '';
+  const link = n => n.doi ? ` <a href="https:\/\/doi.org/${esc(n.doi)}" target="_blank" rel="noopener">${esc(RW_NOTICE[n.kind] || 'The notice')} \u2197</a>` : '';
   let h = `<div class="rw-note rw-${lv}" role="note">`;
   if (lv === 'out') h += `<b>${esc(RW_NAMES[m.kind] || 'Retracted')}${esc(when)}.</b>${link(m)}`;
   else if (lv === 'concern') h += `<b>An expression of concern${esc(when)}.</b>${link(m)}`;
-  else h += rwOf(e).map(n => `${esc(RW_NAMES[n.kind] || 'Updated')}${n.year ? ' in ' + n.year : ''}${n.doi ? ` (<a href="https:\/\/doi.org/${esc(n.doi)}" target="_blank" rel="noopener">notice ↗</a>)` : ''}`).join('; ') + '.';
+  else h += rwOf(e).map(n => `${esc(RW_NAMES[n.kind] || 'Updated')}${n.year ? ' in ' + n.year : ''}${n.doi ? ` (<a href="https:\/\/doi.org/${esc(n.doi)}" target="_blank" rel="noopener">notice \u2197</a>)` : ''}`).join('; ') + '.';
   return h + `</div>`;
 }
 // Citing one (the Cite field, Cite Check): what to say, or ''.
@@ -155,5 +155,5 @@ function rwTag(e) {
   return `<span class="rw-tag rw-${lv}" title="${esc((lv === 'out' ? word : 'An expression of concern') + (m.year ? ' in ' + m.year : ''))}">${esc(word)}</span>`;
 }
 document.addEventListener('click', ev => {
-  if (ev.target.closest && ev.target.closest('#rwCheck')) { rwCheck(true).catch(err => toast('Couldn’t check with Crossref: ' + errText(err), 5000)); }
+  if (ev.target.closest && ev.target.closest('#rwCheck')) { rwCheck(true).catch(err => toast('Couldn\u2019t check with Crossref: ' + errText(err), 5000)); }
 });
