@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/library.js'] = '2026-12-16.04';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/library.js'] = '2026-12-16.05';
 const $ = s => document.querySelector(s);
 // The version, as the page gives it (index.html, the loading screen): the
 // one place the app's scripts take it from.
@@ -1603,6 +1603,9 @@ function applySideOrder(root) {
     const at = id => { const i = want.indexOf(id); return i < 0 ? want.length : i; };
     [...sec.children].filter(b => b.matches('.grp')).map((b, i) => [b, i])
       .sort((x, y) => at(sideId(x[0])) - at(sideId(y[0])) || x[1] - y[1]).forEach(([b]) => sec.appendChild(b));
+    // (Tools: More tools stays last, what it holds under it.)
+    const more = sec.querySelector(':scope > .grp-more'), box = sec.querySelector(':scope > .tools-more');
+    if (more) { sec.appendChild(more); if (box) more.after(box); }
     // (The open library's lists stay under it.)
     const cur = sec.querySelector(':scope > .grp.cur'), sub = sec.querySelector(':scope > .lib-sub');
     if (cur && sub) cur.after(sub);
