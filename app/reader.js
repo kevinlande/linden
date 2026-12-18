@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reader.js'] = '2026-12-18.02';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reader.js'] = '2026-12-18.03';
 /* ------------------------------------------------------------ PDF reader */
 // The reader downloads a paper straight from Google Drive and shows it with
 // PDF.js 5 (the viewer inside Firefox), which draws highlights, pen marks and
@@ -5426,7 +5426,37 @@ async function quoteComment() {
   COMMENT_MARKS.add(ed);
   openComment(ed, true);
 }
-function markRange(range, colour) {
+// A passage running onto the next page (or pages): PDF.js highlights a
+// selection on its first page only, so it's highlighted a page at a time,
+// each page's part of it. (The mark returned: the first page's.)
+function rangeByPage(range) {
+  const pageOf = n => { const el = n && n.nodeType === 3 ? n.parentElement : n; return el && el.closest ? el.closest('#vPages .page') : null; };
+  const a = pageOf(range.startContainer), b = pageOf(range.endContainer);
+  if (!a || !b || a === b) return null;
+  const from = +a.dataset.pageNumber, to = +b.dataset.pageNumber;
+  const texts = pg => {
+    const tl = pg.querySelector('.textLayer'), out = [];
+    if (!tl) return out;
+    const w = document.createTreeWalker(tl, NodeFilter.SHOW_TEXT, { acceptNode: t => t.data.trim() && !t.parentElement.closest('.endOfContent') ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP });
+    for (let t = w.nextNode(); t; t = w.nextNode()) out.push(t);
+    return out;
+  };
+  return [...document.querySelectorAll('#vPages .page')].filter(pg => +pg.dataset.pageNumber >= from && +pg.dataset.pageNumber <= to).map(pg => {
+    const ts = texts(pg), r = document.createRange();
+    if (pg === a) r.setStart(range.startContainer, range.startOffset); else if (ts.length) r.setStart(ts[0], 0); else return null;
+    if (pg === b) r.setEnd(range.endContainer, range.endOffset); else if (ts.length) r.setEnd(ts[ts.length - 1], ts[ts.length - 1].data.length); else return null;
+    return r.collapsed || !r.toString().trim() ? null : r;
+  }).filter(Boolean);
+}
+async function markRange(range, colour) {
+  const parts = rangeByPage(range);
+  if (!parts || parts.length < 2) return markRangeOn(range, colour).then(ed => { marksLiveSoon(); return ed; });
+  let first = null;
+  for (const r of parts) { const ed = await markRangeOn(r, colour); first = first || ed; }
+  marksLiveSoon();
+  return first;
+}
+function markRangeOn(range, colour) {
   const ui = V.ui, T = V.lib && V.lib.AnnotationEditorType;
   if (!ui || !T || !V.viewer || !V.bus || typeof ui.highlightSelection !== 'function') return Promise.resolve(null);
   const el = range.startContainer.nodeType === 3 ? range.startContainer.parentElement : range.startContainer;
@@ -6646,7 +6676,8 @@ function sideChanged() {
 // (MARK_NAMES, textInQuads and joinBroken: moved to marks.js.)
 // (my: the sidebar's turn, to stop if it moves on; null for a paper not
 // in the sidebar, as Copy for AI reads from the details.)
-async function collectMarks(doc, my) {
+// (quiet: no "Reading page" in the sidebar, for a list already shown.)
+async function collectMarks(doc, my, quiet) {
   const marks = [];
   for (let n = 1; n <= doc.numPages; n++) {
     if (my !== null && my !== SIDE.token) return null;
@@ -6673,30 +6704,64 @@ async function collectMarks(doc, my) {
     // Top of the page first.
     onPage.sort((p, q) => (q.y || 0) - (p.y || 0));
     marks.push(...onPage);
-    if (n % 10 === 0 && my === SIDE.token && SIDE.tab === 'marks') $('#vSideBody').innerHTML = `<p class="v-side-note">Reading page ${n} of ${doc.numPages}\u2026</p>`;
+    if (!quiet && n % 10 === 0 && my === SIDE.token && SIDE.tab === 'marks') $('#vSideBody').innerHTML = `<p class="v-side-note">Reading page ${n} of ${doc.numPages}\u2026</p>`;
   }
   return marks;
 }
-async function showMarks() {
+// The paper's marks as they are now, saved or not: a copy of it with the
+// marks made since (made as the copy kept on the device is), read; else
+// the copy last saved, or the paper as opened. (A drawing still being
+// drawn isn't in it till it's put down.)
+async function liveMarks(my, quiet) {
+  const d0 = V.doc;
+  if (!d0) return [];
+  let doc = d0, temp = null;
+  try {
+    let bytes = null;
+    if (V.dirty && !V.saving && !LOCAL.busy) {
+      LOCAL.making = true;
+      try { bytes = await d0.saveDocument(); } finally { LOCAL.making = false; }
+      // (Underlines and strike-throughs as they'll be saved, so named so.)
+      try { bytes = await realLines(bytes); } catch (err) { /* as made */ }
+    } else if (V.bytes && V.savedSinceOpen) bytes = V.bytes.slice(0);
+    if (bytes) { temp = await openPdf(V.lib, { data: bytes }).promise; doc = temp; }
+    return await collectMarks(doc, my, quiet);
+  } finally { if (temp) closePdf(temp); }
+}
+// A mark made, changed or deleted with the Annotations list open: the list
+// read again after a pause, in place.
+const MARKS_LIVE = { t: 0 };
+// (What the list was read from: the marks as saved, or as they were then,
+// unsaved; read again when that's changed, by whatever way.)
+const marksKey = () => (V.dirty ? 'u:' + storageHash(V.doc) : 's:') + (V.md5 || '');
+function marksLiveSoon() {
+  clearTimeout(MARKS_LIVE.t);
+  MARKS_LIVE.t = setTimeout(() => {
+    if (!V.doc || !sideOpen() || SIDE.tab !== 'marks') return;
+    SIDE.marks = null;
+    showMarks(true);
+  }, 1200);
+}
+async function showMarks(again) {
   const body = $('#vSideBody'), my = SIDE.token;
+  if (SIDE.marks && SIDE.marksKey !== marksKey()) SIDE.marks = null;
   if (!SIDE.marks) {
-    body.innerHTML = `<p class="v-side-note">Finding annotations\u2026</p>`;
-    // The list comes from the PDF as last saved, so read the saved copy.
-    let doc = V.doc, temp = null;
+    // (Read again: the list stays as it was till the new one's ready.)
+    const shown = again && body.querySelector('.v-marks, .v-side-note');
+    if (!shown) body.innerHTML = `<p class="v-side-note">Finding annotations\u2026</p>`;
     try {
-      if (V.bytes && V.savedSinceOpen) { temp = await openPdf(V.lib, { data: V.bytes.slice(0) }).promise; doc = temp; }
-      const marks = await collectMarks(doc, my);
+      const key = marksKey();
+      const marks = await liveMarks(my, !!shown);
       if (!marks || my !== SIDE.token) return;
-      SIDE.marks = marks;
+      SIDE.marks = marks; SIDE.marksKey = key;
     } catch (err) {
       if (my === SIDE.token && SIDE.tab === 'marks') body.innerHTML = `<p class="v-side-note">Couldn\u2019t read the annotations: ${esc(errText(err))}</p>`;
       return;
-    } finally {
-      if (temp) closePdf(temp);
     }
   }
   if (my !== SIDE.token || SIDE.tab !== 'marks') return;
-  const unsaved = V.dirty || V.drawing ? `<p class="v-side-note">New marks appear here once they\u2019re saved.</p>` : '';
+  const keepTop = again ? body.scrollTop : 0;
+  const unsaved = V.drawing ? `<p class="v-side-note">A drawing appears here once it\u2019s put down.</p>` : '';
   if (!SIDE.marks.length) { body.innerHTML = unsaved + `<p class="v-side-note">This paper has no annotations yet.</p><div class="v-marks-acts">${AI_BTN}</div>`; return; }
   // By colour: a chip for each colour used (with how many), to see only
   // those; the summary, then, is of those too.
@@ -6733,6 +6798,7 @@ async function showMarks() {
         `<button type="button" data-mk-quote="${i}" title="Copy as a quotation, with its page and citation" aria-label="Copy as a quotation">${ICON.quote}</button></span>` : '') + `</div>`;
   });
   body.innerHTML = h + `</div>`;
+  if (keepTop) body.scrollTop = keepTop;
   // (The journal's page numbers, for the summary: worked out now, so the
   // copy is at once on the click.)
   SIDE.pp = SIDE.pp || new Map();
@@ -7898,15 +7964,13 @@ function srchPages() {
 }
 // Its highlights and notes, as the Annotations tab has them.
 async function srchMarks() {
-  if (SIDE.marks) return SIDE.marks;
-  const d0 = V.doc;
-  let doc = V.doc, temp = null;
+  if (SIDE.marks && SIDE.marksKey === marksKey()) return SIDE.marks;
+  const d0 = V.doc, key = marksKey();
   try {
-    if (V.bytes && V.savedSinceOpen) { temp = await openPdf(V.lib, { data: V.bytes.slice(0) }).promise; doc = temp; }
-    const m = await collectMarks(doc, null);
-    if (m && V.doc === d0 && SIDE.forDoc === d0 && !SIDE.marks) SIDE.marks = m;
+    const m = await liveMarks(null);
+    if (m && V.doc === d0 && SIDE.forDoc === d0) { SIDE.marks = m; SIDE.marksKey = key; }
     return m || [];
-  } catch (err) { return []; } finally { if (temp) closePdf(temp); }
+  } catch (err) { return []; }
 }
 function showSearch() {
   const body = $('#vFSideBody');

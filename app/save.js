@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/save.js'] = '2026-12-18.02';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/save.js'] = '2026-12-18.03';
 /* ---- saving markup */
 // A new mark isn't in the PDF's annotations until PDF.js commits it (on a
 // change of tool), so anything done with a tool counts as possibly
@@ -648,6 +648,7 @@ const AUTO_QUIET = 2 * 60 * 1000, AUTO_MOST = 5 * 60 * 1000;
 const AUTO_BIG = 10 * 1024 * 1024, AUTO_BIG_QUIET = 5 * 60 * 1000, AUTO_BIG_MOST = 15 * 60 * 1000;
 // A change made (a mark, an undo, a comment, a bookmark).
 function autoChanged() {
+  marksLiveSoon();
   const t = Date.now();
   if (!AUTO.first) AUTO.first = t;
   AUTO.last = t;
@@ -682,7 +683,7 @@ function autoReset() { clearTimeout(AUTO.timer); Object.assign(AUTO, { down: fal
 // Activity in the reader puts the save off, and counts as a change made
 // during a save that's under way.
 window.addEventListener('pointerdown', ev => { if (!$('#viewer').hidden && ev.target.closest && ev.target.closest('#viewer')) { AUTO.down = true; clearTimeout(AUTO.timer); } }, true);
-const autoUp = () => { if (!AUTO.down) return; AUTO.down = false; if (V.tool !== 'read' || V.selected) V.seq = (V.seq || 0) + 1; autoSaveSoon(); };
+const autoUp = () => { if (!AUTO.down) return; AUTO.down = false; if (V.tool !== 'read' || V.selected) { V.seq = (V.seq || 0) + 1; marksLiveSoon(); } autoSaveSoon(); };
 window.addEventListener('pointerup', autoUp, true);
 window.addEventListener('pointercancel', autoUp, true);
 window.addEventListener('keydown', ev => {

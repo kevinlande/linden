@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reviews.js'] = '2026-12-18.02';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reviews.js'] = '2026-12-18.03';
 /* ------------------------------------------------------------ Reviews */
 // See docs/reviews-plan.md. A third side of the switch (Reader | Library
 // | Reviews), there when Settings > Reviews is on. Each draft is kept in
@@ -497,12 +497,13 @@ async function rpMarks() {
   box.innerHTML = '<p class="nv-none">Reading the highlights\u2026</p>';
   const doc = V.doc;
   try {
-    const marks = ((await collectMarks(doc, null)) || []).filter(m => m.text || m.note);
+    // (As they are now: those made since it was saved too.)
+    const marks = ((await liveMarks(null)) || []).filter(m => m.text || m.note);
     let labels = null;
     try { labels = await doc.getPageLabels(); } catch (err) { labels = null; }
     if (!box.isConnected) return;
     RP.marks = { marks, labels };
-    box.innerHTML = marks.length ? nvMarksHTML(RP.marks, true) : '<p class="nv-none">No highlights or comments saved in the PDF yet.</p>';
+    box.innerHTML = marks.length ? nvMarksHTML(RP.marks, true) : '<p class="nv-none">No highlights or comments in this PDF yet.</p>';
   } catch (err) { if (box.isConnected) box.innerHTML = '<p class="nv-none">Couldn\u2019t read them: ' + esc(errText(err)) + '</p>'; }
 }
 function rpPutMarks(marks, labels, what) {

@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/notes.js'] = '2026-12-18.02';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/notes.js'] = '2026-12-18.03';
 /* ------------------------------------------------------------ notes */
 // The details pane shows Details or Notes (a switch at its top, or Alt-N;
 // the choice kept). Notes has your notes, in a box you type in, formatted
@@ -1025,12 +1025,13 @@ async function rnMarks() {
   box.innerHTML = '<p class="nv-none">Reading the highlights\u2026</p>';
   const doc = V.doc;
   try {
-    const marks = ((await collectMarks(doc, null)) || []).filter(m => m.text || m.note);
+    // (As they are now: those made since it was saved too.)
+    const marks = ((await liveMarks(null)) || []).filter(m => m.text || m.note);
     let labels = null;
     try { labels = await doc.getPageLabels(); } catch (err) { labels = null; }
     if (!box.isConnected) return;
     RN.marks = { marks, labels };
-    box.innerHTML = marks.length ? nvMarksHTML(RN.marks, true) : '<p class="nv-none">No highlights or comments saved in the PDF yet.</p>';
+    box.innerHTML = marks.length ? nvMarksHTML(RN.marks, true) : '<p class="nv-none">No highlights or comments in this PDF yet.</p>';
   } catch (err) { if (box.isConnected) box.innerHTML = `<p class="nv-none">Couldn\u2019t read them: ${esc(errText(err))}</p>`; }
 }
 // Open (beside the paper or below it), or close.
