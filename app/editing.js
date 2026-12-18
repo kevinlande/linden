@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/editing.js'] = '2026-12-18.04';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/editing.js'] = '2026-12-18.05';
 /* ------------------------------------------------------------ add and edit */
 const TYPE_FIELDS = {
   article: ['journal', 'volume', 'number', 'pages'],
@@ -2850,6 +2850,7 @@ const KEY_ACTS = [
   { id: 'sharePages', scope: 'pdf', def: 'Alt+Shift+KeyP', label: 'Print or export this page\u2026' },
   { id: 'markup', scope: 'pdf', def: 'KeyH', label: 'Highlighter' },
   { id: 'lines', scope: 'pdf', def: 'KeyU', label: 'Underline and strike-through' },
+  { id: 'proof', scope: 'pdf', def: 'KeyR', label: 'Proof: replace, delete or insert' },
   { id: 'pen', scope: 'pdf', def: 'KeyP', label: 'Pen' },
   { id: 'eraser', scope: 'pdf', def: 'KeyE', label: 'Eraser' },
   { id: 'text', scope: 'pdf', def: 'KeyT', label: 'Text box' },

@@ -2565,7 +2565,7 @@ a.ms-ib { text-decoration: none; }
 @media (max-width: 699px) {
   .v-palette .vp-more { display: grid; }
   .v-palette.more-open .vp-more { background: var(--accent-soft); }
-  .v-palette:not(.more-open) :is([data-tool="select"], [data-tool="text"], [data-tool="comment"]):not([aria-pressed="true"]) { display: none; }
+  .v-palette:not(.more-open) :is([data-tool="select"], [data-tool="text"], [data-tool="comment"], [data-tool="proof"]):not([aria-pressed="true"]) { display: none; }
 }
 .v-palette button:disabled { opacity: .35; background: none; }
 .v-palette .vp-grip { width: 20px; color: var(--faint); cursor: grab; touch-action: none; }
@@ -2791,6 +2791,42 @@ a.ms-ib { text-decoration: none; }
 .hl-preview.line div { background: none !important; }
 .hl-preview.line.underline div { border-bottom: 2px solid var(--line-color, #d92d20); }
 .hl-preview.line.strike div::after { content: ''; position: absolute; left: 0; right: 0; top: 55%; border-top: 2px solid var(--line-color, #d92d20); }
+/* Proof (proof.js): corrections in red, with their new words over them
+   and a number in the margin; the card under them. */
+.viewer { --proof: #c8372d; }
+.hl-preview.line.strike.proof div::after { border-top-color: var(--proof); }
+.viewer[data-markup="proof"] .annotationEditorLayer, .viewer[data-markup="proof"] .annotationEditorLayer * { pointer-events: none !important; }
+.viewer[data-markup="proof"] .textLayer span { cursor: text !important; }
+.ll-proof .ll-caret, .ll-proof-pend .ll-caret { position: absolute; left: 0; top: 0; width: 100%; height: 100%; overflow: visible; fill: none; stroke: var(--proof); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.ll-proof-layer { position: absolute; inset: 0; z-index: 6; pointer-events: none; }
+.ll-proof-new { position: absolute; transform: translateY(-100%); padding: 0 .2em; white-space: nowrap; font-family: Helvetica, Arial, sans-serif; font-weight: 600; line-height: 1.1; color: var(--proof); background: rgba(255, 255, 255, .85); border-radius: 2px; }
+.ll-proof-new.mid { transform: translate(-50%, -100%); }
+.ll-proof-new.style { font-style: italic; font-weight: 500; }
+.ll-proof-n { position: absolute; left: 0.6%; transform: translateY(-50%); width: 18px; height: 18px; padding: 0; border: 0; border-radius: 50%; background: var(--proof); color: #fff; font: 600 10px/18px var(--ui); text-align: center; pointer-events: auto; cursor: pointer; }
+.ll-proof-pend { position: absolute; }
+.ll-proof-pend.strike { background: rgba(200, 55, 45, .1); border-radius: 2px; }
+.viewer.dark-pages .ll-proof-new { background: rgba(0, 0, 0, .6); }
+.v-proof { width: 340px; }
+.v-proof .pf-was { font: 14px/1.4 var(--serif, Georgia, serif); color: var(--muted); overflow-wrap: anywhere; }
+.v-proof .pf-was[hidden] { display: none; }
+.v-proof .pf-was s, .pf-list s { text-decoration-color: var(--proof); text-decoration-thickness: 1.5px; }
+.v-proof .pf-was u, .pf-list u { text-decoration-color: var(--proof); }
+.v-proof .pf-caret { color: var(--proof); font-weight: 600; margin: 0 2px; }
+#vProofText { width: 100%; box-sizing: border-box; height: 34px; padding: 0 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--text); font: 15px var(--serif, Georgia, serif); }
+#vProofText:focus { border-color: var(--accent); outline: none; }
+.pf-chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.pf-chips button { height: 26px; padding: 0 9px; border: 1px solid var(--line); border-radius: 999px; background: var(--bg); color: var(--muted); font: 12px var(--ui); }
+.pf-chips button[aria-pressed="true"] { background: var(--accent-soft); border-color: transparent; color: var(--accent); }
+@media (hover: hover) { .pf-chips button:hover { background: var(--side-hover); color: var(--text); } }
+.pf-hint { flex: 1; font-size: 11.5px; color: var(--faint); }
+#vProofDel[hidden], #vProofDelete[hidden] { display: none; }
+@media (pointer: coarse) { #vProofText { height: 44px; font-size: 16px; } .pf-chips button { height: 36px; padding: 0 12px; font-size: 13px; } .ll-proof-n { width: 24px; height: 24px; line-height: 24px; font-size: 11px; } }
+.pf-list .pf-row { align-items: flex-start; }
+.pf-n { flex: none; width: 18px; height: 18px; margin-top: 1px; border-radius: 50%; background: var(--proof, #c8372d); color: #fff; font: 600 10px/18px var(--ui); text-align: center; }
+.pf-what { font: 13.5px/1.4 var(--serif, Georgia, serif); color: var(--text); overflow-wrap: anywhere; }
+.pf-what ins { text-decoration: none; color: var(--proof, #c8372d); font-weight: 600; }
+.pf-what s { color: var(--muted); }
+.pf-say { font: normal 12px var(--ui); color: var(--muted); }
 /* Select: every mark can be picked up. */
 .viewer[data-markup="select"] .annotationEditorLayer > div { pointer-events: auto !important; cursor: move; }
 .viewer[data-markup="select"] .annotationEditorLayer { cursor: default !important; }

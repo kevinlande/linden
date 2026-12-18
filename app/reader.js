@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reader.js'] = '2026-12-18.04';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reader.js'] = '2026-12-18.05';
 /* ------------------------------------------------------------ PDF reader */
 // The reader downloads a paper straight from Google Drive and shows it with
 // PDF.js 5 (the viewer inside Firefox), which draws highlights, pen marks and
@@ -634,7 +634,7 @@ function ensureViewer(lib, VL) {
   // ahead slowed Safari to seconds a page after each jump, as to a find
   // result, against a tenth of a second without. The blurry copies cover
   // the pages further on; see SOFT.)
-  bus.on('pagerendered', e => { refreshPins(e.pageNumber); ribbonFor(e.pageNumber); });
+  bus.on('pagerendered', e => { refreshPins(e.pageNumber); ribbonFor(e.pageNumber); proofSoon(); });
   // (The blurry copies around where you are.)
   bus.on('pagerendered', () => softSoon());
   bus.on('pagechanging', () => softSoon());
@@ -868,6 +868,7 @@ async function openReader(entry, file, pos) {
     };
     doc.annotationStorage.onResetModified = () => { if (doc === V.doc && !LOCAL.making) { V.dirty = false; saveUI(); } };
     pinsReset();
+    proofReset();
     const bmLoaded = loadBookmarks(doc);
     V.viewer.setDocument(doc);
     V.link.setDocument(doc);
@@ -1828,6 +1829,12 @@ function setTool(tool) {
     QUOTE.palSel = null;
     if (sel) { stickyOn(sel); return; }
   }
+  // (And Proof: the card for those words. The tool stays as it was.)
+  if (tool === 'proof' && V.tool === 'read') {
+    const sel = quoteSelection() || (QUOTE.palSel && Date.now() - QUOTE.palSel.at < 1500 ? QUOTE.palSel.sel : null);
+    QUOTE.palSel = null;
+    if (sel && gs && V.ui) { proofSelection(sel.range); return; }
+  }
   if (tool !== 'read') hideQuote();
   if (tool === 'markup') tool = markupTool();
   if (tool === 'lines') tool = lineTool();
@@ -1841,6 +1848,7 @@ function setTool(tool) {
   hidePanel();
   hideRegionMenu();
   if (!$('#vComment').hidden) closeComment(true);
+  proofClose();
   $('#viewer').dataset.markup = tool;
   $('#viewer').dataset.hl = MARK.hlMode;
   // (Nothing stays picked up under the eraser: a mark just drawn with the
@@ -1943,7 +1951,8 @@ async function highlighterFor(doc, file) {
 }
 function paletteOptions() {
   const t = V.tool, grp = $('#vpStyleGrp'), b = $('#vpStyle');
-  grp.hidden = t === 'read' || t === 'select';
+  // (Proof has no colour to choose: corrections are red.)
+  grp.hidden = t === 'read' || t === 'select' || t === 'proof';
   // Each button shows its kind (its icon, a dot for the less usual one, and
   // its name), and says how to have the other.
   [['#vpMarkup', 'markup', MARK.markKind, 'free', 'H'], ['#vpLines', 'lines', MARK.lineKind, 'strike', 'U']].forEach(([sel, btn, kind, odd, key]) => {
@@ -3328,7 +3337,8 @@ function decorateLines() {
   LINE_DECOR = requestAnimationFrame(() => {
     LINE_DECOR = 0;
     if (!V.ui) return;
-    document.querySelectorAll('#vPages .annotationEditorLayer > .highlightEditor').forEach(div => { const ed = V.ui.getEditor(div.id); decorateLine(ed); decorateNote(ed); });
+    document.querySelectorAll('#vPages .annotationEditorLayer > .highlightEditor').forEach(div => { const ed = V.ui.getEditor(div.id); decorateLine(ed); decorateNote(ed); decorateProof(ed); });
+    proofSoon();
   });
 }
 // (The underline tool's way with a passage, for one already selected: set
@@ -3396,6 +3406,8 @@ async function takeOverLine(hit, batch) {
   if (!layer) return null;
   let a = null;
   try { a = (await (await V.doc.getPage(idx + 1)).getAnnotations()).find(x => x.id === hit.id); } catch (err) { a = null; }
+  // (A correction: taken over as one, its words kept; see proof.js.)
+  if (a && proofKindOfAnnot(a)) { const p = proofAnnots([a])[0]; return p ? proofTakeOver(Object.assign({ page: idx + 1 }, p)) : null; }
   if (!a || !/^(Underline|StrikeOut)$/.test(a.subtype) || !a.quadPoints) return null;
   const kind = a.subtype === 'Underline' ? 'underline' : 'strike';
   const quads = [];
@@ -3600,7 +3612,7 @@ const OLD_LINES_SEEN = new Set(store.get('oldLinesSeen', []));
 // PDF.js leaves a new mark's author empty, and others' readers fill it in.
 async function realLines(bytes, fileId) {
   const who = fileId ? rvMarkAuthor(fileId) : '';
-  if (!who && !bytesHave(bytes, '/CA', /^\/CA 0\.0[123]\b/, 12)) return bytes;
+  if (!who && !bytesHave(bytes, '/CA', /^\/CA 0\.0[1-6]\b/, 12)) return bytes;
   const { PDFDocument, PDFName, PDFDict, PDFArray, PDFNumber, PDFHexString } = await loadPdfLib();
   let pdf;
   try { pdf = await PDFDocument.load(bytes, { updateMetadata: false, throwOnInvalidObject: false }); } catch (err) { return bytes; }
@@ -3616,6 +3628,8 @@ async function realLines(bytes, fileId) {
       if (!d || d.get(N('Subtype')) !== N('Highlight')) continue;
       const ca = d.lookupMaybe(N('CA'), PDFNumber), kind = lineKindOf(ca && ca.asNumber());
       if (ca && isNoteOpacity(ca.asNumber())) { makeNoteMark(N, d); n++; continue; }
+      const pk = ca && proofKindOf(ca.asNumber());
+      if (pk) { proofSave(ctx, N, d, pk, nums(d.lookupMaybe(N('QuadPoints'), PDFArray)), nums(d.lookupMaybe(N('Rect'), PDFArray))); n++; continue; }
       if (!kind) continue;
       const q = nums(d.lookupMaybe(N('QuadPoints'), PDFArray)), c = nums(d.lookupMaybe(N('C'), PDFArray)), rect = nums(d.lookupMaybe(N('Rect'), PDFArray));
       makeLineMark(ctx, N, d, kind, q, c, rect);
@@ -4726,6 +4740,8 @@ function tapOnSelection(x, y) {
     // words just highlighted, say, which the iPad keeps selected until
     // after this tap -- doesn't stop it.)
     if (tapOnSelection(d.x, d.y)) return;
+    // (A correction: its card.)
+    if (proofTap(d.x, d.y)) return;
     const hit = readMarkAt(d.x, d.y);
     if (!hit) return;
     getSelection().removeAllRanges();
@@ -4766,11 +4782,12 @@ async function refreshPins(n) {
   for (const ed of eds) {
     if (ed.annotationElementId) taken.add(ed.annotationElementId);
     const text = commentText(ed);
-    if (!text || ed.deleted || isNoteEd(ed)) continue;
+    if (!text || ed.deleted || isNoteEd(ed) || proofKindOfEd(ed)) continue;
     pins.push({ top: (ed.y || 0) * h, text, ed });
   }
   for (const a of await pageComments(pv)) {
-    if (taken.has(a.id)) continue;
+    // (A correction's words are shown over it: see proof.js.)
+    if (taken.has(a.id) || proofKindOfAnnot(a)) continue;
     const sec = page.querySelector(`.annotationLayer [data-annotation-id="${CSS.escape(a.id)}"]`);
     if (sec && (sec.hidden || sec.style.display === 'none')) continue;
     if (sec && a.subtype === 'Text') continue;
@@ -6688,17 +6705,20 @@ async function collectMarks(doc, my, quiet) {
     const onPage = [];
     for (const a of anns) {
       let text = '';
-      const note = a.subtype === 'Highlight' && isNoteOpacity(a.opacity);
+      const note = a.subtype === 'Highlight' && isNoteOpacity(a.opacity), pk = proofKindOfAnnot(a);
       if (a.quadPoints && a.quadPoints.length && !note) {
         items = items || (await page.getTextContent()).items;
         text = textInQuads(items, a.quadPoints);
       }
+      // (A correction: what's to be done, its line and the words around.)
+      let proof = null;
+      if (pk) { items = items || (await page.getTextContent()).items; proof = proofMarkInfo(a, items, page.view ? page.view[3] - page.view[1] : 792); }
       const c = a.color;
       onPage.push({
-        page: n, y: a.rect ? a.rect[3] : null, rect: a.rect || null, quads: a.quadPoints && a.quadPoints.length ? Array.from(a.quadPoints) : null,
-        name: note ? 'Note' : a.it === 'InkHighlight' ? 'Highlight' : MARK_NAMES[a.subtype],
+        page: n, id: a.id, y: a.rect ? a.rect[3] : null, rect: a.rect || null, quads: a.quadPoints && a.quadPoints.length ? Array.from(a.quadPoints) : null,
+        name: proof ? 'Correction' : note ? 'Note' : a.it === 'InkHighlight' ? 'Highlight' : MARK_NAMES[a.subtype],
         color: c && c.length >= 3 ? `rgb(${c[0]},${c[1]},${c[2]})` : null,
-        text, note: (a.contentsObj && a.contentsObj.str) || '',
+        text, note: proof ? proofNote(proof) : (a.contentsObj && a.contentsObj.str) || '', proof,
       });
     }
     // Top of the page first.
@@ -6768,13 +6788,27 @@ async function showMarks(again) {
   const cols = new Map();
   SIDE.marks.forEach(m => { const c = markColour(m); if (c) cols.set(c.key, Object.assign(cols.get(c.key) || { n: 0 }, c, { n: ((cols.get(c.key) || {}).n || 0) + 1 })); });
   // (And Comments: only those with a comment, where some have none.)
-  const cmts = SIDE.marks.filter(m => String(m.note || '').trim()).length;
-  if (SIDE.colour && !cols.has(SIDE.colour) && !(SIDE.colour === 'note' && cmts)) SIDE.colour = null;
-  const chips = cols.size > 1 || (cmts && cmts < SIDE.marks.length) ? `<div class="v-mark-cols" role="group" aria-label="Show some of the marks">` +
+  const cmts = SIDE.marks.filter(m => String(m.note || '').trim() && !m.proof).length;
+  // (And Corrections, where there are some: see proof.js.)
+  const corr = proofMarks(SIDE.marks);
+  if (SIDE.colour && !cols.has(SIDE.colour) && !(SIDE.colour === 'note' && cmts) && !(SIDE.colour === 'proof' && corr.length)) SIDE.colour = null;
+  const chips = cols.size > 1 || (cmts && cmts < SIDE.marks.length) || corr.length ? `<div class="v-mark-cols" role="group" aria-label="Show some of the marks">` +
     `<button type="button" class="v-mark-col${SIDE.colour ? '' : ' on'}" data-mcol="" aria-pressed="${!SIDE.colour}">All <span>${SIDE.marks.length}</span></button>` +
     [...cols.values()].sort((a, b) => b.n - a.n).map(c => `<button type="button" class="v-mark-col${SIDE.colour === c.key ? ' on' : ''}" data-mcol="${esc(c.key)}" aria-pressed="${SIDE.colour === c.key}" title="${esc(c.name)}">` +
       `<i style="background:${c.css}"></i>${esc(c.name)} <span>${c.n}</span></button>`).join('') +
-    (cmts && cmts < SIDE.marks.length ? `<button type="button" class="v-mark-col${SIDE.colour === 'note' ? ' on' : ''}" data-mcol="note" aria-pressed="${SIDE.colour === 'note'}" title="Only those with a comment">Comments <span>${cmts}</span></button>` : '') + `</div>` : '';
+    (cmts && cmts < SIDE.marks.length ? `<button type="button" class="v-mark-col${SIDE.colour === 'note' ? ' on' : ''}" data-mcol="note" aria-pressed="${SIDE.colour === 'note'}" title="Only those with a comment">Comments <span>${cmts}</span></button>` : '') +
+    (corr.length ? `<button type="button" class="v-mark-col${SIDE.colour === 'proof' ? ' on' : ''}" data-mcol="proof" aria-pressed="${SIDE.colour === 'proof'}" title="The corrections, numbered as on the page">Corrections <span>${corr.length}</span></button>` : '') + `</div>` : '';
+  // (Corrections: their own list, with the journal's page numbers.)
+  if (SIDE.colour === 'proof') {
+    SIDE.pp = SIDE.pp || new Map();
+    for (const n of new Set(corr.map(m => m.page))) if (!SIDE.pp.has(n)) SIDE.pp.set(n, (await printedPage(n)).page);
+    if (my !== SIDE.token || SIDE.tab !== 'marks') return;
+    SIDE.proof = corr;
+    const rvp = V.entry && V.entry.review && !V.entry.referee ? V.entry.review : null;
+    body.innerHTML = unsaved + chips + proofSideHtml(corr, n => SIDE.pp.get(n) || String(n), !!rvp);
+    if (keepTop) body.scrollTop = keepTop;
+    return;
+  }
   const shown = SIDE.marks.filter(sideMarkShown);
   // (A draft you're reviewing: its own notes, and its report.)
   const rvx = V.entry && V.entry.review && !V.entry.referee ? V.entry.review : null;
@@ -6827,7 +6861,7 @@ $('#vSideBody').addEventListener('click', ev => {
   showMarks();
 });
 // (Shown in Annotations: all, those of a colour, or those with a comment.)
-const sideMarkShown = m => !SIDE.colour || (SIDE.colour === 'note' ? !!String(m.note || '').trim() : (markColour(m) || {}).key === SIDE.colour);
+const sideMarkShown = m => !SIDE.colour || (SIDE.colour === 'proof' ? !!m.proof : SIDE.colour === 'note' ? !!String(m.note || '').trim() && !m.proof : (markColour(m) || {}).key === SIDE.colour);
 function marksSummary(withRef) {
   const list = (SIDE.marks || []).filter(m => (m.text || m.note) && sideMarkShown(m)), pg = n => (SIDE.pp && SIDE.pp.get(n)) || String(n);
   const ref = citeRef(V.entry);
