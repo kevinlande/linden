@@ -19,7 +19,7 @@
  */
 (function (root) {
   'use strict';
-  if (root.document) (root.LIBLANDE_PARTS = root.LIBLANDE_PARTS || {}).edits = '2026-12-18.03';
+  if (root.document) (root.LIBLANDE_PARTS = root.LIBLANDE_PARTS || {}).edits = '2026-12-18.04';
   const READING_FILE = 'reading-list.json',
     INBOX_FOLDER = 'Inbox', INBOX_FILE = 'LibLande inbox.bib', BACKUP_FOLDER = 'Backups';
   const READING_GROUP = '★ Reading List';
@@ -78,8 +78,10 @@
       const clash = !!req.expectHash && hashOf(text, req.key) !== req.expectHash;
       const changingGroups = !!req.groups && ((req.groups.add || []).length + (req.groups.remove || []).length > 0);
       const set = Object.assign({}, req.set || {});
-      if (Object.keys(set).length || changingGroups) set['date-modified'] = req.modified;
+      const retype = !!req.type && (before[0].find(e => e[1] === req.key) || [])[0] !== String(req.type).toLowerCase();
+      if (Object.keys(set).length || changingGroups || retype) set['date-modified'] = req.modified;
       let edited = Object.keys(set).length ? editEntry_(text, req.key, set) : text;
+      if (retype) edited = setEntryType_(edited, req.key, req.type);
       if (req.groups) edited = editGroups_(edited, req.key, req.groups.add || [], req.groups.remove || []);
       // (Already there exactly, groups too (to its date-modified): made
       // before, its answer lost, and sent again.)
@@ -102,6 +104,7 @@
       const after = parseBib_(edited);
       if (after[0].length !== before[0].length) throw new Error('The edit would have changed the number of entries, so Linden didn’t save it.');
       const entry = after[0].find(e => e[1] === req.key);
+      if (req.type && (!entry || entry[0] !== String(req.type).toLowerCase())) throw new Error('The type didn’t come out as expected, so Linden didn’t save it.');
       Object.keys(set).forEach(n => {
         const want = set[n] == null ? '' : String(set[n]);
         const got = entry && entry[2][n] !== undefined ? entry[2][n] : '';

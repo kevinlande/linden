@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/editing.js'] = '2026-12-18.03';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/editing.js'] = '2026-12-18.04';
 /* ------------------------------------------------------------ add and edit */
 const TYPE_FIELDS = {
   article: ['journal', 'volume', 'number', 'pages'],
@@ -16,14 +16,18 @@ const TYPE_FIELDS = {
   mastersthesis: ['school'],
   techreport: ['number', 'institution'],
   unpublished: ['note'],
+  online: ['organization', 'month', 'urldate'],
   misc: ['howpublished', 'publisher', 'note'],
 };
 const FIELD_LABELS = { title: 'Title', author: 'Authors', editor: 'Editors', year: 'Year', journal: 'Journal',
   booktitle: 'Book title', volume: 'Volume', number: 'Number', pages: 'Pages', publisher: 'Publisher',
   edition: 'Edition', school: 'School', institution: 'Institution', howpublished: 'Published as', note: 'Note',
   doi: 'DOI', url: 'URL', issn: 'ISSN', isbn: 'ISBN', abstract: 'Abstract', annote: 'Notes', month: 'Month', address: 'Place',
-  origdate: 'Original year' };
-const SHORT_FIELDS = new Set(['year', 'origdate', 'month', 'volume', 'number', 'pages', 'edition']);
+  origdate: 'Original year', organization: 'Organization', urldate: 'Accessed' };
+// (A field's name for one type: a web page's organization is its site.)
+const TYPE_LABELS = { online: { organization: 'Site name' } };
+const typeFieldLabel = (n, type) => (TYPE_LABELS[type] && TYPE_LABELS[type][n]) || FIELD_LABELS[n] || n;
+const SHORT_FIELDS = new Set(['year', 'origdate', 'month', 'volume', 'number', 'pages', 'edition', 'urldate']);
 // A republished work (a book in a new printing, a translation, a chapter
 // reprinted in a collection): the year it first came out, beside the year
 // of the one in hand (biblatex's origdate; APA prints both).
@@ -31,7 +35,10 @@ const ORIG_TYPES = new Set(['book', 'incollection', 'inbook']);
 const AREA_FIELDS = new Set(['abstract', 'annote', 'note']);
 const TYPE_CHOICES = [['article', 'Journal article'], ['incollection', 'Book chapter'], ['book', 'Book'],
   ['inproceedings', 'Conference paper'], ['phdthesis', 'PhD thesis'], ['techreport', 'Report'],
-  ['unpublished', 'Unpublished'], ['misc', 'Other']];
+  ['unpublished', 'Unpublished'], ['online', 'Website'], ['misc', 'Other']];
+// The type menu: these, and the type it has if it's another.
+const typeOptions = cur => TYPE_CHOICES.concat(cur && !TYPE_CHOICES.some(([v]) => v === cur) ? [[cur, TYPE_NAMES[cur] || cur]] : [])
+  .map(([v, l]) => `<option value="${esc(v)}"${v === cur ? ' selected' : ''}>${esc(l)}</option>`).join('');
 let sheet = null;
 let lastBibStamp = 0;
 
@@ -100,18 +107,19 @@ function formFieldNames(type, present) {
   Object.keys(FIELD_LABELS).forEach(n => { if (list.indexOf(n) < 0 && present(n) && !AREA_FIELDS.has(n)) list.push(n); });
   return list.concat(['abstract', 'annote'].filter(n => list.indexOf(n) < 0));
 }
-function fieldInput(n, value, lead) {
+function fieldInput(n, value, lead, type) {
   const id = 'fld-' + n;
   const hint = n === 'author' || n === 'editor' ? ' placeholder="Last, First and Last, First"'
-    : n === 'origdate' ? ' placeholder="Year of original publication" title="Year of original publication (if this is a reprint, new printing or translation)" inputmode="numeric"' : '';
+    : n === 'origdate' ? ' placeholder="Year of original publication" title="Year of original publication (if this is a reprint, new printing or translation)" inputmode="numeric"'
+    : n === 'urldate' ? ' placeholder="YYYY-MM-DD" title="The day you looked at it"' : '';
   const input = AREA_FIELDS.has(n) || n === 'title'
     ? `<textarea id="${id}" data-field="${n}" rows="${n === 'abstract' ? 4 : 2}">${esc(value)}</textarea>`
     : `<input id="${id}" data-field="${n}" type="text" value="${esc(value)}" autocomplete="off"${hint}${n === 'doi' || n === 'url' ? ' autocapitalize="off" spellcheck="false"' : ''}>`;
-  return `<div class="fld${SHORT_FIELDS.has(n) ? ' short' + (lead ? ' lead' : '') : ''}"><label for="${id}">${esc(FIELD_LABELS[n] || n)}</label>${input}</div>`;
+  return `<div class="fld${SHORT_FIELDS.has(n) ? ' short' + (lead ? ' lead' : '') : ''}"><label for="${id}">${esc(typeFieldLabel(n, type))}</label>${input}</div>`;
 }
 // The fields, in order; a short field that starts a row (its name lines
 // up with the names of the long fields) is the lead.
-const fieldsHtml = (names, get) => names.map((n, i) => fieldInput(n, get(n), !i || !SHORT_FIELDS.has(names[i - 1]))).join('');
+const fieldsHtml = (names, get, type) => names.map((n, i) => fieldInput(n, get(n), !i || !SHORT_FIELDS.has(names[i - 1]), type)).join('');
 const kwChip = k => `<span class="kw-chip" data-kw="${esc(k)}">${esc(k)}<button type="button" aria-label="Remove ${esc(k)}">\u00d7</button></span>`;
 function keywordEditor(list) {
   return `<div class="fld"><label for="kwInput">Keywords</label><div class="kw-edit" id="kwEdit">${list.map(kwChip).join('')}` +
@@ -347,9 +355,8 @@ function openEdit(e) {
     `<label class="check"><input type="checkbox" id="readBox"${e.f.read === '1' ? ' checked' : ''}> Read</label></div>`;
   // The cite key: changed with the rest (only straight into the .bib).
   const keyOk = !e.ib;
-  const keyFld = `<div class="fld"><label for="editKey">Cite key</label><input id="editKey" class="key-fld" type="text" value="${esc(e.k)}" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"` +
-    (keyOk ? '' : ` disabled title="Move it into your library to change its cite key"`) + `></div>`;
-  h += `<div class="fields-grid">${keyFld}${fieldsHtml(formFieldNames(e.t, n => rawOf(e, n)), n => rawOf(e, n))}</div>`;
+  h += `<div class="fld"><label for="editType">Type</label><select id="editType">${typeOptions(e.t)}</select></div>`;
+  h += `<div class="fields-grid" id="editFields">${editFieldsHtml(e, e.t, null)}</div>`;
   h += keywordEditor(splitKw(rawOf(e, 'keywords')));
   if (!e.ib && GROUPS.length) {
     h += `<fieldset class="fld grp-fieldset"><legend>Static groups</legend><div class="grp-checks">` +
@@ -364,15 +371,37 @@ function openEdit(e) {
   // (From the reader: in its sidebar, beside the paper; not on a phone.)
   if (!$('#viewer').hidden && !phoneMQ.matches) dockSheet();
   kwsSheet();
-  // Fill in, next to the DOI: what Crossref has for the empty fields.
+  editDoiRow();
+}
+// Edit's fields for a type: the cite key, then those the type has, and
+// any others it has a value for. (vals: what's in the form now, when the
+// type is changed: kept, and a field emptied there still shown, so
+// saving takes it out; one empty before and for the old type only goes.)
+function editFieldsHtml(e, type, vals) {
+  const keyOk = !e.ib;
+  const keyFld = `<div class="fld"><label for="editKey">Cite key</label><input id="editKey" class="key-fld" type="text" value="${esc(vals && vals.__key != null ? vals.__key : e.k)}" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"` +
+    (keyOk ? '' : ` disabled title="Move it into your library to change its cite key"`) + `></div>`;
+  const get = n => vals && vals[n] != null ? vals[n] : rawOf(e, n);
+  return keyFld + fieldsHtml(formFieldNames(type, n => get(n) || rawOf(e, n)), get, type);
+}
+// Fill in, next to the DOI: what Crossref has for the empty fields.
+function editDoiRow() {
   const doi = $('#fld-doi');
-  if (doi) {
-    const row = document.createElement('div');
-    row.className = 'doi-row';
-    doi.replaceWith(row);
-    row.append(doi);
-    row.insertAdjacentHTML('beforeend', `<button type="button" class="btn" id="editDoiGo" title="Fill in the empty fields from the DOI">Fill in</button>`);
-  }
+  if (!doi || doi.parentElement.classList.contains('doi-row')) return;
+  const row = document.createElement('div');
+  row.className = 'doi-row';
+  doi.replaceWith(row);
+  row.append(doi);
+  row.insertAdjacentHTML('beforeend', `<button type="button" class="btn" id="editDoiGo" title="Fill in the empty fields from the DOI">Fill in</button>`);
+}
+// The type changed in Edit: the fields for it, what's typed kept.
+function editRetype() {
+  const e = sheet && sheet.entry, grid = $('#editFields');
+  if (!e || !grid) return;
+  const vals = sheetValues();
+  if ($('#editKey')) vals.__key = $('#editKey').value;
+  grid.innerHTML = editFieldsHtml(e, $('#editType').value, vals);
+  editDoiRow();
 }
 // Edit's Fill in: puts what Crossref has into the form's empty fields
 // (adding any the form doesn't show), without saving; nothing already
@@ -547,7 +576,7 @@ if ($('#webBm')) {
 }
 function renderAddFields(values) {
   const type = $('#addType').value;
-  $('#addFields').innerHTML = fieldsHtml(formFieldNames(type, n => values[n]), n => values[n] || '');
+  $('#addFields').innerHTML = fieldsHtml(formFieldNames(type, n => values[n]), n => values[n] || '', type);
   kwsSheet();
 }
 function sheetValues() {
@@ -855,7 +884,8 @@ async function saveEdit() {
     if (!cb.checked && was) remove.push(cb.dataset.group);
   });
   const keyBox = $('#editKey'), newKey = keyBox && !keyBox.disabled ? keyBox.value.trim() : e.k, rename = newKey !== e.k;
-  if (!Object.keys(set).length && !add.length && !remove.length && !rename) { closeSheet(); toast('No changes to save', 1800); return; }
+  const type = $('#editType') ? $('#editType').value : e.t, retype = type !== e.t ? type : null;
+  if (!Object.keys(set).length && !add.length && !remove.length && !rename && !retype) { closeSheet(); toast('No changes to save', 1800); return; }
   if (rename) {
     const why = keyProblem(newKey, e);
     if (why) { sheetMsg(why, true); keyBox.focus(); return; }
@@ -865,15 +895,15 @@ async function saveEdit() {
   if (bad) { sheetMsg('The ' + (FIELD_LABELS[bad] || bad) + ' field has unbalanced braces { }. Check it and try again.', true); return; }
   // The panel closes, and the save goes on with a bar to say so; if it
   // fails, Try again opens the panel again as you left it.
-  const snap = { vals, kws, rating, read, groups: [...$('#sheetBody').querySelectorAll('[data-group]')].filter(cb => cb.checked).map(cb => cb.dataset.group), key: newKey };
+  const snap = { vals, kws, rating, read, groups: [...$('#sheetBody').querySelectorAll('[data-group]')].filter(cb => cb.checked).map(cb => cb.dataset.group), key: newKey, type };
   const name = '\u201c' + shortTitle(vals.title || e.f.title || e.k) + '\u201d';
   closeSheet();
   SAVING.add(e.k);
   toast('Saving changes to ' + name + '\u2026', 0, null, true);
   let saved = false;
   try {
-    const changed = Object.keys(set).length || add.length || remove.length;
-    const done = changed ? await inTurn(() => writeEdit(e, set, add, remove)) : '';
+    const changed = Object.keys(set).length || add.length || remove.length || retype;
+    const done = changed ? await inTurn(() => writeEdit(e, set, add, remove, null, retype)) : '';
     saved = true;
     infoAgain();
     if (!rename) { toast(done, 2500); return; }
@@ -903,6 +933,7 @@ function reopenEdit(e, snap, why) {
   openEdit(e);
   if (!sheet || sheet.mode !== 'edit') return;
   const body = $('#sheetBody');
+  if (snap.type && snap.type !== e.t && $('#editType')) { $('#editType').value = snap.type; editRetype(); }
   if (snap.vals) Object.keys(snap.vals).forEach(n => { const el = body.querySelector(`[data-field="${CSS.escape(n)}"]`); if (el) el.value = snap.vals[n]; });
   $('#kwEdit').querySelectorAll('.kw-chip').forEach(c => c.remove());
   snap.kws.forEach(addKeyword);
@@ -916,17 +947,19 @@ function reopenEdit(e, snap, why) {
 // Saves changed fields (and static groups) of a publication: as a pending
 // edit, or straight into the .bib (or inbox). before() runs once the save
 // has gone through, before the page updates. Returns what to tell you.
-async function writeEdit(e, set, add, remove, before) {
+// (type: a new type for it, @book for @article, say.)
+async function writeEdit(e, set, add, remove, before, type) {
   if (set.month) set.month = tidyMonth(set.month);
   const now = bibdeskTime();
-  const res = await callServer('saveEntry', {
+  const res = await callServer('saveEntry', Object.assign({
     where: e.ib ? 'inbox' : 'main', key: e.k, set, groups: { add, remove },
     expectStamp: e.ib ? null : Math.max(typeof DATA.built === 'number' ? DATA.built : 0, lastBibStamp),
     expectHash: e.h || null,
     expectGroupsHash: add.length || remove.length ? DATA.gh || null : null,
     modified: now, backupName: fileTime(),
-  });
+  }, type ? { type } : {}));
   if (!e.ib && res && res.stamp) lastBibStamp = res.stamp;
+  if (type) e.t = type;
   if (res && res.hash) e.h = res.hash;
   if (res && res.groupsHash && !e.ib) DATA.gh = res.groupsHash;
   if (before) before();
@@ -1149,6 +1182,7 @@ $('#sheetBody').addEventListener('change', ev => {
     const vals = sheetValues();
     renderAddFields(vals);
   }
+  if (ev.target.id === 'editType') editRetype();
 });
 document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && !$('#sheet').hidden && !$('#sheetCancel').disabled) closeSheet(); });
 $('#addBtn').addEventListener('click', () => {

@@ -658,6 +658,16 @@ function ensureStaticGroup_(text, name) {
 // name it. (LaTeX documents that cite the old key aren't Linden's to
 // change.)
 const KEY_LINK_FIELDS_ = ['crossref', 'xdata', 'related', 'versionof'];
+// A publication's type changed (@article to @book, say): only the word
+// after its @ changes; every other byte of the file stays as it was.
+function setEntryType_(text, key, type) {
+  type = String(type || '').trim().toLowerCase();
+  if (!/^[a-z]+$/.test(type) || type === 'comment' || type === 'string' || type === 'preamble') throw new Error('That isn\u2019t a type of publication: ' + type + '.');
+  const loc = locateEntry_(text, key);
+  const m = /^@(\w+)/.exec(text.slice(loc.start));
+  if (!m || m[1].toLowerCase() === type) return text;
+  return text.slice(0, loc.start + 1) + type + text.slice(loc.start + 1 + m[1].length);
+}
 function renameKey_(text, oldKey, newKey) {
   newKey = String(newKey || '').trim();
   if (!newKey) throw new Error('Type the new cite key.');
@@ -705,4 +715,4 @@ function checkRename_(before, after, oldKey, newKey) {
   return b;
 }
 
-;if (self.document) (self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {}).build = '2026-12-18.03';
+;if (self.document) (self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {}).build = '2026-12-18.04';

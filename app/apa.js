@@ -4,7 +4,7 @@
 // It's also loaded on its own by the Word add-in (word/index.html), which
 // supplies what it uses from the rest: ENTRIES, esc, safeUrl, norm, cmpStr.
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/apa.js'] = '2026-12-18.03';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/apa.js'] = '2026-12-18.04';
 // Sentence case for APA titles. A capitalized word is lowered unless it
 // looks like a name: braced in the .bib ({Darwin}), an acronym or
 // mixed-case word (DNA, fMRI), an adjective like "Bayesian", or a word the
@@ -179,7 +179,9 @@ function apaCitationOf(e) {
   } else if (t === 'book' || t === 'proceedings') {
     if (f.publisher) add(end(f.publisher.trim()) + ' ');
   } else if (t !== 'phdthesis' && t !== 'mastersthesis') {
-    const src = (f.howpublished || f.publisher || '').trim();
+    // (A web page: its site's name, unless it's the author's.)
+    const site = t === 'online' ? (f.organization || '').trim() : '';
+    const src = site && !(e.a && e.a.length === 1 && !e.a[0][1] && e.a[0][0] === site) ? site : (f.howpublished || f.publisher || '').trim();
     if (src && !safeUrl(src)) add(end(src) + ' ');
   }
 

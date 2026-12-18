@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/csl.js'] = '2026-12-18.03';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/csl.js'] = '2026-12-18.04';
 /* ---- a publication as CSL wants it */
 const CSL_TYPES = { article: 'article-journal', book: 'book', proceedings: 'book', incollection: 'chapter', inbook: 'chapter',
   inproceedings: 'paper-conference', conference: 'paper-conference', phdthesis: 'thesis', mastersthesis: 'thesis',
@@ -21,7 +21,7 @@ function cslItem(e, id) {
   const item = { id, type: CSL_TYPES[t] || misc, title: v(f.title) };
   if (e.a && e.a.length) item.author = names(e.a);
   if (e.e && e.e.length) item.editor = names(e.e);
-  const cont = t === 'article' ? f.journal : f.booktitle;
+  const cont = t === 'article' ? f.journal : t === 'online' ? f.organization : f.booktitle;
   if (cont) item['container-title'] = v(cont);
   if (f.shortjournal || f.journalabbr) item['container-title-short'] = v(f.shortjournal || f.journalabbr);
   if (f.volume) item.volume = v(f.volume);
@@ -39,6 +39,9 @@ function cslItem(e, id) {
   if (doi) item.DOI = doi;
   const url = (e.u || []).find(u => safeUrl(u) && !/doi\.org\//i.test(u)) || (safeUrl(f.url || '') ? f.url : '');
   if (url) item.URL = url;
+  // (When a web page was looked at: urldate, as biblatex has it, 2026-12-18.)
+  const seen = /^(\d{4})-(\d\d)(?:-(\d\d))?/.exec(v(f.urldate));
+  if (seen) item.accessed = { 'date-parts': [[+seen[1], +seen[2]].concat(seen[3] ? [+seen[3]] : [])] };
   const year = v(f.year);
   if (/^(forthcoming|in press)$/i.test(year)) item.status = year.toLowerCase();
   else { const d = cslDate(year, f.month); if (d) item.issued = d; }

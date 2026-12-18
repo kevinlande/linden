@@ -494,7 +494,7 @@ try {
       <div class="set-newlib" id="newLibRow" hidden>
         <p class="hint first-only">A new folder with an empty .bib.</p>
         <p class="set-where"><span class="set-name">Where</span><span class="set-where-v" data-lib-where-name>My Drive</span><button type="button" class="linkish" data-lib-where>Change&#x2026;</button><button type="button" class="linkish" data-lib-where-top hidden>Top of My Drive</button></p>
-        <div class="set-newlib-go"><input id="newLibName" type="text" autocomplete="off" placeholder="Name, e.g. Teaching" aria-label="New library name"><button type="button" class="btn primary" id="newLibGo">Create</button></div>
+        <div class="set-newlib-go"><input id="newLibName" type="text" autocomplete="off" placeholder="Name, e.g. Teaching" aria-label="New library name"><button type="button" class="btn" id="newLibGo">Create</button></div>
       </div>
       <div class="set-newlib" id="zotRow" hidden>
         <p class="hint" data-store-words>In Zotero, choose File &#x203a; Export Library&#x2026;, then BibTeX, with Export Files ticked. Then choose the folder Zotero made. Linden copies it into a new library.</p>
@@ -503,7 +503,7 @@ try {
         <input type="file" id="zotInput" webkitdirectory multiple hidden>
         <input type="file" id="zotBibInput" accept=".bib,text/x-bibtex,text/plain" hidden>
         <p class="set-got" id="zotWhat" hidden></p>
-        <div class="set-newlib-go" id="zotNameRow" hidden><input id="zotName" type="text" autocomplete="off" placeholder="Name, e.g. Zotero" aria-label="Library name"><button type="button" class="btn primary" id="zotGo">Create</button></div>
+        <div class="set-newlib-go" id="zotNameRow" hidden><input id="zotName" type="text" autocomplete="off" placeholder="Name, e.g. Zotero" aria-label="Library name"><button type="button" class="btn" id="zotGo">Create</button></div>
       </div>
     </div>
     <p class="setup-error" id="setupError" role="alert" hidden></p>
@@ -513,7 +513,7 @@ try {
     </div>
   </form>
 </div>
-<div class="loading" id="loading"><b>Linden</b><span>Starting up&#x2026;</span><small id="version">Version 2026-12-18.03</small></div>
+<div class="loading" id="loading"><b>Linden</b><span>Starting up&#x2026;</span><small id="version">Version 2026-12-18.04</small></div>
 <script>
 // Show any error that stops the page on the loading screen, including
 // syntax errors in the main script below; once the library is showing, in
@@ -528,7 +528,7 @@ try {
     if (l && !l.hidden) {
       l.innerHTML = '<b>The page hit an error</b><span></span><small></small>';
       l.querySelector('span').textContent = msg;
-      l.querySelector('small').textContent = 'Version 2026-12-18.03';
+      l.querySelector('small').textContent = 'Version 2026-12-18.04';
       return;
     }
     var bar = document.getElementById('errBar');
@@ -541,7 +541,7 @@ try {
       bar.addEventListener('click', function () { bar.remove(); });
       document.body.appendChild(bar);
     }
-    bar.firstChild.textContent = 'Linden hit an error (version 2026-12-18.03): ' + msg;
+    bar.firstChild.textContent = 'Linden hit an error (version 2026-12-18.04): ' + msg;
   }
   window.addEventListener('error', function (e) { report((e.message || 'Unknown error') + (e.lineno ? ' [line ' + e.lineno + ':' + (e.colno || 0) + ']' : '')); });
   window.addEventListener('unhandledrejection', function (e) { report((e.reason && e.reason.message) || String(e.reason)); });

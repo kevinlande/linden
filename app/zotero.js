@@ -5,7 +5,7 @@
 // changes nothing in anyone's Zotero. Settings' Zotero section, stage 4,
 // is at the end of this file.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/zotero.js'] = '2026-12-18.03';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/zotero.js'] = '2026-12-18.04';
 const LLZotero = (() => {
   /* ---- LaTeX -> Unicode, as the Python's clean() */
   // (Not Build.gs's latexToUnicode_: Zotero gets <i> and <b> in titles,
@@ -871,7 +871,8 @@ const zotProg = (msg, frac) => {
   $('#zotProg').setAttribute('aria-busy', String(!!msg && !!frac));
   const a = document.activeElement;
   if (msg && frac === 0 && (!a || a === document.body || $('#zotSec').contains(a))) $('#zotProg').focus();
-  $('#zotActs').hidden = !!msg || !!ZUI.plan;
+  // (Sync now stays where it is while it runs, busy: the line above says how far.)
+  $('#zotActs').hidden = !!ZUI.plan;
   $('#zotMeter').hidden = frac == null;
   if (frac != null) $('#zotBar').style.width = Math.round(Math.max(0, Math.min(1, frac)) * 100) + '%';
 };
@@ -975,7 +976,7 @@ function zotRender(shown) {
   $('#zotLast').classList.toggle('zot-warn', !!(last && last.failed.length));
   $('#zotSync').disabled = off || ZUI.busy || st.thisLibrary === false || !!st.was;
   $('#zotOffBtn').disabled = ZUI.busy;
-  $('#zotActs').hidden = !!ZUI.plan || !$('#zotProg').hidden;
+  $('#zotActs').hidden = !!ZUI.plan;
 }
 
 function zotWire() {
@@ -1126,7 +1127,7 @@ function zotPlanShow() {
   el.innerHTML = '<p class="zot-sum" tabindex="-1">' + esc(sum) + '</p><div class="zot-works">' +
     (add ? '<div class="zot-lh">To add</div><div data-zot-list="add"></div>' : '') +
     (upd ? '<div class="zot-lh">To update</div><div data-zot-list="upd"></div>' : '') +
-    '</div><div class="zot-go"><button type="button" class="linkish" id="zotNotNow">Not now</button><button type="button" class="btn primary" id="zotSend">Send to Zotero</button></div>';
+    '</div><div class="zot-go"><button type="button" class="linkish" id="zotNotNow">Not now</button><button type="button" class="btn" id="zotSend">Send to Zotero</button></div>';
   if (add) zotPlanList('add', false);
   if (upd) zotPlanList('upd', false);
   $('#zotActs').hidden = true;

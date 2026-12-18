@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/library.js'] = '2026-12-18.03';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/library.js'] = '2026-12-18.04';
 const $ = s => document.querySelector(s);
 // The version, as the page gives it (index.html, the loading screen): the
 // one place the app's scripts take it from.
@@ -74,7 +74,7 @@ const ICON = {
 };
 const TYPE_NAMES = { article: 'Journal article', incollection: 'Book chapter', inbook: 'Book section', book: 'Book',
   inproceedings: 'Conference paper', conference: 'Conference paper', proceedings: 'Proceedings', phdthesis: 'PhD thesis',
-  mastersthesis: 'Master\u2019s thesis', techreport: 'Report', unpublished: 'Unpublished', misc: 'Other' };
+  mastersthesis: 'Master\u2019s thesis', techreport: 'Report', unpublished: 'Unpublished', online: 'Website', misc: 'Other' };
 const FIELD_ORDER = ['author', 'editor', 'title', 'year', 'origdate', 'month', 'journal', 'booktitle', 'volume', 'number', 'pages',
   'publisher', 'address', 'edition', 'series', 'chapter', 'school', 'institution', 'doi', 'isbn', 'issn', 'url', 'keywords'];
 
@@ -243,7 +243,7 @@ function prep(e) {
   e.kw = splitKw(f.keywords);
   e.authorsShort = lastNames(e.a && e.a.length ? e.a : e.e);
   e.authorsInit = namesWithInitials(e.a && e.a.length ? e.a : e.e);
-  e.venue = f.journal || f.booktitle || (e.t === 'phdthesis' ? f.school : '') || f.publisher || f.howpublished || f.institution || '';
+  e.venue = f.journal || f.booktitle || (e.t === 'phdthesis' ? f.school : '') || (e.t === 'online' ? f.organization : '') || f.publisher || f.howpublished || f.institution || '';
   e.yearN = parseInt(f.year, 10) || 0;
   e.added = (f['date-added'] || '').slice(0, 16);
   e.rating = parseInt(f.rating, 10) || 0;
@@ -2866,10 +2866,11 @@ const CITE_FIELDS = {
   book: ['edition', 'editor', 'address', 'publisher'],
   phdthesis: ['school'],
   techreport: ['number', 'institution'],
+  online: ['organization'],
   misc: ['howpublished', 'publisher', 'note'],
 };
 const citeFields = t => (CITE_FIELDS[{ inbook: 'incollection', inproceedings: 'incollection', conference: 'incollection', proceedings: 'book', mastersthesis: 'phdthesis' }[t] || t] || CITE_FIELDS.misc).concat(['month', 'year']);
-const CITE_LABELS = { number: 'No.', volume: 'Vol.', address: 'Place', month: 'Month', howpublished: 'Published' };
+const CITE_LABELS = { number: 'No.', volume: 'Vol.', address: 'Place', month: 'Month', howpublished: 'Published', organization: 'Site' };
 function venueHTML(e) {
   // Close to APA: Journal, 11(1): 91-101 (Jan 1999). Each piece is
   // labelled underneath; the punctuation is plain text between them. With
