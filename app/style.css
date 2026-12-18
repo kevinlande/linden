@@ -2652,6 +2652,18 @@ a.ms-ib { text-decoration: none; }
 .vp-panel { position: absolute; z-index: 6; display: grid; gap: 4px; padding: 6px; border-radius: 10px; background: var(--panel); border: 1px solid var(--line); box-shadow: var(--shadow); }
 .vpp-row { display: flex; gap: 2px; justify-content: center; }
 .vpp-row + .vpp-row { border-top: 1px solid var(--line); padding-top: 4px; }
+/* (The highlighter's colour named, and where to name them.) */
+.vpp-named { justify-content: space-between; align-items: center; gap: 10px; padding: 4px 4px 0; font: 600 12px var(--ui); color: var(--text); }
+.vpp-named span:empty { display: none; }
+.vpp-named:has(span:empty) { justify-content: center; }
+.vpp-named .linkish { font-size: 12px; white-space: nowrap; }
+/* Settings: names for the highlighter's colours. */
+.hl-names { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 8px; margin-top: 4px; }
+.hl-name { display: flex; align-items: center; gap: 8px; }
+.hl-name i { flex: none; width: 18px; height: 18px; border-radius: 50%; background: var(--sw); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .15); }
+.hl-name input { flex: 1; min-width: 0; }
+/* (On a highlight's toolbar: its colour's name.) */
+.ll-hl-name { align-self: center; padding: 0 6px 0 4px; font: 600 12px var(--ui); color: var(--text); white-space: nowrap; }
 .vp-panel button { width: 34px; height: 34px; border: 0; background: none; border-radius: 9px; display: grid; place-items: center; color: var(--text); padding: 0; }
 @media (hover: hover) { .vp-panel button:hover { background: var(--side-hover); } }
 .vp-panel .vp-mode.on, .vp-panel .vp-size.on { background: var(--accent-soft); color: var(--accent); }
@@ -3271,14 +3283,14 @@ a.ms-ib { text-decoration: none; }
 @media (hover: hover) { .quote-note:hover, .quote-cmt:hover { background: var(--side-hover); } }
 .quote-note .i, .quote-cmt .i { width: 16px; height: 16px; color: var(--accent); }
 .quote-note[hidden], .quote-cmt[hidden] { display: none; }
-.quote-note:has(+ .quote-cmt:not([hidden])), .quote-cmt:has(+ .quote-add:not([hidden])) { border-radius: 0; }
+.quote-note:has(~ :is(.quote-mine, .quote-cmt):not([hidden])), .quote-cmt:has(+ .quote-add:not([hidden])) { border-radius: 0; }
 /* The Quote bar's Add to library, for a reference selected (see
    related.js), and the card with what was found. */
 .quote-add { display: inline-flex; align-items: center; gap: 6px; border: 0; border-left: 1px solid var(--line); border-radius: 0 7px 7px 0; background: none; color: inherit; font: inherit; padding: 6px 10px; cursor: pointer; }
 @media (hover: hover) { .quote-add:hover { background: var(--side-hover); } }
 .quote-add .i { width: 16px; height: 16px; color: var(--accent); }
 .quote-add[hidden] { display: none; }
-.quote-note:has(+ .quote-add:not([hidden])) { border-radius: 0; }
+.quote-note:has(~ .quote-add:not([hidden])) { border-radius: 0; }
 .ref-card { position: fixed; z-index: 63; width: min(340px, calc(100vw - 16px)); padding: 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel);
   box-shadow: var(--shadow); font: 13px/1.4 var(--ui); color: var(--text); }
 .ref-card p { margin: 0; }
@@ -3363,6 +3375,9 @@ button.rel-title, a.rel-title { cursor: pointer; }
 @media (pointer: coarse) { .zot-key input, .set-newlib-go input, .zot-key .btn, .set-newlib-go .btn { height: 44px; min-height: 44px; } }
 .zot-acts, .zot-go { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-top: 4px; }
 #zotOff .zot-acts { justify-content: flex-end; }
+/* (Sign out at the right, as Disconnect is in Zotero's row: the way out of
+   something always in the same place.) */
+#signOutSec .set-row { justify-content: flex-end; }
 #zotLast.zot-warn, #zotLast.zot-warn .linkish, .zot-m.zot-warn { color: var(--warn); }
 #zotLast .linkish { padding: 0; font-size: inherit; }
 #zotReport { display: grid; gap: 4px; margin-top: 4px; }
@@ -4030,7 +4045,9 @@ button.rel-title, a.rel-title { cursor: pointer; }
 .rv-thumb { width: 118px; align-self: center; margin-bottom: 4px; }
 .rv-thumb .thumb-img { width: 118px; height: 152px; }
 .rv-dnotes, .rv-dreport { display: flex; flex-direction: column; margin: 0 -18px; }
-.rv-dnotes .rv-nedit { flex: 1; margin: 10px 12px 4px; min-height: 120px; }
+/* (A draft's notes there: the reader's notes, filling the pane.) */
+.rv-dnotes > .rn { flex: 1; }
+.rv-dnotes .rn-edit { min-height: 120px; }
 @media (max-width: 699px) { .rv-thumb { display: none; } .rv-dmain { flex-direction: column; } }
 /* + and its menu, as the library's. */
 .rv-bar .tb-btn.tb-add-more { width: 18px; min-width: 18px; padding: 0; margin-left: -4px; color: var(--muted); }

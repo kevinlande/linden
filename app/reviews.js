@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reviews.js'] = '2026-12-18.08';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reviews.js'] = '2026-12-18.10';
 /* ------------------------------------------------------------ Reviews */
 // See docs/reviews-plan.md. A third side of the switch (Reader | Library
 // | Reviews), there when Settings > Reviews is on. Each draft is kept in
@@ -1616,26 +1616,17 @@ function rvThumbs(det) {
     if (now) now.outerHTML = thumbBox(id);
   });
 }
-// A draft's own notes, in the details pane: as in the reader, kept with it.
+// A draft's own notes, in the details pane: the reader's notes themselves
+// (rnMount: the same buttons, caret kept, saving, Cite field), without
+// what needs the paper (moving them, popping out, inserting highlights).
+// The reader's, if they were showing, are put back on going back there.
 function rvNotesMount(host, x) {
-  const fb = (k, title, icon) => '<button type="button" data-rvn-fmt="' + k + '" title="' + esc(title) + '" aria-label="' + esc(title) + '">' + icon + '</button>';
-  const fi = d => '<svg class="i" viewBox="0 0 24 24" aria-hidden="true">' + d + '</svg>';
-  host.innerHTML = '<div class="rn-tools rp-fmt">' + NV_TOP(fb, '<span class="rn-sep"></span>') + NV_LISTS(fb, fi) + NV_CITE() + '<span class="rn-state rv-nstate" aria-live="polite" data-ok>Saved</span></div>' +
-    '<div class="rp-edit notes-rich rv-nedit" role="textbox" aria-multiline="true" aria-label="Your notes on the draft" data-placeholder="Your own notes on the draft: never in the report\u2026"></div>';
-  const ed = host.querySelector('.rv-nedit'), st = host.querySelector('.rv-nstate');
-  Object.assign(RVN, { ed, id: x.id });
-  noteEditor(ed, x.notes || '', () => { rnState(st, 'Edited'); clearTimeout(RVN.t); RVN.t = setTimeout(rvNotesFlush, 1200); });
-  nvTagPages(ed);
-  ed.addEventListener('blur', rvNotesFlush);
+  if (RN.host && RN.host.isConnected && !RN.host.closest('#rvDet')) RVN.reader = { host: RN.host, where: RN.where };
+  rnMount(host, rvEntry(x), 'pane');
+  Object.assign(RVN, { ed: RN.ed, id: x.id });
 }
 function rvNotesFlush() {
-  clearTimeout(RVN.t);
-  const ed = RVN.ed, x = RVN.id && RV.items[RVN.id];
-  if (!ed || !ed.isConnected || !x) return;
-  const md = htmlToMd(ed).trim();
-  if (md !== String(x.notes || '').trim()) rvSet(x, { notes: md });
-  const st = ed.parentElement && ed.parentElement.querySelector('.rv-nstate');
-  if (st) rnState(st, 'Saved');
+  if (RN.ed && RN.ed === RVN.ed && RN.ed.isConnected) rnFlush();
 }
 // (Back in the reader: its notes and report drawn again from what the
 // details pane kept, so neither is left showing what was there before.)
@@ -1643,7 +1634,13 @@ function rvReaderFresh() {
   rvDetFlush();
   const e = V.entry && V.entry.review ? rvByKey(V.entry.k) : null;
   if (!e) return;
-  if (rnFor(e) && RN.host) { RN.ed = null; rnMount(RN.host, e, RN.where); }
+  // (The notes were last in the details pane: back to the reader's place.)
+  if (RN.host && RN.host.closest('#rvDet')) {
+    const r = RVN.reader;
+    RVN.reader = null;
+    if (r && r.host.isConnected) rnMount(r.host, e, r.where);
+    else Object.assign(RN, { ed: null, host: null, e: null });
+  } else if (rnFor(e) && RN.host) { RN.ed = null; rnMount(RN.host, e, RN.where); }
   if (RP.host && (!RP.host.isConnected || RP.host.closest('#rvDet')) && !RP.pop) { RP.host = null; if (rpAtBottom()) rpMount($('#vPeekNotes')); else if (SIDE.tab === 'report' && sideOpen()) rpMount($('#vSideBody')); }
 }
 // (Open to change: one field at a time.)
@@ -2706,12 +2703,6 @@ document.addEventListener('focusout', ev => { const inp = ev.target.closest && e
     const x = RV.sel && RV.items[RV.sel];
     const dt = t.closest('[data-rv-dtab]');
     if (dt) { rvDetTab(dt.dataset.rvDtab); return; }
-    const nf = t.closest('[data-rvn-fmt]');
-    if (nf && RVN.ed && RVN.ed.isConnected) {
-      if (document.activeElement !== RVN.ed) { RVN.ed.focus(); const sl = getSelection(), rg = document.createRange(); rg.selectNodeContents(RVN.ed); rg.collapse(false); sl.removeAllRanges(); sl.addRange(rg); }
-      nvCommand(RVN.ed, nf.dataset.rvnFmt);
-      return;
-    }
     const edit = t.closest('[data-rv-edit]');
     if (edit && x) { rvEdit(edit.dataset.rvEdit); return; }
     const un = t.closest('[data-rv-ungroup]');

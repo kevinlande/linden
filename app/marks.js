@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/marks.js'] = '2026-12-18.08';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/marks.js'] = '2026-12-18.10';
 /* ---- a PDF's marks */
 // A note is a highlight drawn this faint (see reader.js).
 const NOTE_OPACITY = 0.03;
@@ -10,7 +10,7 @@ const isNoteOpacity = op => op != null && Math.abs(op - NOTE_OPACITY) < 0.004;
 // Annotations: every highlight, drawing, note and shape, by page, with the
 // highlighted words where the PDF has text.
 const MARK_NAMES = { Highlight: 'Highlight', Underline: 'Underline', StrikeOut: 'Strikethrough', Squiggly: 'Squiggly underline',
-  Ink: 'Drawing', Text: 'Note', FreeText: 'Text box', Square: 'Rectangle', Circle: 'Oval', Line: 'Line', Polygon: 'Shape',
+  Ink: 'Drawing', Text: 'Comment', FreeText: 'Text box', Square: 'Rectangle', Circle: 'Oval', Line: 'Line', Polygon: 'Shape',
   PolyLine: 'Lines', Stamp: 'Stamp', Caret: 'Insertion' };
 function textInQuads(items, qp) {
   const rects = [];

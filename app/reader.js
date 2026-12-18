@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reader.js'] = '2026-12-18.08';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reader.js'] = '2026-12-18.10';
 /* ------------------------------------------------------------ PDF reader */
 // The reader downloads a paper straight from Google Drive and shows it with
 // PDF.js 5 (the viewer inside Firefox), which draws highlights, pen marks and
@@ -461,6 +461,53 @@ const V = { token: 0, lib: null, viewer: null, bus: null, link: null, doc: null,
   dirty: false, drawing: false, saving: null, tool: 'read', selected: false, canUndo: false, canRedo: false, pencil: false };
 const PEN_COLORS = [['Black', '#1b1b1b'], ['Red', '#d92d20'], ['Blue', '#1f5fd6'], ['Green', '#138a4b'], ['Orange', '#e8780c']];
 const HL_COLORS = [['Yellow', '#FFFF98'], ['Green', '#53FFBC'], ['Blue', '#80EBFF'], ['Pink', '#FFCBE6'], ['Red', '#FF4F5F']];
+// Your names for the highlighter's colours (Claim, Objection, Look up):
+// one set for everything, kept with your account (hlNames, by the colour's
+// own name in lower case). Set in Settings > Appearance, or from the
+// highlighter's colours; shown with the colours, on a highlight's toolbar,
+// in Annotations (each a filter) and in what's copied or put in notes.
+const HL_NAMES = { map: store.get('hlNames', {}) };
+const hlNameOf = base => { const n = HL_NAMES.map[String(base || '').toLowerCase()]; return n ? String(n).trim() : ''; };
+const hlBaseOfHex = hex => { const e = HL_COLORS.find(([, c]) => nearHex(c.toLowerCase(), String(hex || '').toLowerCase().slice(0, 7))); return e ? e[0] : ''; };
+const hlNameHex = hex => hlNameOf(hlBaseOfHex(hex));
+// (A colour's label: your name for it, with its own, or its own alone.)
+const hlLabel = base => { const n = hlNameOf(base); return n ? n + ' (' + base.toLowerCase() + ')' : base; };
+function hlNamesMerge(prefs) {
+  const m = prefs && prefs.hlNames;
+  if (!m || typeof m !== 'object' || JSON.stringify(m) === JSON.stringify(HL_NAMES.map)) return;
+  HL_NAMES.map = m;
+  store.set('hlNames', m);
+  hlNamesChanged();
+}
+function hlNamesSet(m) {
+  HL_NAMES.map = m;
+  store.set('hlNames', m);
+  if (gs) sendPrefs({ hlNames: m });
+  hlNamesChanged();
+}
+// (Shown again wherever they show.)
+function hlNamesChanged() {
+  hlNamesForm();
+  if ($('#vpPanel') && !$('#vpPanel').hidden) renderPanel();
+  if (typeof SIDE !== 'undefined' && V.doc && sideOpen() && SIDE.tab === 'marks') { SIDE.marks = null; showMarks(true); }
+}
+// Settings > Appearance: a box for each colour.
+function hlNamesForm() {
+  const box = $('#hlNames');
+  if (!box) return;
+  if (!box.children.length) {
+    box.innerHTML = HL_COLORS.map(([n, c]) => `<label class="hl-name"><i style="--sw:${c}" aria-hidden="true"></i><input type="text" data-hl-name="${n.toLowerCase()}" placeholder="${n}" maxlength="24" autocomplete="off" spellcheck="false" aria-label="Name for ${n.toLowerCase()}"></label>`).join('');
+    box.addEventListener('change', ev => {
+      const inp = ev.target.closest('[data-hl-name]');
+      if (!inp) return;
+      const m = Object.assign({}, HL_NAMES.map), v = inp.value.trim().replace(/\s+/g, ' ');
+      if (v) m[inp.dataset.hlName] = v; else delete m[inp.dataset.hlName];
+      hlNamesSet(m);
+    });
+  }
+  box.querySelectorAll('[data-hl-name]').forEach(inp => { if (document.activeElement !== inp) inp.value = hlNameOf(inp.dataset.hlName); });
+}
+hlNamesForm();
 const PEN_SIZES = [1, 2, 4];
 const MARK = {
   penColor: store.get('penColor', PEN_COLORS[0][1]),
@@ -1971,7 +2018,10 @@ function paletteOptions() {
 }
 function renderPanel() {
   const t = V.tool, box = $('#vpPanel');
-  const sw = (list, cur) => `<div class="vpp-row">` + list.map(([n, c]) => `<button type="button" class="vp-sw${c === cur ? ' on' : ''}" data-color="${c}" title="${n}" aria-label="${n}" style="--sw:${c}"></button>`).join('') + `</div>`;
+  const sw = (list, cur) => `<div class="vpp-row">` + list.map(([n, c]) => { const l = list === HL_COLORS ? hlLabel(n) : n; return `<button type="button" class="vp-sw${c === cur ? ' on' : ''}" data-color="${c}" title="${esc(l)}" aria-label="${esc(l)}" style="--sw:${c}"></button>`; }).join('') + `</div>` +
+    // (The highlighter's: the colour's name, if you've given it one, and
+    // where to name them.)
+    (list === HL_COLORS && gs ? `<div class="vpp-row vpp-named"><span>${esc(hlNameHex(cur) || '')}</span><button type="button" class="linkish" data-hl-names>Name colours\u2026</button></div>` : '');
   let h = '';
   if (MARKUP_TOOLS.has(t)) {
     // (The other kind: hold the tool's button.)
@@ -2060,6 +2110,13 @@ document.addEventListener('pointerdown', ev => {
 }, true);
 $('#vpPanel').addEventListener('click', ev => {
   const t = V.tool;
+  // Name colours...: Settings, at the highlighter's colours.
+  if (ev.target.closest('[data-hl-names]')) {
+    hidePanel();
+    $('#settingsBtn').click();
+    setTimeout(() => { setSettingsTab('look'); const s = $('#hlNamesSec'); if (s) s.scrollIntoView({ block: 'start' }); const i = $('#hlNames input'); if (i) i.focus(); }, 450);
+    return;
+  }
   // The toolbox sets the colour and size of the next mark: the drawing in
   // progress is finished first, and nothing selected takes the change.
   if (ev.target.closest('[data-color], [data-size], [data-tsize]')) {
@@ -2239,6 +2296,10 @@ function paletteEdge() {
 function tuckPalette(open) {
   $('#vPalette').dataset.edge = paletteEdge();
   if (!open) hidePanel();
+  // (Tucked away, its tool put down too, back to reading: left on, the
+  // highlighter took every tap on the page, and a tap couldn't bring the
+  // bars back.)
+  if (!open && V.tool && V.tool !== 'read') setTool('read');
   store.set('paletteOpen', open);
   showPalette();
 }
@@ -3734,9 +3795,10 @@ function openComment(ed, isNew, anchor) {
   const text = commentText(ed);
   ta.value = text;
   const what = ed.div && ed.div.classList.contains('inkEditor') ? 'drawing' : ed.div && ed.div.classList.contains('freeTextEditor') ? 'text box' : isNoteEd(ed) ? 'note' : 'highlight';
-  // (A note's box says Note; a mark's, Comment.)
-  box.querySelector('.v-comment-title').textContent = what === 'note' ? 'Note' : 'Comment';
-  box.setAttribute('aria-label', what === 'note' ? 'Note' : 'Comment');
+  // (A comment on its own, made with the Comment tool, or on a mark: Comment
+  // either way, the tool's own name.)
+  box.querySelector('.v-comment-title').textContent = 'Comment';
+  box.setAttribute('aria-label', 'Comment');
   // (Its mark, deletable from here too, unless it's a note that's only a
   // comment: that goes with its comment.)
   box._what = what;
@@ -4379,6 +4441,13 @@ const nearHex = (a, b) => {
   return Math.abs(x[0] - y[0]) + Math.abs(x[1] - y[1]) + Math.abs(x[2] - y[2]) < 12;
 };
 const swOf = kind => recentColours(kind).slice(0, 3);
+function hlNameTag(g, hex) {
+  let t = g.querySelector('.ll-hl-name');
+  const n = hlNameHex(hex);
+  if (!n) { if (t) t.remove(); return; }
+  if (!t) { t = document.createElement('span'); t.className = 'll-hl-name'; g.append(t); }
+  t.textContent = n;
+}
 function colourList(tb) {
   if (tb.querySelector('.ll-sws')) return;
   const pickers = [...tb.querySelectorAll('input.basicColorPicker, .colorPicker')];
@@ -4395,10 +4464,12 @@ function colourList(tb) {
   g.className = 'll-sws';
   g.setAttribute('role', 'group');
   g.setAttribute('aria-label', 'Colour');
-  const sw = ([name, c]) => `<button type="button" data-color="${c}" title="${name}" aria-label="${name}" aria-pressed="${nearHex(c, now)}" style="--sw:${c}"></button>`;
+  const sw = ([name, c]) => { const l = hl && HL_COLORS.some(([n]) => n === name) ? hlLabel(name) : name; return `<button type="button" data-color="${c}" title="${esc(l)}" aria-label="${esc(l)}" aria-pressed="${nearHex(c, now)}" style="--sw:${c}"></button>`; };
   const rest = every.filter(e => !list.includes(e));
   g.innerHTML = list.map(sw).join('') + (rest.length ? `<button type="button" class="ll-sw-more" title="More colours" aria-label="More colours" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h.01M12 12h.01M18 12h.01"/></svg></button>` : '');
   first.before(g);
+  // (A highlight's colour named: its name beside the colours.)
+  if (hl) hlNameTag(g, now);
   // ... : the rest of the colours, in its place.
   const more = g.querySelector('.ll-sw-more');
   if (more) more.addEventListener('click', ev => {
@@ -4414,6 +4485,7 @@ function colourList(tb) {
     const o = ev.target.closest('[data-color]');
     if (!o) return;
     const c = o.dataset.color, P = V.lib.AnnotationEditorParamsType;
+    if (hl) hlNameTag(g, c);
     if (line) {
       // PDF.js gives a highlight a new colour at the usual highlight
       // opacity, which would make an underline a highlight: for this
@@ -5551,6 +5623,9 @@ async function showQuote() {
       // (Highlight it, in one of the highlighter's colours.)
       `<span class="quote-hl" role="group" aria-label="Highlight">` + swOf('hl').map(([n, c]) => `<button type="button" data-qhl="${c}" title="Highlight: ${n}" aria-label="Highlight ${n.toLowerCase()}" style="--sw:${c}"></button>`).join('') + `</span>` +
       `<button type="button" class="quote-note" title="Add to notes, as a quotation with its page (and highlight it)">${NOTE_ICON}<span>Add to notes</span></button>` +
+      // (With a draft's report open, the button above adds to the report;
+      // this one to your own notes on the draft.)
+      `<button type="button" class="quote-note quote-mine" title="Add to your own notes on this draft, not the report (and highlight it)" hidden>${NOTE_ICON}<span>To my notes</span></button>` +
       // (Highlighted, with a comment on it: the comment box opened.)
       `<button type="button" class="quote-cmt" title="Highlight it and add a comment">${CMT_ICON}<span>Comment</span></button>` +
       // (A reference selected, in the paper's bibliography say: looked up,
@@ -5558,7 +5633,8 @@ async function showQuote() {
       `<button type="button" class="quote-add" title="Look this reference up, to add it to your library" hidden>${ICON.plus}<span>Add to library</span></button>`;
     QUOTE.el.querySelector('.quote-go').addEventListener('click', quoteCopy);
     QUOTE.el.querySelector('.quote-add').addEventListener('click', () => { if (QUOTE.sel) refFind(QUOTE.sel); });
-    QUOTE.el.querySelector('.quote-note').addEventListener('click', rnAddQuote);
+    QUOTE.el.querySelector('.quote-note').addEventListener('click', () => rnAddQuote());
+    QUOTE.el.querySelector('.quote-mine').addEventListener('click', () => rnAddQuote(true));
     QUOTE.el.querySelector('.quote-cmt').addEventListener('click', quoteComment);
     QUOTE.el.querySelector('.quote-hl').addEventListener('click', ev => {
       const b = ev.target.closest('[data-qhl]'), sel = QUOTE.sel;
@@ -5583,6 +5659,7 @@ async function showQuote() {
   }
   QUOTE.sel = sel;
   QUOTE.el.querySelector('.quote-note').hidden = !gs || !notesEntry();
+  QUOTE.el.querySelector('.quote-mine').hidden = !gs || !notesEntry() || !rpShown();
   QUOTE.el.querySelector('.quote-cmt').hidden = !gs;
   QUOTE.el.querySelector('.quote-hl').hidden = !gs || !V.ui;
   QUOTE.el.querySelector('.quote-add').hidden = !gs || $('#addBtn').hidden || !refLike(sel.text, sel.from);
@@ -5595,6 +5672,7 @@ async function showQuote() {
   inp.size = Math.max(3, page.length + 1);
   QUOTE.el.classList.toggle('unsure', !sure);
   QUOTE.el.querySelector('.quote-pg').title = sure ? 'The journal\u2019s page (click to change it)' : 'Guessed page: check it';
+  QUOTE.el.querySelectorAll('[data-qhl]').forEach(b => { const l = hlLabel(hlBaseOfHex(b.dataset.qhl) || 'Highlight'); b.title = 'Highlight: ' + l; b.setAttribute('aria-label', 'Highlight ' + l); });
   QUOTE.el.hidden = false;
   // (With a draft's report open, a passage goes there: said so.)
   const qn = QUOTE.el.querySelector('.quote-note');
@@ -6716,10 +6794,14 @@ async function collectMarks(doc, my, quiet) {
       const c = a.color;
       onPage.push({
         page: n, id: a.id, y: a.rect ? a.rect[3] : null, rect: a.rect || null, quads: a.quadPoints && a.quadPoints.length ? Array.from(a.quadPoints) : null,
-        name: proof ? 'Correction' : note ? 'Note' : a.it === 'InkHighlight' ? 'Highlight' : MARK_NAMES[a.subtype],
+        name: proof ? 'Correction' : note ? 'Comment' : a.it === 'InkHighlight' ? 'Highlight' : MARK_NAMES[a.subtype],
         color: c && c.length >= 3 ? `rgb(${c[0]},${c[1]},${c[2]})` : null,
         text, note: proof ? proofNote(proof) : (a.contentsObj && a.contentsObj.str) || '', proof,
       });
+      // (A highlight in a colour you've named: called that, Claim say, in
+      // the list and in what's copied or put in notes.)
+      const it = onPage[onPage.length - 1];
+      if (it.name === 'Highlight') { const mc = markColour(it); if (mc && mc.hl && hlNameOf(mc.base)) it.name = hlNameOf(mc.base); }
     }
     // Top of the page first.
     onPage.sort((p, q) => (q.y || 0) - (p.y || 0));
@@ -6846,13 +6928,15 @@ function markColour(m) {
   const x = /rgb\((\d+),\s*(\d+),\s*(\d+)\)/.exec(m.color || '');
   if (!x) return null;
   const rgb = x.slice(1, 4).map(Number);
-  let best = null, d = Infinity;
-  HL_COLORS.concat(PEN_COLORS).forEach(([name, hex]) => {
+  let best = null, d = Infinity, isHl = false;
+  HL_COLORS.concat(PEN_COLORS).forEach(([name, hex], i) => {
     const c = hexRgb(hex), e = Math.abs(c[0] - rgb[0]) + Math.abs(c[1] - rgb[1]) + Math.abs(c[2] - rgb[2]);
-    if (e < d) { d = e; best = name; }
+    if (e < d) { d = e; best = name; isHl = i < HL_COLORS.length; }
   });
   const name = d < 90 ? best : 'Other';
-  return { key: name === 'Other' ? rgb.map(v => Math.round(v / 32)).join('-') : name, name, css: m.color };
+  // (A highlighter colour you've named: shown by your name for it.)
+  const label = name !== 'Other' && isHl ? hlNameOf(name) || name : name;
+  return { key: name === 'Other' ? rgb.map(v => Math.round(v / 32)).join('-') : (isHl ? '' : 'pen-') + name, name: label, base: name, hl: isHl && name !== 'Other', css: m.color };
 }
 $('#vSideBody').addEventListener('click', ev => {
   const b = ev.target.closest('[data-mcol]');
@@ -6866,7 +6950,7 @@ function marksSummary(withRef) {
   const list = (SIDE.marks || []).filter(m => (m.text || m.note) && sideMarkShown(m)), pg = n => (SIDE.pp && SIDE.pp.get(n)) || String(n);
   const ref = citeRef(V.entry);
   const text = (withRef ? ref.text + '\n\n' : '') + list.map(m => 'p. ' + pg(m.page) + ' \u2014 ' + m.name +
-    (m.text ? ': \u201c' + m.text + '\u201d' : '') + (m.note ? (m.text ? '\n    Note: ' : ': ') + m.note : '')).join('\n');
+    (m.text ? ': \u201c' + m.text + '\u201d' : '') + (m.note ? (m.text ? '\n    Comment: ' : ': ') + m.note : '')).join('\n');
   const html = (withRef ? '<p>' + ref.html + '</p>' : '') + '<ul>' + list.map(m => `<li><b>p. ${esc(pg(m.page))}</b> ${esc(m.name)}` +
     (m.text ? `: \u201c${esc(m.text)}\u201d` : '') + (m.note ? (m.text ? '<br>' : ': ') + `<i>${esc(m.note)}</i>` : '') + '</li>').join('') + '</ul>';
   return { text, html, n: list.length };

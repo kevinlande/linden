@@ -320,6 +320,10 @@ try {
         <div class="set-text"><label for="coversBox">Book covers</label><span class="hint">Looked up on Open Library by ISBN, or by title and author, and kept on this device.</span></div>
         <span class="switch"><input type="checkbox" role="switch" id="coversBox"><span aria-hidden="true"></span></span>
       </div>
+      <div class="set-group" id="hlNamesSec">
+        <div class="set-text"><span class="set-name">Highlighter colours</span><span class="hint">Give a colour a meaning (Claim, Objection, Look up): shown with its highlights, in Annotations and in what you copy, on every device.</span></div>
+        <div class="hl-names" id="hlNames"></div>
+      </div>
       </section>
       <section class="set-sec" id="keepSec" data-stab="sync" hidden><h3>Reading offline</h3>
       <div class="set-group">
@@ -514,7 +518,7 @@ try {
     </div>
   </form>
 </div>
-<div class="loading" id="loading"><b>Linden</b><span>Starting up&#x2026;</span><small id="version">Version 2026-12-18.08</small></div>
+<div class="loading" id="loading"><b>Linden</b><span>Starting up&#x2026;</span><small id="version">Version 2026-12-18.10</small></div>
 <script>
 // Show any error that stops the page on the loading screen, including
 // syntax errors in the main script below; once the library is showing, in
@@ -529,7 +533,7 @@ try {
     if (l && !l.hidden) {
       l.innerHTML = '<b>The page hit an error</b><span></span><small></small>';
       l.querySelector('span').textContent = msg;
-      l.querySelector('small').textContent = 'Version 2026-12-18.08';
+      l.querySelector('small').textContent = 'Version 2026-12-18.10';
       return;
     }
     var bar = document.getElementById('errBar');
@@ -542,7 +546,7 @@ try {
       bar.addEventListener('click', function () { bar.remove(); });
       document.body.appendChild(bar);
     }
-    bar.firstChild.textContent = 'Linden hit an error (version 2026-12-18.08): ' + msg;
+    bar.firstChild.textContent = 'Linden hit an error (version 2026-12-18.10): ' + msg;
   }
   window.addEventListener('error', function (e) { report((e.message || 'Unknown error') + (e.lineno ? ' [line ' + e.lineno + ':' + (e.colno || 0) + ']' : '')); });
   window.addEventListener('unhandledrejection', function (e) { report((e.reason && e.reason.message) || String(e.reason)); });

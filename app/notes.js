@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/notes.js'] = '2026-12-18.08';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/notes.js'] = '2026-12-18.10';
 /* ------------------------------------------------------------ notes */
 // The details pane shows Details or Notes (a switch at its top, or Alt-N;
 // the choice kept). Notes has your notes, in a box you type in, formatted
@@ -554,7 +554,7 @@ function nvMarksHTML(r, insert) {
     if (m.page !== last) { last = m.page; h += `<div class="nv-pg">p. ${esc(nvPage(r, m.page))}${insert ? '' : ` <button type="button" class="linkish" data-nv-open="${m.page}">open</button>`}</div>`; }
     const c = markColour(m);
     h += `<div class="nv-mark"><span class="nv-bar" style="background:${esc((c && c.css) || 'var(--line)')}"></span><div class="nv-mk">` +
-      (m.text ? `\u201c${esc(m.text)}\u201d` : '') + (m.note ? `<div class="nv-nt"><b>${m.name === 'Note' ? 'Note' : 'Comment'}${m.text ? ':' : ''}</b> ${esc(m.note)}</div>` : '') + `</div>` +
+      (m.text ? `\u201c${esc(m.text)}\u201d` : '') + (m.note ? `<div class="nv-nt"><b>Comment${m.text ? ':' : ''}</b> ${esc(m.note)}</div>` : '') + `</div>` +
       (insert ? `<button type="button" class="nv-ins" data-np-ins="${i}">Insert</button>`
         : `<button type="button" class="nv-copy" data-nv-copy="${i}" title="Copy the words" aria-label="Copy the words">${ICON.copy}</button>`) + `</div>`;
   });
@@ -591,7 +591,7 @@ function nvMarksCopy(r) {
   const list = r.marks.filter(m => !NOTES.colour || (NOTES.colour === 'note' ? !!m.note : (markColour(m) || {}).key === NOTES.colour));
   const ref = citeRef(r.e);
   const text = ref.text + '\n\n' + list.map(m => 'p. ' + nvPage(r, m.page) + ' \u2014 ' + m.name + (m.text ? ': \u201c' + m.text + '\u201d' : '') +
-    (m.note ? (m.text ? '\n    Note: ' : ': ') + m.note : '')).join('\n');
+    (m.note ? (m.text ? '\n    Comment: ' : ': ') + m.note : '')).join('\n');
   const html = '<p>' + ref.html + '</p><ul>' + list.map(m => `<li><b>p. ${esc(nvPage(r, m.page))}</b> ${esc(m.name)}` + (m.text ? `: \u201c${esc(m.text)}\u201d` : '') +
     (m.note ? (m.text ? '<br>' : ': ') + `<i>${esc(m.note)}</i>` : '') + '</li>').join('') + '</ul>';
   copy(text, 'Copied ' + list.length + ' highlight' + (list.length === 1 ? '' : 's') + ' and note' + (list.length === 1 ? '' : 's') + ', with the citation', html);
@@ -916,12 +916,12 @@ function rnHTML(e, where) {
     NV_TOP(b, '<span class="rn-sep"></span>') + NV_LISTS(b, I) + NV_CITE() +
     // (At the right, after Saved: where the notes go, not how they look.)
     `<span class="rn-state" aria-live="polite" data-ok>Saved</span>` +
-    (handheld() ? '' : b('move', RN_MOVE[where === 'bottom' ? 'side' : 'bottom'][0], RN_MOVE[where === 'bottom' ? 'side' : 'bottom'][1]) +
+    (handheld() || where === 'pane' ? '' : b('move', RN_MOVE[where === 'bottom' ? 'side' : 'bottom'][0], RN_MOVE[where === 'bottom' ? 'side' : 'bottom'][1]) +
       b('pop', 'Pop out (' + keyHint('notesPop') + ')', POP_ICON)) +
-    (handheld() ? `<button type="button" class="rn-done" data-rn="done">Done</button>` : '') + `</div>` : '') +
+    (handheld() && where !== 'pane' ? `<button type="button" class="rn-done" data-rn="done">Done</button>` : '') + `</div>` : '') +
     `<div class="rn-edit notes-rich" role="textbox" aria-multiline="true" aria-label="Your notes" data-placeholder="${!gs ? 'No notes.' : e.review ? 'Your own notes on the draft: never in the report\u2026' : 'Write your notes\u2026'}"></div>` +
     `<div class="rn-marks" hidden></div>` +
-    (gs ? `<div class="rn-foot"><button type="button" class="linkish" data-rn-marks aria-expanded="false">Insert highlights or comments</button></div>` : '') + `</div>`;
+    (gs && where !== 'pane' ? `<div class="rn-foot"><button type="button" class="linkish" data-rn-marks aria-expanded="false">Insert highlights or comments</button></div>` : '') + `</div>`;
 }
 // (Saved: left out of a narrow toolbar, where there's no room; anything
 // else, said.)
@@ -982,8 +982,12 @@ function rnClick(ev) {
     nvCommand(ed, k);
     return;
   }
+  // (In Reviews' details pane, no paper open: its pages and drawings go
+  // nowhere.)
+  if (RN.where === 'pane' && ev.target.closest('.pl[data-pg], .ink-fig')) return;
   const tag = ev.target.closest('.rn-edit .pl[data-pg]');
-  if (tag) { rnGo(tag.dataset.pg); return; }
+  // (A page after a quotation: to its highlight, flashed, as in a report.)
+  if (tag) { const q = rpQuoteBefore(tag); if (q) rpGoMark(tag.dataset.pg, q); else rnGo(tag.dataset.pg); return; }
   // A drawing's picture: to it in the paper.
   const fig = ev.target.closest('.rn-edit .ink-fig');
   if (fig) {
@@ -1103,27 +1107,28 @@ function rnBottomOff() {
 // and highlighted in the paper, so the two go together. On a phone, where
 // the notes would cover the paper, at the end of them, unopened: you read
 // on.
-function rnAddQuote() {
+function rnAddQuote(mine) {
   const s = QUOTE.sel;
   if (!s || !V.entry || !gs || !notesEntry()) return;
   const pg = String(QUOTE.el.querySelector('input').value || '');
   rnHighlight(s.range);
   hideQuote();
-  rnAddPassage(s.text, pg);
+  rnAddPassage(s.text, pg, '', mine === true);
 }
 // (A highlight's words too: see markQuote; with its comment, under the
 // quotation; or a comment alone, text '', with its page.)
-function rnAddPassage(text, pg, note) {
+function rnAddPassage(text, pg, note, mine) {
   if (!V.entry || !gs || !notesEntry()) return;
-  // (A draft's report open: there instead.)
-  if (rpShown()) { rpAddPassage(text, pg, note); return; }
+  // (A draft's report open: there instead, unless asked for your own
+  // notes, To my notes: then at their end, the report left open.)
+  if (rpShown() && !mine) { rpAddPassage(text, pg, note); return; }
   pg = String(pg || '').trim().replace(/-+/g, '\u2013');
   note = String(note || '').replace(/\s*\n\s*/g, ' ').trim();
   if (!text && !note) return;
   const at = pg ? ' (p. ' + pg + ')' : '';
   const q = text ? '\u201c' + text.replace(/[.,;:]+$/, '') + '\u201d' + at : '';
   const md = text ? '> ' + q + (note ? '\n\n' + note : '') : note + at;
-  if (handheld() && !rnShown()) {
+  if ((handheld() || (mine && rpShown())) && !rnShown()) {
     // (After any save still going, so two in a row both stay.)
     const k = V.entry.k;
     NOTES.saving.then(() => {
