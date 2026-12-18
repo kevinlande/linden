@@ -275,6 +275,13 @@ try {
     <p id="zotOffText"></p>
     <div class="ask-acts"><button type="button" class="btn" id="zotOffNo">Cancel</button><button type="button" class="btn ask-danger" id="zotOffYes">Disconnect</button></div>
   </dialog>
+  <dialog class="ask-box" id="rpAnonAsk" aria-labelledby="rpAnonTitle">
+    <h2 id="rpAnonTitle">Could this report identify you?</h2>
+    <p>What the authors will see:</p>
+    <ul class="rp-anon-list" id="rpAnonList"></ul>
+    <p class="hint">Citing your own work is sometimes right; cited as anyone else&#x2019;s (&#x201c;Smith (2021) argues&#x201d;), it gives less away.</p>
+    <div class="ask-acts"><button type="button" class="btn" id="rpAnonShow">Show it</button><button type="button" class="btn primary" id="rpAnonGo">Continue</button></div>
+  </dialog>
   <form class="setup-card" id="setupForm" novalidate>
     <div class="set-top">
     <div class="sheet-head" id="setHead" hidden><button type="button" class="tb-btn sheet-x" id="setClose" hidden aria-label="Close" title="Close (Esc)"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button><h2>Settings</h2><button type="submit" class="btn primary sheet-go" id="setSave">Done</button></div>
@@ -506,7 +513,7 @@ try {
     </div>
   </form>
 </div>
-<div class="loading" id="loading"><b>Linden</b><span>Starting up&#x2026;</span><small id="version">Version 2026-12-18.01</small></div>
+<div class="loading" id="loading"><b>Linden</b><span>Starting up&#x2026;</span><small id="version">Version 2026-12-18.02</small></div>
 <script>
 // Show any error that stops the page on the loading screen, including
 // syntax errors in the main script below; once the library is showing, in
@@ -521,7 +528,7 @@ try {
     if (l && !l.hidden) {
       l.innerHTML = '<b>The page hit an error</b><span></span><small></small>';
       l.querySelector('span').textContent = msg;
-      l.querySelector('small').textContent = 'Version 2026-12-18.01';
+      l.querySelector('small').textContent = 'Version 2026-12-18.02';
       return;
     }
     var bar = document.getElementById('errBar');
@@ -534,7 +541,7 @@ try {
       bar.addEventListener('click', function () { bar.remove(); });
       document.body.appendChild(bar);
     }
-    bar.firstChild.textContent = 'Linden hit an error (version 2026-12-18.01): ' + msg;
+    bar.firstChild.textContent = 'Linden hit an error (version 2026-12-18.02): ' + msg;
   }
   window.addEventListener('error', function (e) { report((e.message || 'Unknown error') + (e.lineno ? ' [line ' + e.lineno + ':' + (e.colno || 0) + ']' : '')); });
   window.addEventListener('unhandledrejection', function (e) { report((e.reason && e.reason.message) || String(e.reason)); });

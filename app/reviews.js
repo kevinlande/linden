@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reviews.js'] = '2026-12-18.01';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reviews.js'] = '2026-12-18.02';
 /* ------------------------------------------------------------ Reviews */
 // See docs/reviews-plan.md. A third side of the switch (Reader | Library
 // | Reviews), there when Settings > Reviews is on. Each draft is kept in
@@ -605,10 +605,74 @@ function rpDoc(x, forEd) {
   }
   return { plain: plain.join('\n').replace(/\n{3,}/g, '\n\n').trim() + '\n', html: html.join('\n'), empty: !kept.length };
 }
-function rpCopy(forEd, x) {
+// Before a peer review's report leaves (copied, as a PDF, shared): what
+// in it could tell the authors who wrote it, your own works cited and
+// your name, said once for the words as they are, to go on or see where.
+// (Only said: citing yourself is sometimes right.)
+const RP_ANON = { ok: new Map(), again: null, x: null, name: '' };
+function rpAnonNames() {
+  const out = new Set();
+  const me = typeof npMe === 'function' ? npMe() : '';
+  if (me) out.add(me.split(',')[0].trim());
+  const full = rvMyName();
+  if (full) { out.add(full); const parts = full.split(/\s+/); out.add(parts[parts.length - 1]); }
+  return [...out].filter(n => n.length > 2);
+}
+function rpAnonIssues(x, plain) {
+  const out = [];
+  let mine = new Set();
+  try { mine = new Set(npList(npPick(npCfg(), 'mine')).map(e => e.k)); } catch (err) { /* none chosen */ }
+  Object.values((x.report && x.report.cites) || {}).filter(s => s && mine.has(s.k)).slice(0, 4).forEach(s => {
+    const a = (s.a && s.a[0] && s.a[0][0]) || '', y = (s.f && s.f.year) || 'n.d.';
+    out.push({ say: 'Your own work, cited: ' + (a ? a + ' (' + y + '), ' : '') + '\u201c' + shortTitle((s.f && s.f.title) || s.k) + '\u201d', find: a });
+  });
+  // (Your name outside a citation: "Lande (2021)" is a work, cited as
+  // anyone's; a name with no year, as signed or "my", is you.)
+  const said = [];
+  rpAnonNames().sort((a, b) => a.length - b.length).forEach(n => {
+    if (said.some(m => n.includes(m))) return;
+    const re = new RegExp('(^|[^\\p{L}])' + n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?![\\p{L}])(?!(?: et al\\.?)?,?\\s*\\(?\\d{4})', 'gu');
+    const k = (plain.match(re) || []).length;
+    if (k) said.push(n);
+    if (k) out.push({ say: 'Your name, \u201c' + n + '\u201d' + (k > 1 ? ', ' + k + ' times' : ''), find: n, name: true });
+  });
+  return out;
+}
+// True: asked (again() runs on Continue); false: nothing to say, go on.
+function rpAnonStop(x, again) {
+  if (!x || x.kind !== 'peer') return false;
+  const d = rpDoc(x, false);
+  if (d.empty || RP_ANON.ok.get(x.id) === d.plain) return false;
+  const l = rpAnonIssues(x, d.plain);
+  if (!l.length) return false;
+  Object.assign(RP_ANON, { again, x, plain: d.plain, find: (l.find(o => o.name) || l[0]).find });
+  $('#rpAnonList').innerHTML = l.map(o => '<li>' + esc(o.say) + '</li>').join('');
+  $('#rpAnonShow').hidden = !RP_ANON.find;
+  $('#rpAnonAsk').showModal(); $('#rpAnonGo').focus();
+  return true;
+}
+$('#rpAnonGo').addEventListener('click', () => {
+  $('#rpAnonAsk').close();
+  const f = RP_ANON.again;
+  if (RP_ANON.x) RP_ANON.ok.set(RP_ANON.x.id, RP_ANON.plain);
+  RP_ANON.again = null;
+  if (f) f();
+});
+$('#rpAnonShow').addEventListener('click', async () => {
+  $('#rpAnonAsk').close();
+  const x = RP_ANON.x, find = RP_ANON.find;
+  RP_ANON.again = null;
+  if (!x || !find) return;
+  // (Its report, open in the reader, at the first place it says so.)
+  if (!(RP.id === x.id && !$('#viewer').hidden) && typeof rvOpen === 'function') await rvOpen(x);
+  rvShowSide('report');
+  setTimeout(() => rpShowPoint(find), 300);
+});
+function rpCopy(forEd, x, asked) {
   rpFlush();
   x = x ? RV.items[x.id] || x : RP.id && RV.items[RP.id];
   if (!x) return;
+  if (!forEd && !asked && rpAnonStop(x, () => rpCopy(forEd, x, true))) return;
   const d = rpDoc(x, forEd);
   if (d.empty && !(forEd && x.decision)) { toast(forEd ? 'Nothing for the editor yet.' : 'The report is empty so far.', 2500); return; }
   copy(d.plain, forEd ? 'Copied what\u2019s for the editor' : 'Copied the report (formatted and plain)', d.html);
@@ -742,10 +806,11 @@ document.addEventListener('selectionchange', () => {
 // upload: shared on an iPad, downloaded on a computer. No author is put
 // in it, so a referee's stays anonymous.
 const rpPdfName = x => ((x.kind === 'peer' ? 'Referee report' : x.kind === 'editorial' ? 'Decision letter' : 'Comments') + (x.title ? ' - ' + String(x.title).slice(0, 60) : '')).replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim() + '.pdf';
-async function rpPdf(x) {
+async function rpPdf(x, asked) {
   rpFlush();
   x = x ? RV.items[x.id] || x : RP.id && RV.items[RP.id];
   if (!x) return;
+  if (!asked && rpAnonStop(x, () => rpPdf(x, true))) return;
   if (rpDoc(x, false).empty) { toast('The report is empty so far.', 2500); return; }
   let bytes;
   try { bytes = await rpPdfBytes(x); } catch (err) { toast('Couldn\u2019t make the PDF: ' + errText(err), 5000); return; }
@@ -765,10 +830,11 @@ async function rvDraftBytes(x) {
 // openIn does: the share sheet on touch, a download on the Mac.)
 // (clean: the draft without your marks, the report still first.)
 // (plain: the draft alone, as it is or clean, without the report.)
-async function rpAnnotated(x, btn, how, clean, plain) {
+async function rpAnnotated(x, btn, how, clean, plain, asked) {
   rpFlush();
   x = x ? RV.items[x.id] || x : RP.id && RV.items[RP.id];
   if (!x) return;
+  if (!plain && !asked && rpAnonStop(x, () => rpAnnotated(x, btn, how, clean, plain, true))) return;
   if (!x.fileId) { toast('This draft has no PDF.', 2500); return; }
   if (btn) btn.disabled = true;
   const t0 = performance.now();
@@ -838,7 +904,9 @@ const rpPdfBytes = x => htmlPdfBytes(rpDoc(x, false).html, rpDoc(x, false).plain
 // Plain HTML (headings, paragraphs, lists, bold and italic) as Letter
 // pages in Times: the report, and Print or export's comments and notes.
 async function htmlPdfBytes(html, title) {
-  const P = await loadPdfLib(), doc = await P.PDFDocument.create();
+  // (Nothing in its properties says what made it, or when (a date gives
+  // your time zone): a referee's report isn't told apart by them.)
+  const P = await loadPdfLib(), doc = await P.PDFDocument.create({ updateMetadata: false });
   const F = {
     r: await doc.embedFont(P.StandardFonts.TimesRoman), b: await doc.embedFont(P.StandardFonts.TimesRomanBold),
     i: await doc.embedFont(P.StandardFonts.TimesRomanItalic), bi: await doc.embedFont(P.StandardFonts.TimesRomanBoldItalic),
@@ -878,8 +946,6 @@ async function htmlPdfBytes(html, title) {
   });
   if (pages.length > 1) pages.forEach((p, i) => { const s = String(i + 1); p.drawText(s, { x: (W - F.r.widthOfTextAtSize(s, 9)) / 2, y: M / 2, size: 9, font: F.r }); });
   if (title) doc.setTitle(title);
-  doc.setCreator('Linden');
-  doc.setProducer('Linden');
   return doc.save();
 }
 
