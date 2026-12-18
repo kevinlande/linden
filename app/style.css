@@ -123,13 +123,23 @@
   --ease: cubic-bezier(.2, .8, .2, 1); --dur-q: .15s; --dur: .22s;
   --raise: var(--bg);
   --glass-rim: rgba(255, 255, 255, .72); --glass-edge: rgba(0, 0, 0, .08);
+  /* (Glass switches and paper tabs: a sunken track, a raised thumb.) */
+  --gsw-track: rgba(0, 0, 0, .07); --gsw-track-edge: inset 0 0 0 .5px rgba(0, 0, 0, .04);
+  --gsw-thumb: rgba(255, 255, 255, .92); --gsw-thumb-edge: inset 0 0 0 .5px rgba(0, 0, 0, .06), 0 1px 3px rgba(0, 0, 0, .14);
+  --gsw-tab: rgba(255, 255, 255, .8); --gsw-tab-edge: inset 0 0 0 .5px rgba(0, 0, 0, .06), 0 1px 2px rgba(0, 0, 0, .08);
 }
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) { --raise: color-mix(in srgb, var(--bg), #ffffff 4%); --glass-rim: rgba(255, 255, 255, .12); --glass-edge: rgba(0, 0, 0, .45); }
+  :root:not([data-theme="light"]) { --raise: color-mix(in srgb, var(--bg), #ffffff 4%); --glass-rim: rgba(255, 255, 255, .12); --glass-edge: rgba(0, 0, 0, .45);
+    --gsw-track: rgba(0, 0, 0, .28); --gsw-track-edge: inset 0 0 0 .5px rgba(255, 255, 255, .06);
+    --gsw-thumb: rgba(255, 255, 255, .14); --gsw-thumb-edge: inset 0 1px 0 rgba(255, 255, 255, .18), inset 0 0 0 .5px rgba(255, 255, 255, .1), 0 1px 3px rgba(0, 0, 0, .35);
+    --gsw-tab: rgba(255, 255, 255, .1); --gsw-tab-edge: inset 0 1px 0 rgba(255, 255, 255, .14); }
 }
 :root { --editorial: #74489a; --editorial-soft: #efe6f6; }
 :root[data-theme="dark"] { --editorial: #c9a6e6; --editorial-soft: #2e2338; }
-:root[data-theme="dark"] { --raise: color-mix(in srgb, var(--bg), #ffffff 4%); --glass-rim: rgba(255, 255, 255, .12); --glass-edge: rgba(0, 0, 0, .45); }
+:root[data-theme="dark"] { --raise: color-mix(in srgb, var(--bg), #ffffff 4%); --glass-rim: rgba(255, 255, 255, .12); --glass-edge: rgba(0, 0, 0, .45);
+    --gsw-track: rgba(0, 0, 0, .28); --gsw-track-edge: inset 0 0 0 .5px rgba(255, 255, 255, .06);
+    --gsw-thumb: rgba(255, 255, 255, .14); --gsw-thumb-edge: inset 0 1px 0 rgba(255, 255, 255, .18), inset 0 0 0 .5px rgba(255, 255, 255, .1), 0 1px 3px rgba(0, 0, 0, .35);
+    --gsw-tab: rgba(255, 255, 255, .1); --gsw-tab-edge: inset 0 1px 0 rgba(255, 255, 255, .14); }
 :root[data-glass] .v-bar, :root[data-glass] .v-tabs {
   -webkit-backdrop-filter: saturate(180%) blur(22px); backdrop-filter: saturate(180%) blur(22px);
   border-bottom-color: var(--glass-edge);
@@ -3805,12 +3815,13 @@ button.rel-title, a.rel-title { cursor: pointer; }
 .rv-switch .rv-th { display: inline-flex; align-items: center; box-sizing: border-box; border: 1px solid transparent; gap: 5px; height: auto; min-height: 0; padding: 0 12px 0 10px; border-radius: 7px; color: var(--muted); font: 600 13.5px var(--ui); }
 .rv-switch .rv-th.on { background: var(--bg); color: var(--text); box-shadow: 0 1px 2px rgba(0, 0, 0, .16), 0 0 0 .5px var(--line); }
 .rv-switch .rv-th .i { width: 16px; height: 16px; }
-/* In glass, the switches (library, reader, Reviews) and the paper tabs
-   are see-through too, as the bars they sit on are, with the light rim of
-   floating glass (no blur of their own: the bar under them blurs). */
-:root[data-glass] :is(.tb-reader-pair, .v-halves, .rv-switch) { background: color-mix(in srgb, var(--side-hover) 50%, transparent); box-shadow: inset 0 0 0 .5px var(--glass-rim); }
-:root[data-glass] :is(.mode-lib, .v-half-r, .rv-switch .rv-th.on, .tb-reader-pair .sw-slide) { background: color-mix(in srgb, var(--bg) 45%, transparent); box-shadow: inset 0 1px 0 var(--glass-rim), inset 0 0 0 .5px var(--glass-rim), 0 1px 3px rgba(0, 0, 0, .18); }
-:root[data-glass] .v-tab[aria-selected="true"] { background: color-mix(in srgb, var(--accent-soft) 55%, transparent); box-shadow: inset 0 1px 0 var(--glass-rim), inset 0 0 0 .5px var(--glass-rim); }
+/* In glass, the switches (library, reader, Reviews) and the paper tabs:
+   a sunken, see-through track and a lighter raised thumb (in the dark, as
+   iOS has it); the chosen tab raised the same way. No blur of their own:
+   the bar under them blurs. */
+:root[data-glass] :is(.tb-reader-pair, .v-halves, .rv-switch) { background: var(--gsw-track); box-shadow: var(--gsw-track-edge); }
+:root[data-glass] :is(.mode-lib, .v-half-r, .rv-switch .rv-th.on, .tb-reader-pair .sw-slide) { background: var(--gsw-thumb); box-shadow: var(--gsw-thumb-edge); }
+:root[data-glass] .v-tab[aria-selected="true"] { background: var(--gsw-tab); box-shadow: var(--gsw-tab-edge); }
 :root[data-glass] .tb-reader-pair.sliding .mode-lib { background: none; box-shadow: none; }
 @media (hover: hover) { :root[data-glass] .v-tab:not([aria-selected="true"]):hover { background: color-mix(in srgb, var(--side-hover) 55%, transparent); } }
 .rv-tabs { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; }
