@@ -1830,6 +1830,11 @@ details.d-sec[open] summary { margin-bottom: 8px; }
 .viewer.tabs-row .v-title-wrap { display: none; }
 .viewer.tabs-row .v-bar .v-page { margin-left: auto; }
 .viewer.tabs-row .v-tabs-wrap { display: flex; align-items: center; background: var(--panel); border-bottom: 1px solid var(--line); }
+/* (In glass, that row is glass, as the bar above it: the page shows
+   through it, and through the tabs on it.) */
+:root[data-glass] .viewer.tabs-row .v-tabs-wrap { background: linear-gradient(to bottom, color-mix(in srgb, var(--panel) 80%, transparent), color-mix(in srgb, var(--panel) 55%, transparent));
+  -webkit-backdrop-filter: saturate(180%) blur(22px); backdrop-filter: saturate(180%) blur(22px); border-bottom-color: var(--glass-edge); }
+:root[data-glass] .viewer.tabs-row .v-tabs { background: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
 .viewer.tabs-row .v-tabs, .viewer.tabs-row .v-tabs.single, .viewer.tabs-row .v-tabs:empty { display: flex; flex: 0 1 auto; min-width: 0; border-bottom: 0; }
 .viewer.tabs-row .v-tabs-wrap .v-newtab { margin: 0 6px 0 2px; height: 28px; width: 28px; }
 .v-title { flex: 0 1 auto; min-width: 0; font: 600 14.5px/1.3 var(--serif); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -3800,6 +3805,14 @@ button.rel-title, a.rel-title { cursor: pointer; }
 .rv-switch .rv-th { display: inline-flex; align-items: center; box-sizing: border-box; border: 1px solid transparent; gap: 5px; height: auto; min-height: 0; padding: 0 12px 0 10px; border-radius: 7px; color: var(--muted); font: 600 13.5px var(--ui); }
 .rv-switch .rv-th.on { background: var(--bg); color: var(--text); box-shadow: 0 1px 2px rgba(0, 0, 0, .16), 0 0 0 .5px var(--line); }
 .rv-switch .rv-th .i { width: 16px; height: 16px; }
+/* In glass, the switches (library, reader, Reviews) and the paper tabs
+   are see-through too, as the bars they sit on are, with the light rim of
+   floating glass (no blur of their own: the bar under them blurs). */
+:root[data-glass] :is(.tb-reader-pair, .v-halves, .rv-switch) { background: color-mix(in srgb, var(--side-hover) 50%, transparent); box-shadow: inset 0 0 0 .5px var(--glass-rim); }
+:root[data-glass] :is(.mode-lib, .v-half-r, .rv-switch .rv-th.on, .tb-reader-pair .sw-slide) { background: color-mix(in srgb, var(--bg) 45%, transparent); box-shadow: inset 0 1px 0 var(--glass-rim), inset 0 0 0 .5px var(--glass-rim), 0 1px 3px rgba(0, 0, 0, .18); }
+:root[data-glass] .v-tab[aria-selected="true"] { background: color-mix(in srgb, var(--accent-soft) 55%, transparent); box-shadow: inset 0 1px 0 var(--glass-rim), inset 0 0 0 .5px var(--glass-rim); }
+:root[data-glass] .tb-reader-pair.sliding .mode-lib { background: none; box-shadow: none; }
+@media (hover: hover) { :root[data-glass] .v-tab:not([aria-selected="true"]):hover { background: color-mix(in srgb, var(--side-hover) 55%, transparent); } }
 .rv-tabs { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; }
 .rv-tabs { gap: 2px; overflow-x: auto; scrollbar-width: none; }
 .rv-tabs::-webkit-scrollbar { display: none; }

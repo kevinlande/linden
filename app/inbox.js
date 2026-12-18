@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/inbox.js'] = '2026-12-18.05';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/inbox.js'] = '2026-12-18.06';
 /* ------------------------------------------------------------ the Inbox */
 // Works you came across (cited in a paper you're reading, say) and want to
 // look at before deciding to keep them: their details, where you found
@@ -88,7 +88,17 @@ function ibLoad(force) {
   INBOX.loadedAt = Date.now();
   return Promise.resolve().then(() => callServer('getInbox')).then(r => { if (ibMerge(r)) ibChanged(); }, () => {}).then(ibSendSoon);
 }
-document.addEventListener('visibilitychange', () => { if (!document.hidden && ENTRIES.length) ibLoad(); });
+// (Read again when back in front, from another app or window, and every
+// two minutes while in front: a Mac's window can stay in front all day
+// while you add to the Inbox on the iPad. Reviews the same.)
+function ibAgain() {
+  if (document.hidden || !ENTRIES.length) return;
+  ibLoad();
+  rvLoad();
+}
+document.addEventListener('visibilitychange', ibAgain);
+window.addEventListener('focus', ibAgain);
+setInterval(ibAgain, 2 * 60 * 1000);
 // Shown again wherever it shows: the tab's count, the list, the reader's
 // start page and bar.
 function ibChanged() {

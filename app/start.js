@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/start.js'] = '2026-12-18.05';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/start.js'] = '2026-12-18.06';
 // On GitHub Pages, every part of the app must be from the same version: a
 // part kept from an older one (the offline copy, served when the network
 // was slow) lacks what this page needs. Then the kept copies go, and the
@@ -972,6 +972,9 @@ if (RELOADING) {
         if (!st.configured) { toast('', 1); showSetup(st, false); return null; }
         setReading(st.reading);
         pullPrefs(st.prefs);
+        // (The Inbox, Reviews and the Trash read again too: changed on
+        // another device, they aren't in the .bib.)
+        await Promise.all([ibLoad(true), rvLoad(true), trLoad(true)]);
         if (st.building) {
           await waitForBuild(secs => toast('Rebuilding your library\u2026 (' + secs + ' s)', 0));
         }
