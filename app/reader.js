@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reader.js'] = '2026-12-17.02';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reader.js'] = '2026-12-18.01';
 /* ------------------------------------------------------------ PDF reader */
 // The reader downloads a paper straight from Google Drive and shows it with
 // PDF.js 5 (the viewer inside Firefox), which draws highlights, pen marks and
@@ -939,6 +939,8 @@ async function openReader(entry, file, pos) {
 // Save everything now (before switching tabs or leaving the viewer).
 async function saveNow() {
   clearTimeout(AUTO.timer);
+  // (A comment being written goes with the rest.)
+  commentCommit();
   for (let i = 0; i < 4 && (V.dirty || V.bmDirty || V.drawing || V.saving); i++) {
     const r = await saveMarkup();
     if (!r || r === 'kept') return r;
@@ -1077,6 +1079,9 @@ function shutReader() {
   }
 }
 function unloadDoc() {
+  // (A comment still being written, closed while its mark's still there:
+  // left open, the next paper's tool change wrote it to a mark gone.)
+  commentCommit(true);
   if (RN.ed) { rnFlush(); RN.ed = null; }
   V.token++;
   if (V.doc) {
@@ -3763,6 +3768,22 @@ function closeComment(save) {
   // (The tool you had, back, if opening a PDF's comment changed it.)
   if (V.toolBack != null) { const t = V.toolBack; V.toolBack = null; if (V.tool === 'comment' && t !== 'comment') setTool(t); }
 }
+// A comment being written, kept with its mark without pressing Save:
+// before the paper is saved or closed, or when you leave the app (the box
+// stays open as it was; close: shut, as Done does). An empty new one
+// isn't kept, nor its mark removed, until the box is closed.
+function commentCommit(close) {
+  const box = $('#vComment'), ed = box._ed;
+  if (box.hidden || !ed || box.dataset.mode !== 'edit') return;
+  if (close) { closeComment(true); return; }
+  const text = $('#vCommentText').value.trim();
+  if (text === commentText(ed).trim() || (!text && box.dataset.new === '1')) return;
+  ed.comment = text || null;
+  if (V.ui && V.ui.addToAnnotationStorage) V.ui.addToAnnotationStorage(ed);
+  V.dirty = true;
+  if (text) box.dataset.new = '';
+  refreshAllPins();
+}
 // Saved: shown as text (an empty one is removed, and the box closes).
 $('#vCommentSave').addEventListener('click', () => {
   const box = $('#vComment'), ed = box._ed, text = $('#vCommentText').value.trim();
@@ -6224,6 +6245,9 @@ function sideWidthFor() { if (SIDE.width && !$('#vSide').classList.contains('edi
 
 function resetSide() {
   if (SIDE.tab === 'notes' && RN.where === 'side') { rnFlush(); RN.ed = null; }
+  // (A report's last words, kept before its editor is taken away: flushed
+  // later, it was no longer on the page and was skipped.)
+  if (typeof rpFlush === 'function') rpFlush();
   SIDE.token++;
   if (SIDE.io) SIDE.io.disconnect();
   if (SIDE.far) SIDE.far.disconnect();

@@ -5,7 +5,7 @@
 // changes nothing in anyone's Zotero. Settings' Zotero section, stage 4,
 // is at the end of this file.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/zotero.js'] = '2026-12-17.02';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/zotero.js'] = '2026-12-18.01';
 const LLZotero = (() => {
   /* ---- LaTeX -> Unicode, as the Python's clean() */
   // (Not Build.gs's latexToUnicode_: Zotero gets <i> and <b> in titles,
@@ -914,17 +914,38 @@ async function zotSettings() {
   if (!ZUI.busy) {
     if (!ZUI.plan) { $('#zotPlan').hidden = true; $('#zotPlan').textContent = ''; }
     $('#zotReport').hidden = true; $('#zotReport').textContent = '';
+    // (Till Drive answers: as it was last time on this device, or, the
+    // first time, "Checking": not "Connect to Zotero" flashing up for
+    // someone connected.)
+    if (!ZUI.st) {
+      const was = zotWas();
+      if (was) zotRender(was);
+      else { $('#zotOff').hidden = $('#zotOn').hidden = true; $('#zotCheck').hidden = false; }
+    }
     try { ZUI.st = await zotCall('getZotero'); ZUI.err = ''; } catch (e) { ZUI.err = 'Couldn\u2019t check Zotero: ' + errText(e); }
+    $('#zotCheck').hidden = true;
   }
   zotRender();
   if (ZUI.plan && ZUI.st && ZUI.st.connected) zotPlanShow();
   if (ZUI.open === 'report') zotReportShow(true);
   if (ZUI.open) { ZUI.open = null; sec.scrollIntoView({ block: 'start' }); }
 }
-function zotRender() {
-  const st = ZUI.st || { connected: false };
+// What was last known here of the connection (no key: who, which
+// library, the last sync), so a check that fails, offline, doesn't make
+// a connected library look disconnected.
+const zotWas = () => store.get('zotWas', null);
+function zotKeep(st) {
+  if (!st || !st.connected) { store.set('zotWas', null); return; }
+  store.set('zotWas', { connected: true, was: true, user: st.user ? { name: st.user.name } : null, thisLibrary: st.thisLibrary, bibName: st.bibName, record: { last: (st.record && st.record.last) || null } });
+}
+function zotRender(shown) {
+  if (!shown && ZUI.st && !ZUI.err) zotKeep(ZUI.st);
+  const st = shown || ZUI.st || (ZUI.err && zotWas()) || { connected: false };
   $('#zotOff').hidden = !!st.connected;
   $('#zotOn').hidden = !st.connected;
+  // (The note on a failed check: under the button it stops, in either state.)
+  const note = $('#zotOnErr');
+  if (st.connected) $('#zotActs').before(note); else $('#zotConnect').parentElement.after(note);
   // (Not read: not taken for "not connected", so a key isn't pasted over one.)
   $('#zotConnect').disabled = !!ZUI.err;
   if (!st.connected && ZUI.err) { $('#zotSteps').hidden = true; $('#zotConnect').setAttribute('aria-expanded', 'false'); }
@@ -932,7 +953,7 @@ function zotRender() {
   $('#zotOnErrText').textContent = ZUI.err || ZUI.note;
   if (ZUI.err || ZUI.errShown) { zotErr(ZUI.err); ZUI.errShown = !!ZUI.err; }
   if (!st.connected) {
-    $('#zotWhereText').textContent = 'Kept ' + zotWhere().replace(/^In /, 'in ') + ', for all your devices, and not shown again. Delete it at zotero.org/settings/keys at any time.';
+    $('#zotWhereText').textContent = 'Your key is kept ' + zotWhere().replace(/^In /, 'in ') + ', for all your devices; it isn\u2019t shown again. Delete it at zotero.org/settings/keys at any time.';
     return;
   }
   $('#zotUser').textContent = (st.user && st.user.name) || 'Zotero';
@@ -952,7 +973,7 @@ function zotRender() {
   } else line = 'Not yet';
   $('#zotLast').innerHTML = line + (off ? ' \u00b7 Offline' : '');
   $('#zotLast').classList.toggle('zot-warn', !!(last && last.failed.length));
-  $('#zotSync').disabled = off || ZUI.busy || st.thisLibrary === false;
+  $('#zotSync').disabled = off || ZUI.busy || st.thisLibrary === false || !!st.was;
   $('#zotOffBtn').disabled = ZUI.busy;
   $('#zotActs').hidden = !!ZUI.plan || !$('#zotProg').hidden;
 }
@@ -1087,8 +1108,9 @@ const ZOT_KEY_REFUSED = 'Zotero no longer accepts the key. Disconnect, then conn
 function zotDone(report, n) {
   const el = $('#zotPlan');
   el.hidden = false;
-  el.innerHTML = '<div class="dup-note" role="status"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>Zotero already matches your .bib (' +
-    zotPlural(n, 'work', 'works') + ').' + (report.unlinked && report.unlinked.length ? ' ' + zotPlural(report.unlinked.length, 'item', 'items') + ' only in Zotero ' + (report.unlinked.length === 1 ? 'is' : 'are') + ' left as ' + (report.unlinked.length === 1 ? 'it is' : 'they are') + '.' : '') + '</span></div>';
+  // (Status, so a line, not a box: docs/design.md.)
+  el.innerHTML = '<p class="zot-sum" role="status"><span>Zotero already matches your .bib (' +
+    zotPlural(n, 'work', 'works') + ').' + (report.unlinked && report.unlinked.length ? ' ' + zotPlural(report.unlinked.length, 'item', 'items') + ' only in Zotero ' + (report.unlinked.length === 1 ? 'is' : 'are') + ' left as ' + (report.unlinked.length === 1 ? 'it is' : 'they are') + '.' : '') + '</span></p>';
 }
 // What a sync would do, before it's sent.
 function zotPlanShow() {

@@ -390,6 +390,7 @@ try {
       </section>
       <section class="set-sec" id="zotSec" data-stab="ext" hidden><h3>Zotero</h3>
       <div class="set-group">
+        <p class="keep-prog busy" id="zotCheck" role="status" hidden>Checking Zotero&#x2026;</p>
         <div id="zotOff">
           <p class="hint">Keep a Zotero library matching your .bib: works you add or edit here reach Zotero. Nothing in Zotero is deleted.</p>
           <div class="zot-acts"><button type="button" class="btn" id="zotConnect" aria-expanded="false" aria-controls="zotSteps">Connect to Zotero&#x2026;</button></div>
@@ -401,7 +402,7 @@ try {
                 <div class="zot-key"><input id="zotKey" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="24 letters and digits" aria-label="Zotero key" aria-describedby="zotErr"><button type="button" class="btn" id="zotKeyGo" disabled>Connect</button></div></li>
             </ol>
             <div class="dup-note warn" id="zotErr" role="alert" hidden><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4l9 16H3z"/><path d="M12 10v4.5M12 17.2v.3"/></svg><span id="zotErrText"></span></div>
-            <div class="dup-note"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.5M12 7.6v.4"/></svg><span id="zotWhereText"></span></div>
+            <p class="hint zot-where" id="zotWhereText"></p>
           </div>
         </div>
         <div id="zotOn" hidden>
@@ -505,7 +506,7 @@ try {
     </div>
   </form>
 </div>
-<div class="loading" id="loading"><b>Linden</b><span>Starting up&#x2026;</span><small id="version">Version 2026-12-17.02</small></div>
+<div class="loading" id="loading"><b>Linden</b><span>Starting up&#x2026;</span><small id="version">Version 2026-12-18.01</small></div>
 <script>
 // Show any error that stops the page on the loading screen, including
 // syntax errors in the main script below; once the library is showing, in
@@ -520,7 +521,7 @@ try {
     if (l && !l.hidden) {
       l.innerHTML = '<b>The page hit an error</b><span></span><small></small>';
       l.querySelector('span').textContent = msg;
-      l.querySelector('small').textContent = 'Version 2026-12-17.02';
+      l.querySelector('small').textContent = 'Version 2026-12-18.01';
       return;
     }
     var bar = document.getElementById('errBar');
@@ -533,7 +534,7 @@ try {
       bar.addEventListener('click', function () { bar.remove(); });
       document.body.appendChild(bar);
     }
-    bar.firstChild.textContent = 'Linden hit an error (version 2026-12-17.02): ' + msg;
+    bar.firstChild.textContent = 'Linden hit an error (version 2026-12-18.01): ' + msg;
   }
   window.addEventListener('error', function (e) { report((e.message || 'Unknown error') + (e.lineno ? ' [line ' + e.lineno + ':' + (e.colno || 0) + ']' : '')); });
   window.addEventListener('unhandledrejection', function (e) { report((e.reason && e.reason.message) || String(e.reason)); });

@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/save.js'] = '2026-12-17.02';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/save.js'] = '2026-12-18.01';
 /* ---- saving markup */
 // A new mark isn't in the PDF's annotations until PDF.js commits it (on a
 // change of tool), so anything done with a tool counts as possibly
@@ -690,6 +690,16 @@ window.addEventListener('keydown', ev => {
   if (!ev.metaKey && !ev.ctrlKey) { V.seq = (V.seq || 0) + 1; autoSaveSoon(); } else if (/^[zy]$/i.test(ev.key)) { V.seq = (V.seq || 0) + 1; autoChanged(); }
 }, true);
 // (Kept on the device first: quick, before iOS stops the app.)
-document.addEventListener('visibilitychange', () => { if (document.hidden && (V.dirty || V.bmDirty || V.drawing)) { localSave(); autoSave(true); } });
-window.addEventListener('pagehide', () => { if (V.dirty || V.bmDirty || V.drawing) { localSave(); autoSave(true); } });
+// Leaving the app (on the iPad, a switch to another): what's being written
+// is kept at once, not after its pause (timers don't run in the
+// background): a comment, notes, a review's notes and report.
+function flushWriting() {
+  try { commentCommit(); } catch (err) { /* no reader */ }
+  if (RN.ed) rnFlush();
+  if (typeof rpFlush === 'function') rpFlush();
+  if (typeof rvNotesFlush === 'function') rvNotesFlush();
+  if (typeof RV === 'object' && RV.timer) { clearTimeout(RV.timer); RV.timer = 0; rvSend(); }
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden) return; flushWriting(); if (V.dirty || V.bmDirty || V.drawing) { localSave(); autoSave(true); } });
+window.addEventListener('pagehide', () => { flushWriting(); if (V.dirty || V.bmDirty || V.drawing) { localSave(); autoSave(true); } });
 window.addEventListener('beforeunload', ev => { if (V.dirty || V.bmDirty || V.drawing) { ev.preventDefault(); ev.returnValue = ''; } });
