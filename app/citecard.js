@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/citecard.js'] = '2026-12-19.03';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/citecard.js'] = '2026-12-19.04';
 /* ------------------------------------------------------------ a citation's card */
 // Rest the pointer on a citation in the text, "Siegel (2010)" or "(Burge,
 // 2010; Siegel, 2010)" (each name and year its own), on a link to the
@@ -281,7 +281,10 @@ function ccNoteAt(hit, x, y) {
   const gapAbove = j => j > 0 && col[j].t - col[j - 1].b > lh * 0.9;
   // (A note's number, or a scan's misreading of it -- a stray mark -- after
   // a line ending a sentence.)
-  const startsAt = j => (/^\s*[\d*\u2020\u2021\u00a7]{1,3}(?!\d)/.test(col[j].text) && col[j].l <= minL + 14) || gapAbove(j) ||
+  // (Or indented, a number the paper's notes have on this page.)
+  const ni = ccNotes(), pgN = ccPageOf(hit.layer);
+  const known = j => { const m = /^\s*(\d{1,3})(?!\d)/.exec(col[j].text); return !!(m && ni && ni.notes.some(q => q.page === pgN && q.n === +m[1])); };
+  const startsAt = j => (/^\s*[\d*\u2020\u2021\u00a7]{1,3}(?!\d)/.test(col[j].text) && col[j].l <= minL + 14) || gapAbove(j) || known(j) ||
     (j > 0 && /[.?!]["\u201d)]?\s*$/.test(col[j - 1].text) && /^\s*[^\p{L}\d\s(\u201c"\[]/u.test(col[j].text));
   let a = col.indexOf(me), b = a;
   while (a > 0 && !startsAt(a) && b - a < 10) a--;
@@ -294,29 +297,228 @@ function ccNoteAt(hit, x, y) {
   const hs2 = w.segs.find(q => q.node === hit.node);
   if (!hs2) return null;
   const pos = hs2.at + hit.off, text = w.text;
-  // (Its parts: between semicolons, and after a full stop that ends a
-  // reference with its year ("... 1955), p. 8. See also Jones ..."), not
-  // an initial's or an abbreviation's; the one the pointer's in.)
+  // (Its parts (see ccCuts); the one the pointer's in.)
+  const cuts = ccCuts(text);
+  let k = 0;
+  while (k + 1 < cuts.length - 1 && pos >= cuts[k + 1]) k++;
+  const from = cuts[k], raw = text.slice(from, cuts[k + 1]).replace(/[;\s]+$/, '');
+  const lead = raw.match(/^\s*(?:[\d*\u2020\u2021\u00a7]{1,3}\s*)?(?:(?:see(?: also)?|cf\.|e\.g\.,?|for (?:example|instance),?|compare)\s+)?/i)[0];
+  let clean = raw.slice(lead.length).replace(/-\s+(?=\p{Ll})/gu, '').replace(/\s+/g, ' ').trim();
+  if (!clean) return null;
+  let short = null;
+  if ((!refLike(clean, ccPageOf(hit.layer)) || ccShortOnly(clean)) && !ccFullLike(clean)) {
+    // (A short note, "Grice, 'Causal Theory', 142", or "Ibid., 10": the
+    // work an earlier note cites in full.)
+    const num = +((/^\s*(\d{1,3})/.exec(part[0].text) || [])[1] || 0);
+    const w = ccNoteWork(clean, ccPageOf(hit.layer), num);
+    if (!w) return null;
+    short = clean; clean = w.text;
+  }
+  // (Lit: just its words.)
+  const rects = ccRects(w, from + lead.length, from + raw.length);
+  return { kind: 'entry', note: true, short, key: 'N:' + ccPageOf(hit.layer) + ':' + Math.round(part[0].t) + ':' + from, text: clean, page: ccPageOf(hit.layer), rects };
+}
+
+/* ---- the paper's notes */
+// Footnotes (or endnotes, after a "Notes" heading) read from every page's
+// text once a paper, each with its number, its page and the works it
+// cites: in full, or a short note or "Ibid." taken back to an earlier
+// note's full citation. For a short note's card, and a note's number in
+// the text. (Built in the background; used once it's there.)
+const CC_FOOT_JUNK = /^(this content downloaded|all use subject|downloaded from|copyright|\u00a9)/i;
+function ccNotes() {
+  const doc = V.doc;
+  if (!doc) return null;
+  if (CC.ni && CC.ni.doc === doc) return CC.ni.ready ? CC.ni : null;
+  const ni = CC.ni = { doc, ready: false, notes: [], works: [] };
+  (async () => {
+    let last = 0, inEnd = false;
+    const pages = [], sizes = new Map();
+    for (let n = 1; n <= doc.numPages && CC.ni === ni; n++) {
+      let tc, view;
+      try { const pg = await doc.getPage(n); tc = await pg.getTextContent(); view = pg.view; } catch (err) { continue; }
+      const H = view ? view[3] - view[1] : 792, Wd = view ? view[2] - view[0] : 612;
+      const rows = [];
+      tc.items.forEach(it => {
+        if (!it.str || !it.str.trim()) return;
+        const y = it.transform[5], h = Math.abs(it.transform[3]) || it.height || 0, row = rows.find(r => Math.abs(r.y - y) < Math.max(1.5, h * 0.3));
+        if (row) { row.items.push(it); row.h = Math.max(row.h, h); } else rows.push({ y, h, items: [it] });
+      });
+      // (A row's pieces: split where a gap shows another column; joined
+      // with no space where they touch, as a raised note number does.)
+      let cells = [];
+      rows.forEach(r => {
+        r.items.sort((a, b) => a.transform[4] - b.transform[4]);
+        let c = null;
+        r.items.forEach(it => {
+          const x = it.transform[4], h = Math.abs(it.transform[3]) || r.h;
+          if (c && x - c.r > Math.max(14, h * 2)) c = null;
+          if (!c) { c = { y: r.y, h: 0, x, r: x, text: '' }; cells.push(c); }
+          else if (x - c.r > h * 0.15 && !/\s$/.test(c.text) && !/^\s/.test(it.str)) c.text += ' ';
+          c.text += it.str; c.r = x + (it.width || 0); c.h = Math.max(c.h, h);
+        });
+      });
+      cells.forEach(c => { c.text = c.text.replace(/\s+/g, ' ').trim(); });
+      // (Not a page's number, at its top or foot.)
+      cells = cells.filter(c => c.text && !(/^[\divxlc]{1,4}$/i.test(c.text) && (c.y < H * 0.07 || c.y > H * 0.93) && !cells.some(d => d !== c && Math.abs(d.y - c.y) < 2)));
+      // (Two columns: down the left, then the right.)
+      const two = cells.filter(c => c.x > Wd * 0.45).length >= 6 && cells.filter(c => c.r < Wd * 0.55).length >= 6;
+      const colOf = c => (two && c.x > Wd * 0.45 ? 1 : 0);
+      cells.sort((a, b) => colOf(a) - colOf(b) || b.y - a.y || a.x - b.x);
+      // (A note's number raised on its own: put on the line below it.)
+      for (let i = 0; i + 1 < cells.length; i++) {
+        const c = cells[i], d = cells[i + 1];
+        if (/^\d{1,3}$/.test(c.text) && !/^\s*[.\u00b7]?\s*\d/.test(d.text) && colOf(c) === colOf(d) && c.y - d.y < Math.max(c.h, d.h) * 1.3 && c.y - d.y >= 0 && Math.abs(c.x - d.x) < 30) { d.text = c.text + ' ' + d.text; d.x = Math.min(c.x, d.x); c.text = ''; }
+      }
+      const rowsC = cells.filter(c => c.text);
+      rowsC.forEach(r => { const k = Math.round(r.h * 2) / 2; sizes.set(k, (sizes.get(k) || 0) + r.text.length); });
+      pages.push({ n, H, rowsC, colOf });
+    }
+    // (The paper's own type size: the size most of its words are in, over
+    // all its pages; a page mostly of notes has the notes' size most.)
+    const body = [...sizes.entries()].sort((a, b) => b[1] - a[1])[0];
+    const bodyH = body ? body[0] : 10;
+    for (const { n, H, rowsC, colOf } of pages) {
+      // (The notes: smaller lines in the lower part; or, from a "Notes"
+      // heading on, every line.)
+      if (rowsC.some(r => /^\s*(?:end)?notes\s*$/i.test(r.text))) inEnd = true;
+      let cur = null;
+      const headAt = rowsC.findIndex(r => /^\s*(?:end)?notes\s*$/i.test(r.text));
+      // (Below the column's last line of body text: not a quotation set
+      // small within it.)
+      const lastBody = [0, 1].map(k => { let j = -1; rowsC.forEach((r, i) => { if (colOf(r) === k && r.h >= bodyH * 0.97 && r.text.length >= 40 && r.y > H * 0.07 && !CC_FOOT_JUNK.test(r.text)) j = i; }); return j; });
+      rowsC.forEach((r, i) => {
+        const foot = inEnd ? (headAt < 0 || i > headAt) : r.h < bodyH * 0.93 && r.y < H * 0.55 && i > lastBody[colOf(r)];
+        if (!foot || CC_FOOT_JUNK.test(r.text)) return;
+        const m = /^\s*[.\u00b7]?\s*(\d{1,3})(?![\d,.]\d)\.?\s*(?=\S)/.exec(r.text), num = m ? +m[1] : 0;
+        // (Numbered on from the last, through the paper or a chapter: a
+        // jump only to a page's first footnote, a note or two missed by
+        // a scan otherwise.)
+        const firstHere = !ni.notes.length || ni.notes[ni.notes.length - 1].page !== n;
+        if (m && ((num === 1 && (firstHere || !last)) || (num > last && num <= last + (firstHere && !inEnd ? 20 : 2)))) {
+          last = num;
+          cur = { n: num, page: n, end: inEnd, text: r.text.slice(m[0].length) };
+          ni.notes.push(cur);
+        } else if (cur && (cur.page === n || cur.end)) cur.text += (/-$/.test(cur.text) ? '' : ' ') + r.text;
+      });
+    }
+    // (Each note's works, in order: what a short note or Ibid. points back to.)
+    ni.notes.forEach((note, i) => {
+      note.text = note.text.replace(/-\s+(?=\p{Ll})/gu, '');
+      note.order = i;
+      note.works = [];
+      const cuts = ccCuts(note.text);
+      for (let k = 0; k + 1 < cuts.length; k++) {
+        const raw = note.text.slice(cuts[k], cuts[k + 1]).replace(/[;\s]+$/, '');
+        const lead = raw.match(/^\s*(?:(?:see(?: also)?|cf\.|e\.g\.,?|for (?:example|instance),?|compare)\s+)?/i)[0];
+        const part = raw.slice(lead.length).trim();
+        if (!part) continue;
+        const w = ccNoteWorkIn(ni, part, i);
+        if (w) note.works.push(w);
+      }
+    });
+    ni.ready = true;
+  })().catch(err => console.warn('The paper\u2019s notes:', err));
+  return null;
+}
+// A work as a note cites it in full: its words, and its first author's
+// family name ("P. F. Strawson, Individuals ..." -> strawson).
+function ccFullWork(part, order) {
+  // (After words of the note's own: "For a discussion, see Richard
+  // Wollheim, Painting as an Art ...".)
+  const see = /\b(?:see(?: also)?|cf\.|in|of|from|by)\s+(?=(?:\p{Lu}[\p{L}.'\u2019-]*\s+){1,3}\p{Lu}[\p{L}'\u2019-]+,)/u.exec(part);
+  if (see && !/^(?:\p{Lu}[\p{L}.'\u2019-]*\s+){0,3}\p{Lu}[\p{L}'\u2019-]+,/u.test(part)) part = part.slice(see.index + see[0].length);
+  const who = /^((?:\p{Lu}\.\s*)*(?:\p{Lu}[\p{L}'\u2019-]+\s+){0,3}?\p{Lu}[\p{L}'\u2019-]+)(?:,|\s+and\s|\s+&\s)/u.exec(part);
+  return { text: part, fam: who ? ccFam(who[1]) : '', order };
+}
+// A note's part: a full citation, or Ibid., or a short one ("Grice,
+// 'Causal Theory', 142"; "Strawson, Individuals, 9"), taken back to the
+// latest earlier work it fits (by name, and the short title's words).
+// (A full citation in a note: a reference, "(City: Publisher, Year)", or
+// a title in quotation marks with a year.)
+const ccFullLike = part => (refLike(part, 0) || /\([^()]{2,80}:\s*[^()]{2,120}?(?:1[5-9]|20)\d\d[a-z]?[^()]{0,80}\)/.test(part) ||
+  (/[\u2018\u201c"'][^\u2019\u201d"']{6,}[\u2019\u201d"']/.test(part) && /\b(?:1[5-9]|20)\d\d\b/.test(part))) && !ccShortOnly(part) && !/\bop\.\s*cit\b/i.test(part);
+function ccNoteWorkIn(ni, part, order) {
+  if (ccFullLike(part)) { const w = ccFullWork(part, order); ni.works.push(w); return w; }
+  const before = ni.works.filter(w => w.order <= order);
+  // (Ibid.: the last work cited before it.)
+  if (/^ibid\b/i.test(part)) return before.length ? before[before.length - 1] : null;
+  const m = /^((?:\p{Lu}[\p{L}.'\u2019-]*\s+){0,3}\p{Lu}[\p{L}'\u2019-]+(?:\s+(?:and|&)\s+(?:\p{Lu}[\p{L}.'\u2019-]*\s+){0,3}\p{Lu}[\p{L}'\u2019-]+)?),\s*(.*)$/u.exec(part);
+  if (!m) return null;
+  const fam = ccFam(m[1].split(/\s+(?:and|&)\s+/)[0]);
+  const title = m[2].replace(/,?\s*(?:pp?\.\s*)?[\divxlc\u2013\u2014\-,\s]+\.?$/i, '').replace(/,?\s*op\.\s*cit\.?/i, '').replace(/[\u201c\u201d"'\u2018\u2019]/g, '');
+  const words = srchFold(title).split(/[^a-z0-9]+/).filter(x => x.length > 3);
+  for (let i = before.length - 1; i >= 0; i--) {
+    const w = before[i];
+    if (w.fam !== fam) continue;
+    const f = srchFold(w.text);
+    if (!words.length || words.filter(x => f.includes(x)).length >= Math.ceil(words.length * 0.6)) return w;
+  }
+  // (Nothing before it: "Fodor, LOT 2, op. cit., 173" with its title is
+  // enough to look up.)
+  if (words.length >= 2 && ni.works) { const w = ccFullWork(part.replace(/,?\s*op\.\s*cit\.?/i, ''), order); w.fam = w.fam || fam; ni.works.push(w); return w; }
+  return null;
+}
+// The work a short note or Ibid. under the pointer means (see ccNoteAt).
+function ccNoteWork(part, page, num) {
+  const ni = ccNotes();
+  if (!ni) return null;
+  const note = ni.notes.find(x => x.page === page && x.n === num) || ni.notes.find(x => x.page === page && srchFold(x.text).includes(srchFold(part).slice(0, 30)));
+  if (!note) return null;
+  // (Its part that this is: the first that begins as it does.)
+  const head = srchFold(part).slice(0, 20);
+  const cuts = ccCuts(note.text);
+  let k = 0;
+  for (let j = 0; j + 1 < cuts.length; j++) if (srchFold(note.text.slice(cuts[j], cuts[j + 1])).includes(head)) { k = j; break; }
+  const w = ccNoteWorkIn({ notes: ni.notes, works: ni.works.slice() }, part, note.order);
+  return w || note.works[Math.min(k, note.works.length - 1)] || null;
+}
+// A note's number in the text, under the pointer: digits set small or
+// raised, or against the word before ("represents.5"), that are a note on
+// this page (or an endnote). Its card has the works the note cites.
+function ccNoteNumAt(hit) {
+  const ni = ccNotes();
+  if (!ni || !ni.notes.length) return null;
+  const d = hit.node.data, o = hit.off;
+  if (!/\d/.test(d[o] || '')) return null;
+  let a = o, b = o + 1;
+  while (a > 0 && /\d/.test(d[a - 1])) a--;
+  while (b < d.length && /\d/.test(d[b])) b++;
+  if (b - a > 3) return null;
+  const num = +d.slice(a, b), page = ccPageOf(hit.layer);
+  // (Raised: a run of its own, smaller than the line's; or glued on.)
+  const r = document.createRange();
+  r.setStart(hit.node, a); r.setEnd(hit.node, b);
+  const box = r.getBoundingClientRect(), line = ccLines(hit.layer).find(L => L.runs.some(u => u.node === hit.node));
+  const lh = line ? line.b - line.t : box.height;
+  const alone = !d.slice(0, a).trim() && !d.slice(b).trim();
+  const glued = a > 0 && /[\p{L}.,;:!?)\u201d\u2019'"]/u.test(d[a - 1]) && !/\d/.test(d[b] || '');
+  if (!(alone && box.height < lh * 0.85) && !glued && !(alone && line && box.bottom < line.b - lh * 0.15)) return null;
+  // (A footnote on this page, or an endnote further on.)
+  // (Endnotes: after a "Notes" heading, or a later page of notes with none
+  // on this one.)
+  const endish = x => x.end || (x.page > page && !ni.notes.some(y => y.page === page) && ni.notes.filter(y => y.page === x.page).length >= 3);
+  const note = ni.notes.find(x => x.n === num && x.page === page && !x.end) || ni.notes.find(x => x.n === num && x.page >= page && endish(x));
+  if (!note || !note.works.length) return null;
+  return { kind: 'note', n: num, notePage: note.page, works: note.works.map(w => w.text), text: note.works[0].text, key: 'F:' + page + ':' + num, page, rects: [box] };
+}
+// A note's parts, where each starts: between semicolons, and after a full
+// stop that ends a reference with its year ("... 1955), p. 8. See also
+// Jones ...") or a short one ("Ibid., 10. Grice, ..."), not an initial's or
+// an abbreviation's. (Its end last, past the text.)
+function ccCuts(text) {
   const cuts = [0];
   for (const m of text.matchAll(/;\s+|\.\s+(?=[\p{Lu}\u201c"'(])/gu)) {
     const end = m.index + m[0].length, sofar = text.slice(cuts[cuts.length - 1], m.index);
     if (m[0][0] === '.') {
       const word = (sofar.match(/(\S+)$/) || ['', ''])[1].replace(/^\W+/, '');
-      if (!/(?:1[5-9]|20)\d\d/.test(sofar) || /\s$/.test(sofar) || /^\p{Lu}$/u.test(word) || CC_ABBR.has(word.toLowerCase())) continue;
+      const done = /(?:1[5-9]|20)\d\d/.test(sofar) || /^\s*ibid\b/i.test(sofar) || /,\s*(?:pp?\.\s*)?\d[\d\u2013\u2014-]*$/.test(sofar);
+      if (!done || /\s$/.test(sofar) || /^\p{Lu}$/u.test(word) || CC_ABBR.has(word.toLowerCase())) continue;
     }
     cuts.push(end);
   }
   cuts.push(text.length + 1);
-  let k = 0;
-  while (k + 1 < cuts.length - 1 && pos >= cuts[k + 1]) k++;
-  const from = cuts[k], raw = text.slice(from, cuts[k + 1]).replace(/[;\s]+$/, '');
-  const lead = raw.match(/^\s*(?:[\d*\u2020\u2021\u00a7]{1,3}\s*)?(?:(?:see(?: also)?|cf\.|e\.g\.,?|for (?:example|instance),?|compare)\s+)?/i)[0];
-  const clean = raw.slice(lead.length).replace(/-\s+(?=\p{Ll})/gu, '').replace(/\s+/g, ' ').trim();
-  if (!clean || !refLike(clean, ccPageOf(hit.layer))) return null;
-  if (ccShortOnly(clean)) return null;
-  // (Lit: just its words.)
-  const rects = ccRects(w, from + lead.length, from + raw.length);
-  return { kind: 'entry', note: true, key: 'N:' + ccPageOf(hit.layer) + ':' + Math.round(part[0].t) + ':' + from, text: clean, page: ccPageOf(hit.layer), rects };
+  return cuts;
 }
 // (Words a full stop follows inside a reference.)
 const CC_ABBR = new Set('ed eds vol vols pp p no nos trans tr cf al eg ie ch chap chs sec n nn repr rev esp fig ff f op cit ibid id jr sr st dr mr ms mrs univ dept proc j u ser suppl pt bk ms mss col cols orig edn introd'.split(' '));
@@ -351,6 +553,8 @@ function ccTargetAt(x, y) {
   }
   const hit = ccSpanAt(x, y);
   if (!hit) return null;
+  const num = ccNoteNumAt(hit);
+  if (num) return num;
   const entry = ccEntryAt(hit, x, y) || ccNoteAt(hit, x, y);
   if (entry) return entry;
   if (V.endPage && ccPageOf(hit.layer) >= V.endPage && ccInList(hit.layer, ccLines(hit.layer).find(L => L.runs.some(u => u.node === hit.node)))) return null;
@@ -640,6 +844,8 @@ const ccBtn = (act, icon, label, primary) => `<button type="button" class="btn${
 function ccGoButtons(t) {
   if (t.kind === 'link' && t.where) return ccBtn('go', 'go', 'Go to reference') + (handheld() ? '' : ccBtn('peek', 'peek', 'Show in split screen'));
   if (t.kind === 'cite' && t.entry) return ccBtn('ref', 'go', 'Go to reference') + (handheld() ? '' : ccBtn('refpeek', 'peek', 'Show in split screen'));
+  // (An endnote: on a later page.)
+  if (t.kind === 'note' && t.notePage !== t.page) return ccBtn('note', 'go', 'Go to note');
   return '';
 }
 function ccDraw() {
@@ -755,6 +961,10 @@ async function ccShow(t, pinned) {
       list = t.text ? await ccForText(t.text) : [];
       if (c && c.year) { const fit = list.filter(x => ccFits(x, c)); if (fit.length) list = fit; }
     } else if (t.kind === 'entry') list = await ccForText(t.text);
+    else if (t.kind === 'note') {
+      for (const w of t.works.slice(0, 6)) { const l = await ccForText(w); if (l[0]) list.push(l[0]); }
+      list = ccDedupe(list);
+    }
     else {
       list = await ccForCite(t);
       if (!t.entry) ccEntryFor(t.fam, t.year, t.page).then(en => { if (en && my === CC.seq && CC.t === t) { t.entry = en; ccDraw(); } }).catch(() => {});
@@ -807,6 +1017,7 @@ function ccClick(ev) {
   if (act === 'go' && t.dest) { closePeek(); pushBack(); V.link.goTo(t.dest); }
   else if (act === 'peek' && t.dest) showPeek(t.dest, t.where);
   else if (act === 'ref' && t.entry) { pushBack(); ccGoToEntry(t); }
+  else if (act === 'note' && t.notePage) { pushBack(); V.viewer.currentPageNumber = t.notePage; }
   else if (act === 'refpeek' && t.entry) ccPeekEntry(t);
   else if (act === 'open' && c && c.e) relOpen(c.e);
   else if (act === 'show' && c && c.e) relOpen(c.e);
