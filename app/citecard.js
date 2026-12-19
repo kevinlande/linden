@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/citecard.js'] = '2026-12-19.01';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/citecard.js'] = '2026-12-19.02';
 /* ------------------------------------------------------------ a citation's card */
 // Rest the pointer on a citation in the text, "Siegel (2010)" or "(Burge,
 // 2010; Siegel, 2010)" (each name and year its own), on a link to the
@@ -203,6 +203,25 @@ function ccLines(layer) {
   CC.lines.set(layer, { k, nodes, lines });
   return lines;
 }
+// The reference list's heading on the page where it starts, if any.
+const CC_HEAD = /^\s*(?:\d+\.?\s*)?(?:references(?: cited)?|bibliography|works cited|literature cited|reference list|literature)\s*$/i;
+function ccListHead(layer) {
+  const got = CC.heads && CC.heads.get(layer), lines = ccLines(layer);
+  if (got && got.lines === lines) return got.head;
+  const head = lines.find(L => CC_HEAD.test(L.text)) || null;
+  (CC.heads = CC.heads || new WeakMap()).set(layer, { lines, head });
+  return head;
+}
+// A line in the list: on a page after the one it starts on; on that one,
+// below its heading in its column, or in a column to its right.
+function ccInList(layer, L) {
+  const page = ccPageOf(layer);
+  if (!V.endPage || page < V.endPage) return false;
+  if (page > V.endPage) return true;
+  const h = ccListHead(layer);
+  if (!h || !L) return true;
+  return (ccSameCol(L, h) && L.t >= h.t) || L.l > h.l + 30 && !ccSameCol(L, h) && L.l > h.r;
+}
 // The entry in the reference list under a point: its line, then up to
 // where the entry starts and down to where the next does (by the hanging
 // indent; with none, by "[12]" or "Name, I." starting a line after one
@@ -212,10 +231,10 @@ function ccEntryAt(hit, x, y) {
   if (!V.endPage || page < V.endPage) return null;
   const pr = hit.layer.getBoundingClientRect(), lines = ccLines(hit.layer), px = x - pr.left, py = y - pr.top;
   const me = lines.find(L => py >= L.t - 1 && py <= L.b + 1 && px >= L.l - 2 && px <= L.r + 2);
-  if (!me) return null;
+  if (!me || !ccInList(hit.layer, me)) return null;
   // (Its column: the lines mostly over and under it, not the other
   // column's, nor a line across both.)
-  const col = lines.filter(L => L === me || (ccSameCol(L, me) && L.r - L.l < (me.r - me.l) * 1.6 + 40)).sort((a, b) => a.t - b.t);
+  const col = lines.filter(L => L === me || (ccSameCol(L, me) && L.r - L.l < (me.r - me.l) * 1.6 + 40 && ccInList(hit.layer, L) && !CC_HEAD.test(L.text))).sort((a, b) => a.t - b.t);
   // (A hanging indent: a fair share of the lines set in, not one stray
   // line. Without one, a space above a line wider than the lines' own
   // spacing also starts an entry.)
@@ -225,7 +244,7 @@ function ccEntryAt(hit, x, y) {
   const startsAt = j => {
     const L = col[j];
     if (hanging) return L.l <= minL + 3;
-    return /^\s*(\[\d+\]|\d+\.)\s/.test(L.text) || (j > 0 && /\.\s*$/.test(col[j - 1].text) && /^\p{Lu}[\p{L}'\u2019-]+,\s*\p{Lu}/u.test(L.text)) ||
+    return /^\s*(\[\d+\]|\d+\.)\s/.test(L.text) || (j > 0 && /\.\s*$/.test(col[j - 1].text) && CC_ENTRY_START.test(L.text)) ||
       (j > 0 && L.t - col[j - 1].b > g0 + (L.b - L.t) * 0.3);
   };
   let a = col.indexOf(me), b = a;
@@ -334,7 +353,7 @@ function ccTargetAt(x, y) {
   if (!hit) return null;
   const entry = ccEntryAt(hit, x, y) || ccNoteAt(hit, x, y);
   if (entry) return entry;
-  if (V.endPage && ccPageOf(hit.layer) >= V.endPage) return null;
+  if (V.endPage && ccPageOf(hit.layer) >= V.endPage && ccInList(hit.layer, ccLines(hit.layer).find(L => L.runs.some(u => u.node === hit.node)))) return null;
   const win = ccWindow(hit), cite = win && ccCiteAt(win);
   if (!cite) return null;
   const rects = ccRects(win, cite.start, cite.end);
@@ -373,6 +392,8 @@ function ccDedupe(list) {
 // Where a citation's entry is in the reference list (its page, and its
 // words): the first place on the pages from where the list starts where
 // the name comes before the year.
+// (A line starting an entry: "Smith, J.", "Van der Waerden, B.", "de Vries, H.")
+const CC_ENTRY_START = /^(?:(?:van|von|de|der|den|del|della|da|di|du|la|le)\s+)*\p{Lu}[\p{L}'\u2019-]+(?:\s+(?:van|von|de|der|den|del|da|di|du|la|le|Van|Von|De|Der|Den|Del|Da|Di|Du|La|Le)){0,3}(?:\s+\p{Lu}[\p{L}'\u2019-]+)?,\s*\p{Lu}/u;
 const ccEsc = s => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 // The reference list's pages' text (from where it starts to the end; or
 // the last few), read once a paper.
@@ -460,7 +481,7 @@ async function ccForCite(t) {
 }
 // A link's destination's entry: the lines at that place on its page (from
 // the destination's top down, in its column), to where the next starts.
-async function ccDestText(dest, where) {
+async function ccDestText(dest, where, fam) {
   const page = await V.doc.getPage(where.page), tc = await page.getTextContent();
   let d = dest;
   if (typeof d === 'string') d = await V.doc.getDestination(d);
@@ -472,25 +493,73 @@ async function ccDestText(dest, where) {
     const y = it.transform[5], row = rows.find(r => Math.abs(r.y - y) < 2);
     if (row) row.items.push(it); else rows.push({ y, items: [it] });
   });
+  // (Each row's runs: split where a gap shows another column.)
   rows.forEach(r => {
-    const run = [r.items[0]];
+    r.segs = [];
+    let run = [r.items[0]];
+    const done = () => r.segs.push({ x: run[0].transform[4], text: run.map(it => it.str).join(' ').replace(/\s+/g, ' ').trim() });
     for (let i = 1; i < r.items.length; i++) {
       const p = run[run.length - 1], it = r.items[i];
-      if (it.transform[4] - (p.transform[4] + (p.width || 0)) > 12) break;
-      run.push(it);
+      if (it.transform[4] - (p.transform[4] + (p.width || 0)) > 12) { done(); run = [it]; } else run.push(it);
     }
-    r.x = run[0].transform[4]; r.text = run.map(it => it.str).join(' ').replace(/\s+/g, ' ').trim();
+    done();
   });
   if (!rows.length) return '';
-  rows = rows.filter(r => r.x <= rows[0].x + 40);
-  const out = [rows[0].text], x0 = rows[0].x;
+  // (Its column: where the name cited starts a line, near the top -- a
+  // destination as wide as the page (Elsevier's) says only how high; else
+  // the first.)
+  let x0 = rows[0].segs[0].x;
+  if (fam) {
+    const f = srchFold(fam);
+    const hit = rows.slice(0, 4).flatMap(r => r.segs).find(g => srchFold(g.text).slice(0, 60).includes(f));
+    if (hit) x0 = hit.x;
+  }
+  rows = rows.map(r => { const g = r.segs.find(q => Math.abs(q.x - x0) <= 40); return g && { y: r.y, x: g.x, text: g.text }; }).filter(Boolean);
+  // (From the line with the name, if it's a little below the top.)
+  if (fam) { const f = srchFold(fam), i = rows.slice(0, 4).findIndex(r => srchFold(r.text).slice(0, 60).includes(f)); if (i > 0) rows = rows.slice(i); }
+  if (!rows.length) return '';
+  const out = [rows[0].text], xs = rows[0].x;
   for (let i = 1; i < rows.length && i < 7; i++) {
     const r = rows[i];
     if (rows[i - 1].y - r.y > 30) break;
-    if (r.x <= x0 + 1 && (/^\s*(\[\d+\]|\d+\.)\s/.test(r.text) || (/\.\s*$/.test(rows[i - 1].text) && /^\p{Lu}[\p{L}'\u2019-]+,\s*\p{Lu}/u.test(r.text)))) break;
+    if (r.x <= xs + 1 && (/^\s*(\[\d+\]|\d+\.)\s/.test(r.text) || (/\.\s*$/.test(rows[i - 1].text) && CC_ENTRY_START.test(r.text)))) break;
     out.push(r.text);
   }
   return out.join(' ').replace(/-\s+(?=\p{Ll})/gu, '');
+}
+// The citation a link is on ("Pimenta & Tirapicos, 2015": its name and
+// year), to check what the link leads to against; none for "[12]".
+function ccLinkCite(t) {
+  const r = t.rects && t.rects[0];
+  if (!r) return null;
+  const hit = ccSpanAt(r.left + Math.min(4, r.width / 2), r.top + r.height / 2), win = hit && ccWindow(hit);
+  const c = win && ccCiteAt(win);
+  if (c) return { fam: c.fam, year: c.year };
+  const fam = ccLinkFam(t);
+  return fam ? { fam, year: null } : null;
+}
+// (Its words: the name in them, and the year, both there.)
+const ccHasCite = (text, c) => { const f = srchFold(String(text)); return f.includes(c.fam) && (!c.year || new RegExp('(^|\\D)' + c.year + '(\\D|$)').test(text)); };
+// A work found for it: by that name (an author's, among the first few) and
+// year, or a year either side (online first, then in print).
+function ccFits(item, c) {
+  const e = item.e, year = +(e ? e.f.year : item.year) || 0;
+  if (c.year && Math.abs(year - +c.year) > 1) return false;
+  const who = e ? (e.a && e.a.length ? e.a : e.e || []).map(p => p[0]) : (item.people || []).map(p => tsFamily(p));
+  return who.slice(0, 6).some(n => ccFam(n) === c.fam || srchFold(String(n)).includes(c.fam));
+}
+// The name in a link's own words ("Pimenta & Tirapicos, 2015"): the first
+// one that isn't a common word.
+function ccLinkFam(t) {
+  const r = t.rects && t.rects[0];
+  if (!r) return '';
+  const hit = ccSpanAt(r.left + Math.min(4, r.width / 2), r.top + r.height / 2);
+  if (!hit) return '';
+  const win = ccWindow(hit);
+  if (!win) return '';
+  const words = win.text.slice(Math.max(0, win.pos - 2), win.pos + 80);
+  const m = [...words.matchAll(new RegExp(CC_NAME, 'gu'))].map(x => x[0]).find(w => !ccStopName(w));
+  return m ? ccFam(m) : '';
 }
 const ccIsRef = where => !!(where && V.endPage && where.page >= V.endPage);
 
@@ -635,8 +704,14 @@ async function ccShow(t, pinned) {
   let list = [];
   try {
     if (t.kind === 'link') {
-      t.text = await ccDestText(t.dest, t.where);
+      // (Checked against the citation's own name and year: an entry that
+      // hasn't them is looked for in the list by them instead, and of the
+      // works found, those that fit them, if any do.)
+      const c = ccLinkCite(t);
+      t.text = await ccDestText(t.dest, t.where, c && c.fam);
+      if (c && c.year && !(t.text && ccHasCite(t.text, c))) { const en = await ccEntryFor(c.fam, c.year); if (en) t.text = en.text; }
       list = t.text ? await ccForText(t.text) : [];
+      if (c && c.year) { const fit = list.filter(x => ccFits(x, c)); if (fit.length) list = fit; }
     } else if (t.kind === 'entry') list = await ccForText(t.text);
     else {
       list = await ccForCite(t);
