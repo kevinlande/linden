@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, tour, zotero, retractions, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/retractions.js'] = '2026-12-18.10';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/retractions.js'] = '2026-12-19.01';
 /* ------------------------------------------------------------ retractions */
 // Asked from this page, 50 DOIs a request (docs/retractions-plan.md:
 // Crossref's own records carry Retraction Watch's notices, so OpenAlex

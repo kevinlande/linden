@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/notes.js'] = '2026-12-18.10';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/notes.js'] = '2026-12-19.01';
 /* ------------------------------------------------------------ notes */
 // The details pane shows Details or Notes (a switch at its top, or Alt-N;
 // the choice kept). Notes has your notes, in a box you type in, formatted
@@ -538,14 +538,19 @@ function nvMarksHTML(r, insert) {
   all.forEach(m => { const c = markColour(m); if (c) { const x = cols.get(c.key) || { c, n: 0 }; x.n++; cols.set(c.key, x); } });
   const notes = all.filter(m => m.note).length;
   const on = insert ? null : NOTES.colour;
-  // (To insert: all, only highlights (marks with words), or only comments.)
-  const kind = insert ? nvInsKind(all) : '';
-  const shown = insert ? nvInsShown(all) : all.filter(m => !on || (on === 'note' ? !!m.note : (markColour(m) || {}).key === on));
-  const hls = all.filter(m => m.text).length;
-  let h = insert ? (hls && notes ? `<div class="nv-chips" role="group" aria-label="Show">` +
-    [['', 'All', all.length], ['hl', 'Highlights', hls], ['cm', 'Comments', notes]].map(([k, l, n]) => `<button type="button" class="nv-chip${kind === k ? ' on' : ''}" data-np-kind="${k}" aria-pressed="${kind === k}">${l} ${n}</button>`).join('') + `</div>` : '') +
+  // (To insert: all, only highlights (marks with words), only comments, or
+  // in a report, the corrections.)
+  const kind = insert ? nvInsKind(r) : '';
+  const shown = insert ? nvInsShown(r) : all.filter(m => !on || (on === 'note' ? !!m.note : (markColour(m) || {}).key === on));
+  let h = '';
+  if (insert) {
+    const c = nvInsCounts(r), both = c.hl && c.cm;
+    const chips = [['', 'All', c.all], ['hl', 'Highlights', both && c.hl], ['cm', 'Comments', both && c.cm], ['pf', 'Corrections', c.pf]].filter(k => k[2]);
+    if (chips.length > 1) h += `<div class="nv-chips" role="group" aria-label="Show">` +
+      chips.map(([k, l, n]) => `<button type="button" class="nv-chip${kind === k ? ' on' : ''}" data-np-kind="${k}" aria-pressed="${kind === k}">${l} ${n}</button>`).join('') + `</div>`;
     // (Every one shown, in page order, where the caret is.)
-    (shown.length > 1 ? `<button type="button" class="btn nv-ins-all" data-np-insall>Insert all ${shown.length}${kind === 'cm' ? ' comments' : kind === 'hl' ? ' highlights' : ''}</button>` : '') : `<div class="nv-chips"><button type="button" class="nv-chip${on ? '' : ' on'}" data-nv-col="">All ${all.length}</button>` +
+    if (shown.length > 1) h += `<button type="button" class="btn nv-ins-all" data-np-insall>Insert all ${shown.length}${nvInsWhat(kind, '')}</button>`;
+  } else h += `<div class="nv-chips"><button type="button" class="nv-chip${on ? '' : ' on'}" data-nv-col="">All ${all.length}</button>` +
     [...cols.values()].map(({ c, n }) => `<button type="button" class="nv-chip${on === c.key ? ' on' : ''}" data-nv-col="${esc(c.key)}"><i style="background:${esc(c.css)}"></i>${esc(c.name)} ${n}</button>`).join('') +
     (notes ? `<button type="button" class="nv-chip${on === 'note' ? ' on' : ''}" data-nv-col="note">Comments ${notes}</button>` : '') + `</div>`;
   let last = 0;
@@ -553,29 +558,41 @@ function nvMarksHTML(r, insert) {
     const i = all.indexOf(m);
     if (m.page !== last) { last = m.page; h += `<div class="nv-pg">p. ${esc(nvPage(r, m.page))}${insert ? '' : ` <button type="button" class="linkish" data-nv-open="${m.page}">open</button>`}</div>`; }
     const c = markColour(m);
-    h += `<div class="nv-mark"><span class="nv-bar" style="background:${esc((c && c.css) || 'var(--line)')}"></span><div class="nv-mk">` +
-      (m.text ? `\u201c${esc(m.text)}\u201d` : '') + (m.note ? `<div class="nv-nt"><b>Comment${m.text ? ':' : ''}</b> ${esc(m.note)}</div>` : '') + `</div>` +
+    // (A correction: its number, line, and what's to be done.)
+    const body = m.proof && kind === 'pf' ? (() => { const s = proofSay(m, nvPage(r, m.page)); return `<b>${m.proof.n}.</b> ${m.proof.line ? 'l. ' + m.proof.line + ': ' : ''}${esc(s.what)}`; })()
+      : (m.text ? `\u201c${esc(m.text)}\u201d` : '') + (m.note ? `<div class="nv-nt"><b>Comment${m.text ? ':' : ''}</b> ${esc(m.note)}</div>` : '');
+    h += `<div class="nv-mark"><span class="nv-bar" style="background:${esc(m.proof && kind === 'pf' ? PROOF_HEX : (c && c.css) || 'var(--line)')}"></span><div class="nv-mk">` + body + `</div>` +
       (insert ? `<button type="button" class="nv-ins" data-np-ins="${i}">Insert</button>`
         : `<button type="button" class="nv-copy" data-nv-copy="${i}" title="Copy the words" aria-label="Copy the words">${ICON.copy}</button>`) + `</div>`;
   });
   return h;
 }
-// Which to insert from (kept): all, highlights or comments; all where
-// there aren't both.
-function nvInsShown(all) {
-  const kind = nvInsKind(all);
-  return all.filter(m => kind === 'hl' ? !!m.text : kind === 'cm' ? !!m.note : true);
+// How many of each there are to insert. Corrections (Proof) aren't
+// highlights or comments, and are offered only in a report (r.proof).
+function nvInsCounts(r) {
+  const plain = r.marks.filter(m => !m.proof);
+  return { all: plain.length, hl: plain.filter(m => m.text).length, cm: plain.filter(m => m.note).length,
+    pf: r.proof ? proofMarks(r.marks).length : 0 };
 }
+// Which to insert from (kept): all, highlights, comments or corrections;
+// all where there aren't both.
+function nvInsShown(r) {
+  const kind = nvInsKind(r);
+  if (kind === 'pf') return proofMarks(r.marks);
+  return r.marks.filter(m => !m.proof && (kind === 'hl' ? !!m.text : kind === 'cm' ? !!m.note : true));
+}
+const nvInsWhat = (k, all) => (k === 'cm' ? ' comments' : k === 'hl' ? ' highlights' : k === 'pf' ? ' corrections' : all);
 // All of them put in (Insert all): each as Insert puts one, then said.
 function nvInsertAll(ed, r) {
-  const list = nvInsShown(r.marks);
+  const list = nvInsShown(r);
   list.forEach(m => nvInsertMark(ed, r, m));
   ed.dispatchEvent(new Event('input'));
-  toast('Inserted ' + list.length + (nvInsKind(r.marks) === 'cm' ? ' comments' : nvInsKind(r.marks) === 'hl' ? ' highlights' : ' highlights and comments'), 2500);
+  toast('Inserted ' + list.length + nvInsWhat(nvInsKind(r), ' highlights and comments'), 2500);
 }
-function nvInsKind(all) {
-  const k = store.get('notesInsKind', '');
-  return (k === 'hl' && all.some(m => m.text) && all.some(m => m.note)) || (k === 'cm' && all.some(m => m.note) && all.some(m => m.text)) ? k : '';
+function nvInsKind(r) {
+  const k = store.get('notesInsKind', ''), c = nvInsCounts(r);
+  if (k === 'pf') return c.pf ? 'pf' : '';
+  return (k === 'hl' && c.hl && c.cm) || (k === 'cm' && c.cm && c.hl) ? k : !c.all && c.pf ? 'pf' : '';
 }
 // Chosen, in the pop-out or the reader's notes: that list drawn again.
 document.addEventListener('click', ev => {

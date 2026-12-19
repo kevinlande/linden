@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reviews.js'] = '2026-12-18.10';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reviews.js'] = '2026-12-19.01';
 /* ------------------------------------------------------------ Reviews */
 // See docs/reviews-plan.md. A third side of the switch (Reader | Library
 // | Reviews), there when Settings > Reviews is on. Each draft is kept in
@@ -364,7 +364,7 @@ function rpMount(host, x0) {
   h += '</div>';
   // (As in your notes: the paper's highlights and comments, to insert, each
   // a point with its page; kept at the foot as the report scrolls.)
-  if (at || popped) h += '<div class="rp-ins"><div class="rn-marks rp-marks" hidden></div><div class="rn-foot"><button type="button" class="linkish" data-rp-marks aria-expanded="false">Insert highlights or comments</button></div></div>';
+  if (at || popped) h += '<div class="rp-ins"><div class="rn-marks rp-marks" hidden></div><div class="rn-foot"><button type="button" class="linkish" data-rp-marks aria-expanded="false">Insert highlights, comments or corrections</button></div></div>';
   RP.marks = null;
   host.innerHTML = h;
   rpPrevFill(host);
@@ -502,7 +502,7 @@ async function rpMarks() {
     let labels = null;
     try { labels = await doc.getPageLabels(); } catch (err) { labels = null; }
     if (!box.isConnected) return;
-    RP.marks = { marks, labels };
+    RP.marks = { marks, labels, proof: true };
     box.innerHTML = marks.length ? nvMarksHTML(RP.marks, true) : '<p class="nv-none">No highlights or comments in this PDF yet.</p>';
   } catch (err) { if (box.isConnected) box.innerHTML = '<p class="nv-none">Couldn\u2019t read them: ' + esc(errText(err)) + '</p>'; }
 }
@@ -699,14 +699,17 @@ document.addEventListener('click', ev => {
   }
   if (ev.target.closest('[data-rp-marks]')) { rpMarks(); return; }
   if (ev.target.closest('[data-np-insall]') && RP.marks) {
-    const list = nvInsShown(RP.marks.marks), k = nvInsKind(RP.marks.marks);
-    rpPutMarks(list, RP.marks.labels, k === 'cm' ? 'comments' : k === 'hl' ? 'highlights' : 'highlights and comments');
+    const list = nvInsShown(RP.marks), k = nvInsKind(RP.marks), lb = RP.marks.labels;
+    // (Corrections: under Minor corrections, as Annotations' To report.)
+    if (k === 'pf') proofToReport(list, n => (lb && lb[n - 1]) || String(n));
+    else rpPutMarks(list, lb, nvInsWhat(k, ' highlights and comments').trim());
     return;
   }
   const ins = ev.target.closest('[data-np-ins]');
   if (ins && RP.marks) {
     const m = RP.marks.marks[+ins.dataset.npIns], lb = RP.marks.labels;
-    if (m) rpAddPassage(m.text || '', (lb && lb[m.page - 1]) || String(m.page), m.note);
+    if (m && m.proof && nvInsKind(RP.marks) === 'pf') proofToReport([m], n => (lb && lb[n - 1]) || String(n));
+    else if (m) rpAddPassage(m.text || '', (lb && lb[m.page - 1]) || String(m.page), m.note);
     return;
   }
   const b = ev.target.closest('[data-rp]');

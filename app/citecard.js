@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/citecard.js'] = '2026-12-18.10';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/citecard.js'] = '2026-12-19.01';
 /* ------------------------------------------------------------ a citation's card */
 // Rest the pointer on a citation in the text, "Siegel (2010)" or "(Burge,
 // 2010; Siegel, 2010)" (each name and year its own), on a link to the
@@ -60,10 +60,38 @@ function ccNodes(layer) {
   CC.nodes.set(layer, { k, nodes });
   return nodes;
 }
-// The words around the pointer, a few runs either side, joined as they
-// read (a space between runs, but not after a hyphen), with where each run
-// starts in them.
+// Two lines in one column: across, they overlap for most of the shorter.
+const ccSameCol = (L, M) => Math.min(L.r, M.r) - Math.max(L.l, M.l) > 0.5 * Math.min(L.r - L.l, M.r - M.l);
+// Lines' runs joined as they read (a space between runs, but not after a
+// hyphen), with where each run starts in them.
+function ccJoin(lines) {
+  const segs = [];
+  let text = '';
+  for (const L of lines) for (const u of L.runs) {
+    const d = u.node.data;
+    if (text && !/[\s\-\u2010\u2011]$/.test(text) && !/^\s/.test(d)) text += ' ';
+    segs.push({ node: u.node, at: text.length });
+    text += d;
+  }
+  return { text, segs };
+}
+// The words around the pointer: its line and two either side, of its own
+// column and type size (in two columns, never the other column's words,
+// as the runs' order on the page could give), joined as they read.
 function ccWindow(hit) {
+  const lines = ccLines(hit.layer), me = lines.find(L => L.runs.some(u => u.node === hit.node));
+  if (!me) return ccWindowRuns(hit);
+  const h = me.b - me.t;
+  const col = lines.filter(L => L === me || (ccSameCol(L, me) && Math.abs(L.b - L.t - h) < h * 0.45)).sort((a, b) => a.t - b.t);
+  const i = col.indexOf(me);
+  let a = i, b = i;
+  while (a > 0 && i - a < 2 && col[a].t - col[a - 1].b < h * 0.9) a--;
+  while (b + 1 < col.length && b - i < 2 && col[b + 1].t - col[b].b < h * 0.9) b++;
+  const w = ccJoin(col.slice(a, b + 1)), seg = w.segs.find(x => x.node === hit.node);
+  return seg ? { text: w.text, segs: w.segs, pos: seg.at + hit.off } : ccWindowRuns(hit);
+}
+// (Where the lines can't be told: a few runs either side, in the page's order.)
+function ccWindowRuns(hit) {
   let nodes = ccNodes(hit.layer), i = nodes.indexOf(hit.node);
   if (i < 0) { CC.nodes.delete(hit.layer); nodes = ccNodes(hit.layer); i = nodes.indexOf(hit.node); }
   if (i < 0) return null;
@@ -75,7 +103,7 @@ function ccWindow(hit) {
     segs.push({ node: nodes[j], at: text.length });
     text += d;
   }
-  const me = segs.find(s => s.node === hit.node);
+  const me = segs.find(x => x.node === hit.node);
   return { text, segs, pos: me.at + hit.off };
 }
 // The rectangles of a stretch of the window's text, on screen.
@@ -144,13 +172,33 @@ function ccLines(layer) {
     runs.push({ node: n, l: r.left - pr.left, r: r.right - pr.left, t: r.top - pr.top, b: r.bottom - pr.top });
   });
   runs.sort((a, b) => (a.t + a.b) - (b.t + b.b) || a.l - b.l);
+  // (Two columns: the gutter, an upright strip in the middle of the page
+  // that the runs on both sides of it keep clear of. Runs are never joined
+  // across it, however narrow it is.)
+  let gut = null;
+  if (runs.length > 20) {
+    let best = null;
+    for (let x = pr.width * 0.3; x <= pr.width * 0.7; x += 2) {
+      let cross = 0, left = 0, right = 0;
+      for (const u of runs) { if (u.l < x - 1 && u.r > x + 1) cross++; else if (u.r <= x + 1) left++; else right++; }
+      if (left >= 6 && right >= 6 && (!best || cross < best.cross)) best = { x, cross, n: Math.min(left, right) };
+    }
+    if (best && best.cross <= best.n * 0.15) gut = best.x;
+  }
+  const side = u => (gut == null ? 0 : u.r <= gut + 1 ? -1 : u.l >= gut - 1 ? 1 : 0);
   const lines = [];
   for (const u of runs) {
     const h = u.b - u.t, mid = (u.t + u.b) / 2;
-    const line = lines.find(L => Math.abs((L.t + L.b) / 2 - mid) < h / 2 && u.l >= L.r - 2 && u.l - L.r < Math.max(18, h * 1.8));
-    if (line) { line.runs.push(u); line.r = Math.max(line.r, u.r); line.t = Math.min(line.t, u.t); line.b = Math.max(line.b, u.b); }
+    // (After the line's end, or before its start: a scan's note number,
+    // set a little low, comes after the words beside it.)
+    const g = Math.max(18, h * 1.8);
+    // (A scan's boxes may overlap a little.)
+    const near = L => { const gap = Math.max(u.l - L.r, L.l - u.r), w = Math.min(u.r - u.l, L.r - L.l); return gap < g && gap > -Math.max(2, w * 0.35); };
+    const line = lines.find(L => Math.abs((L.t + L.b) / 2 - mid) < h / 2 && near(L) && side(u) * side(L) >= 0);
+    if (line) { line.runs.push(u); line.l = Math.min(line.l, u.l); line.r = Math.max(line.r, u.r); line.t = Math.min(line.t, u.t); line.b = Math.max(line.b, u.b); }
     else lines.push({ runs: [u], l: u.l, r: u.r, t: u.t, b: u.b });
   }
+  lines.forEach(L => L.runs.sort((p, q) => p.l - q.l));
   lines.forEach(L => { L.text = L.runs.map(u => u.node.data).join(' ').replace(/\s+/g, ' ').trim(); });
   CC.lines.set(layer, { k, nodes, lines });
   return lines;
@@ -165,17 +213,25 @@ function ccEntryAt(hit, x, y) {
   const pr = hit.layer.getBoundingClientRect(), lines = ccLines(hit.layer), px = x - pr.left, py = y - pr.top;
   const me = lines.find(L => py >= L.t - 1 && py <= L.b + 1 && px >= L.l - 2 && px <= L.r + 2);
   if (!me) return null;
-  // (Its column: the lines that overlap it across.)
-  const col = lines.filter(L => L.l < me.r && L.r > me.l).sort((a, b) => a.t - b.t);
-  const minL = Math.min(...col.map(L => L.l)), hanging = col.some(L => L.l > minL + 6);
+  // (Its column: the lines mostly over and under it, not the other
+  // column's, nor a line across both.)
+  const col = lines.filter(L => L === me || (ccSameCol(L, me) && L.r - L.l < (me.r - me.l) * 1.6 + 40)).sort((a, b) => a.t - b.t);
+  // (A hanging indent: a fair share of the lines set in, not one stray
+  // line. Without one, a space above a line wider than the lines' own
+  // spacing also starts an entry.)
+  const minL = Math.min(...col.map(L => L.l)), inset = col.filter(L => L.l > minL + 6 && L.l < minL + 60).length;
+  const hanging = inset >= Math.max(2, col.length * 0.2);
+  const gaps = col.slice(1).map((L, j) => L.t - col[j].b).filter(g => g > -2).sort((p, q) => p - q), g0 = gaps.length ? gaps[gaps.length >> 2] : 0;
   const startsAt = j => {
     const L = col[j];
     if (hanging) return L.l <= minL + 3;
-    return /^\s*(\[\d+\]|\d+\.)\s/.test(L.text) || (j > 0 && /\.\s*$/.test(col[j - 1].text) && /^\p{Lu}[\p{L}'\u2019-]+,\s*\p{Lu}/u.test(L.text));
+    return /^\s*(\[\d+\]|\d+\.)\s/.test(L.text) || (j > 0 && /\.\s*$/.test(col[j - 1].text) && /^\p{Lu}[\p{L}'\u2019-]+,\s*\p{Lu}/u.test(L.text)) ||
+      (j > 0 && L.t - col[j - 1].b > g0 + (L.b - L.t) * 0.3);
   };
   let a = col.indexOf(me), b = a;
-  while (a > 0 && !startsAt(a) && b - a < 8) a--;
-  while (b + 1 < col.length && !startsAt(b + 1) && b - a < 8 && col[b + 1].t - col[b].b < (col[b].b - col[b].t) * 1.5) b++;
+  const near = j => col[j].t - col[j - 1].b < (col[j].b - col[j].t) * 1.5;
+  while (a > 0 && !startsAt(a) && near(a) && b - a < 8) a--;
+  while (b + 1 < col.length && !startsAt(b + 1) && b - a < 8 && near(b + 1)) b++;
   const part = col.slice(a, b + 1);
   const text = part.map(L => L.text).join(' ').replace(/-\s+(?=\p{Ll})/gu, '').replace(/\s+/g, ' ').trim();
   if (!refLike(text, page)) return null;
@@ -193,48 +249,58 @@ function ccNoteAt(hit, x, y) {
   const me = lines.find(L => py >= L.t - 1 && py <= L.b + 1 && px >= L.l - 2 && px <= L.r + 2);
   if (!me) return null;
   // (In the page's lower part; the notes below a gap wider than the lines'
-  // own spacing: the footnote rule. A scan's text, read by OCR, may not be
-  // smaller, so it's where the lines are that counts.)
+  // own spacing: the footnote rule. Where the notes' type is smaller than
+  // the page's (most papers), only lines as small are the notes, so body
+  // text after a gap -- a heading, a figure -- never is. A scan's text,
+  // read by OCR, may not be smaller, so there it's where the lines are.)
   const H = pr.height;
   if (me.t < H * 0.45) return null;
-  const col = lines.filter(L => L.l < me.r && L.r > me.l && L.t > H * 0.3).sort((a, b) => a.t - b.t);
+  const lh = me.b - me.t, hs = lines.map(L => L.b - L.t).sort((p, q) => p - q), body = hs[hs.length >> 1] || lh;
+  const small = lh < body * 0.93;
+  const col = lines.filter(L => L === me || (ccSameCol(L, me) && L.t > H * 0.3 && (!small || L.b - L.t < body * 0.93))).sort((a, b) => a.t - b.t);
   const minL = Math.min(...col.map(L => L.l));
-  const lh = me.b - me.t;
   const gapAbove = j => j > 0 && col[j].t - col[j - 1].b > lh * 0.9;
-  const startsAt = j => (/^\s*[\d*\u2020\u2021\u00a7]{1,3}(?!\d)/.test(col[j].text) && col[j].l <= minL + 14) || gapAbove(j);
+  // (A note's number, or a scan's misreading of it -- a stray mark -- after
+  // a line ending a sentence.)
+  const startsAt = j => (/^\s*[\d*\u2020\u2021\u00a7]{1,3}(?!\d)/.test(col[j].text) && col[j].l <= minL + 14) || gapAbove(j) ||
+    (j > 0 && /[.?!]["\u201d)]?\s*$/.test(col[j - 1].text) && /^\s*[^\p{L}\d\s(\u201c"\[]/u.test(col[j].text));
   let a = col.indexOf(me), b = a;
   while (a > 0 && !startsAt(a) && b - a < 10) a--;
   while (b + 1 < col.length && !startsAt(b + 1) && b - a < 10) b++;
-  // (Below the body text: a gap above where it starts.)
-  if (!gapAbove(a) && !col.slice(0, a).some((L, j) => gapAbove(j + 1) && j + 1 <= a)) return null;
-  const part = col.slice(a, b + 1);
-  // (The pointer's place in the footnote's words, near enough.)
-  let pos = 0;
-  for (const L of part) {
-    if (L === me) {
-      const i = L.runs.findIndex(u => u.node === hit.node);
-      pos += L.runs.slice(0, Math.max(0, i)).reduce((n, u) => n + u.node.data.length + 1, 0) + (i >= 0 ? hit.off : 0);
-      break;
+  // (Below the body text: a gap above where it starts, or above the
+  // small lines (which may be the page's first).)
+  if (small) { if (a === 0 && lines.some(L => L.b <= col[0].t && ccSameCol(L, me) && col[0].t - L.b < lh * 0.5)) return null; }
+  else if (!gapAbove(a) && !col.slice(0, a).some((L, j) => gapAbove(j + 1) && j + 1 <= a)) return null;
+  const part = col.slice(a, b + 1), w = ccJoin(part);
+  const hs2 = w.segs.find(q => q.node === hit.node);
+  if (!hs2) return null;
+  const pos = hs2.at + hit.off, text = w.text;
+  // (Its parts: between semicolons, and after a full stop that ends a
+  // reference with its year ("... 1955), p. 8. See also Jones ..."), not
+  // an initial's or an abbreviation's; the one the pointer's in.)
+  const cuts = [0];
+  for (const m of text.matchAll(/;\s+|\.\s+(?=[\p{Lu}\u201c"'(])/gu)) {
+    const end = m.index + m[0].length, sofar = text.slice(cuts[cuts.length - 1], m.index);
+    if (m[0][0] === '.') {
+      const word = (sofar.match(/(\S+)$/) || ['', ''])[1].replace(/^\W+/, '');
+      if (!/(?:1[5-9]|20)\d\d/.test(sofar) || /\s$/.test(sofar) || /^\p{Lu}$/u.test(word) || CC_ABBR.has(word.toLowerCase())) continue;
     }
-    pos += L.text.length + 1;
+    cuts.push(end);
   }
-  const text = part.map(L => L.text).join(' ');
-  // (Its parts, between semicolons; the one the pointer's in.)
-  let at = 0, seg = null;
-  for (const s of text.split(/;\s+/)) {
-    if (pos >= at && pos <= at + s.length + 1) { seg = { s, at }; break; }
-    at += s.length + 2;
-  }
-  if (!seg) return null;
-  const clean = seg.s.replace(/-\s+(?=\p{Ll})/gu, '').replace(/^\s*[\d*\u2020\u2021\u00a7]{1,3}\s*/, '').replace(/^(see( also)?|cf\.|e\.g\.,?)\s+/i, '').trim();
-  if (!refLike(clean, ccPageOf(hit.layer))) return null;
+  cuts.push(text.length + 1);
+  let k = 0;
+  while (k + 1 < cuts.length - 1 && pos >= cuts[k + 1]) k++;
+  const from = cuts[k], raw = text.slice(from, cuts[k + 1]).replace(/[;\s]+$/, '');
+  const lead = raw.match(/^\s*(?:[\d*\u2020\u2021\u00a7]{1,3}\s*)?(?:(?:see(?: also)?|cf\.|e\.g\.,?|for (?:example|instance),?|compare)\s+)?/i)[0];
+  const clean = raw.slice(lead.length).replace(/-\s+(?=\p{Ll})/gu, '').replace(/\s+/g, ' ').trim();
+  if (!clean || !refLike(clean, ccPageOf(hit.layer))) return null;
   if (ccShortOnly(clean)) return null;
-  // (Lit: the footnote's lines the part is on.)
-  let off = 0;
-  const rects = [];
-  part.forEach(L => { const end = off + L.text.length; if (end >= seg.at && off <= seg.at + seg.s.length) rects.push(new DOMRect(pr.left + L.l, pr.top + L.t, L.r - L.l, L.b - L.t)); off = end + 1; });
-  return { kind: 'entry', note: true, key: 'N:' + ccPageOf(hit.layer) + ':' + Math.round(part[0].t) + ':' + seg.at, text: clean, page: ccPageOf(hit.layer), rects };
+  // (Lit: just its words.)
+  const rects = ccRects(w, from + lead.length, from + raw.length);
+  return { kind: 'entry', note: true, key: 'N:' + ccPageOf(hit.layer) + ':' + Math.round(part[0].t) + ':' + from, text: clean, page: ccPageOf(hit.layer), rects };
 }
+// (Words a full stop follows inside a reference.)
+const CC_ABBR = new Set('ed eds vol vols pp p no nos trans tr cf al eg ie ch chap chs sec n nn repr rev esp fig ff f op cit ibid id jr sr st dr mr ms mrs univ dept proc j u ser suppl pt bk ms mss col cols orig edn introd'.split(' '));
 function ccShortOnly(clean) {
   // (Its years all in short citations, "Klein (2009)", "Sarkar 2015a": a list of them, not a full one.
   // A book's "(Oxford: Clarendon Press, 2009)" kept out first: its year isn't one.)
@@ -272,6 +338,9 @@ function ccTargetAt(x, y) {
   const win = ccWindow(hit), cite = win && ccCiteAt(win);
   if (!cite) return null;
   const rects = ccRects(win, cite.start, cite.end);
+  // (Not a running head or a footer: "Analytic Philosophy, 2026".)
+  const lr = hit.layer.getBoundingClientRect();
+  if (rects.length && (rects[0].bottom < lr.top + lr.height * 0.055 || rects[0].top > lr.bottom - lr.height * 0.055)) return null;
   return { kind: 'cite', key: 'C:' + ccPageOf(hit.layer) + ':' + cite.who + ':' + cite.year + ':' + Math.round(rects[0] ? rects[0].top : 0), who: cite.who, fam: cite.fam, year: cite.year, rects };
 }
 

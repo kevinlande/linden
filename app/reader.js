@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reader.js'] = '2026-12-18.10';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reader.js'] = '2026-12-19.01';
 /* ------------------------------------------------------------ PDF reader */
 // The reader downloads a paper straight from Google Drive and shows it with
 // PDF.js 5 (the viewer inside Firefox), which draws highlights, pen marks and
@@ -3960,6 +3960,16 @@ $('#vCommentText').addEventListener('keydown', ev => {
   // from a word to the end of the page.
   const inText = c => !!c && !!c.node && c.node.nodeType === 3 && !!c.node.parentElement &&
     !!c.node.parentElement.closest('.textLayer') && pageOf(c.node.parentElement) === page;
+  // (A drag's far end: in any page's text, so it can run on over a page
+  // break.)
+  const inAnyText = c => !!c && !!c.node && c.node.nodeType === 3 && !!c.node.parentElement &&
+    !!c.node.parentElement.closest('.textLayer') && !!pageOf(c.node.parentElement);
+  // (The pages a range runs over, first to last.)
+  const pagesOf = r => {
+    const at = n => pageOf(n.nodeType === 3 ? n.parentElement : n), all = [...document.querySelectorAll('#vPages .page')];
+    const i = all.indexOf(at(r.startContainer)), j = all.indexOf(at(r.endContainer));
+    return i < 0 ? [] : all.slice(i, Math.max(i, j) + 1);
+  };
   // The word under a point (for a tap without a drag): its letters and
   // digits, not the punctuation around them; none on a space.
   const wordAt = c => {
@@ -4017,7 +4027,7 @@ $('#vCommentText').addEventListener('keydown', ev => {
   const words = r => lineRange(V.tool, r);
   const draw = () => {
     frame = 0;
-    const list = range && page ? bars(words(range)) : [];
+    const list = range && page ? pagesOf(words(range)).flatMap(pg => bars(words(range), pg)) : [];
     while (preview.children.length < list.length) preview.appendChild(document.createElement('div'));
     Array.from(preview.children).forEach((d, i) => {
       const b = list[i];
@@ -4075,7 +4085,7 @@ $('#vCommentText').addEventListener('keydown', ev => {
     // (A tap's wobble isn't a drag.)
     if (!range && start && Math.hypot(ev.clientX - start.x, ev.clientY - start.y) < 6) return;
     const focus = caret(ev.clientX, ev.clientY);
-    if (!inText(anchor) || !inText(focus)) return;
+    if (!inText(anchor) || !inAnyText(focus)) return;
     range = rangeTo(focus);
     schedule();
   }, true);
@@ -4089,9 +4099,15 @@ $('#vCommentText').addEventListener('keydown', ev => {
     if (tap && mark) { clear(); hit = null; pickUpMark(mark, at.x, at.y, tool, true); return; }
     let r = range;
     if (!r && tap) r = wordAt(anchor);
-    const list = r && pg ? bars(lineRange(tool, r)) : [];
+    // (Over a page break: each page's part, as for a passage selected.)
+    const w = r && pg ? lineRange(tool, r) : null, over = w ? pagesOf(w) : [];
     clear();
     hit = null;
+    if (over.length > 1) {
+      for (const p2 of over) { const l2 = bars(w, p2); if (l2.length) await lineMarks(p2, l2, tool); }
+      return;
+    }
+    const list = w ? bars(w, pg) : [];
     if (!list.length) return;
     await lineMarks(pg, list, tool);
   };
@@ -5537,6 +5553,24 @@ function rangeByPage(range) {
     return r.collapsed || !r.toString().trim() ? null : r;
   }).filter(Boolean);
 }
+// The highlighter dragged over a page break: PDF.js highlights the part on
+// the page the drag began on; the other pages' parts are highlighted after
+// it, as for a passage selected.
+window.addEventListener('pointerup', ev => {
+  if (V.tool !== 'highlight' || MARK.markKind === 'free' || !V.ui || $('#viewer').hidden) return;
+  const s = getSelection();
+  if (!s || s.isCollapsed || !s.rangeCount || !$('#vPages').contains(s.anchorNode)) return;
+  const range = s.getRangeAt(0).cloneRange(), parts = rangeByPage(range);
+  if (!parts || parts.length < 2) return;
+  const pg = n => { const el = n && n.nodeType === 3 ? n.parentElement : n; return el && el.closest ? el.closest('#vPages .page') : null; };
+  const first = pg(s.anchorNode), colour = MARK.hlColor;
+  setTimeout(async () => {
+    for (const r of parts) if (pg(r.startContainer) !== first) await markRangeOn(r, colour);
+    const sl = getSelection();
+    if (sl) sl.removeAllRanges();
+    marksLiveSoon();
+  }, 120);
+}, true);
 async function markRange(range, colour) {
   const parts = rangeByPage(range);
   if (!parts || parts.length < 2) return markRangeOn(range, colour).then(ed => { marksLiveSoon(); return ed; });
@@ -8026,13 +8060,16 @@ $('#vFindBtn').addEventListener('click', () => { if (searchShowing()) closePaper
 $('#vFindClose').addEventListener('click', closeFind);
 $('#vFindNext').addEventListener('click', () => runFind('again', false));
 $('#vFindPrev').addEventListener('click', () => runFind('again', true));
-// (In a search box, Cmd-A, Cmd-Z, Delete and Backspace are the box's own:
-// PDF.js's shortcuts for its marks, on the window, stand aside only for
-// text and number boxes, and took them, so Cmd-A selected nothing and
-// Delete deleted nothing.)
+// (In any box you type in, Cmd-A, Cmd-Z, Delete and Backspace are the
+// box's own: PDF.js's shortcuts for its marks, on the window, stand aside
+// only for text and number boxes, and took them from a search box, a
+// text area or a page you write on (notes, the report), so Cmd-A selected
+// nothing and Delete deleted nothing.)
+const typingBox = t => t instanceof Element && (t.isContentEditable || t.tagName === 'TEXTAREA' ||
+  (t instanceof HTMLInputElement && !/^(checkbox|radio|range|file|color|button|submit|reset|image|hidden)$/.test(t.type)));
 document.addEventListener('keydown', ev => {
   const t = ev.target;
-  if (!(t instanceof HTMLInputElement) || t.type !== 'search') return;
+  if (!typingBox(t)) return;
   const k = ev.key;
   if (k === 'Backspace' || k === 'Delete' || ((ev.metaKey || ev.ctrlKey) && /^[azy]$/i.test(k))) ev.stopPropagation();
 });
