@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/citecard.js'] = '2026-12-19.02';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/citecard.js'] = '2026-12-19.03';
 /* ------------------------------------------------------------ a citation's card */
 // Rest the pointer on a citation in the text, "Siegel (2010)" or "(Burge,
 // 2010; Siegel, 2010)" (each name and year its own), on a link to the
@@ -360,7 +360,7 @@ function ccTargetAt(x, y) {
   // (Not a running head or a footer: "Analytic Philosophy, 2026".)
   const lr = hit.layer.getBoundingClientRect();
   if (rects.length && (rects[0].bottom < lr.top + lr.height * 0.055 || rects[0].top > lr.bottom - lr.height * 0.055)) return null;
-  return { kind: 'cite', key: 'C:' + ccPageOf(hit.layer) + ':' + cite.who + ':' + cite.year + ':' + Math.round(rects[0] ? rects[0].top : 0), who: cite.who, fam: cite.fam, year: cite.year, rects };
+  return { kind: 'cite', page: ccPageOf(hit.layer), key: 'C:' + ccPageOf(hit.layer) + ':' + cite.who + ':' + cite.year + ':' + Math.round(rects[0] ? rects[0].top : 0), who: cite.who, fam: cite.fam, year: cite.year, rects };
 }
 
 /* ---- the works it could be */
@@ -414,20 +414,59 @@ function ccRefPages() {
   CC.rt = { doc, from, loading };
   return loading;
 }
-async function ccEntryFor(fam, year) {
+// (Where the next entry starts: "Smith, J." after a full stop that isn't
+// an initial's (". Smith" but not "J. P. Forgas, W."), or after a DOI or
+// a page number.)
+const CC_NEXT_ENTRY = /(?:(?<![\s.(]\p{Lu})\.|\d|\/\S*)\s+(?=(?:(?:van|von|de|der|den|del|da|di|du|la|le)\s+)*\p{Lu}[\p{L}'\u2019-]+(?:\s+(?:van|von|de|der|den|Van|Von|De|Der)){0,2}(?:\s+\p{Lu}[\p{L}'\u2019-]+)?,\s*\p{Lu}\.)/u;
+async function ccEntryFor(fam, year, near) {
   if (!V.doc) return null;
   const re = new RegExp('(^|[^a-z])' + ccEsc(fam) + '(?![a-z])', 'g');
-  for (const { n, text } of await ccRefPages()) {
+  const look = (n, text, strict) => {
     const fold = srchFold(text);
     for (const m of fold.matchAll(re)) {
       const at = m.index + m[1].length;
       // (Not a co-author's name: "Jones, A., & Smith, B.")
       if (/(&|\band|,)\s*$/.test(fold.slice(Math.max(0, at - 8), at))) continue;
-      const y = text.slice(at, at + 160).search(new RegExp('(^|\\D)' + year + '(\\D|$)'));
-      if (y >= 0 && y < 120) return { page: n, text: text.slice(at, at + 320) };
+      // (Off the list's pages: only as an entry starts, "Zizzo, D. J.",
+      // not a citation in the text, "Zizzo, 2010".)
+      if (strict && !/^,\s*(?:\p{Lu}\.|\p{Lu}\p{Ll}+\s+(?!&|and\b))/u.test(text.slice(at + fam.length - 1).replace(/^[^,\s]*/, ''))) continue;
+      // (Its own year: the first after the name, not the next entry's; its
+      // words up to where the next entry starts.)
+      const after = text.slice(at, at + 400), fy = /(^|\D)((?:1[5-9]|20)\d\d)(?!\d)/.exec(after);
+      if (!fy || fy[2] !== year || fy.index > 120) continue;
+      const ye = fy.index + fy[0].length, nx = CC_NEXT_ENTRY.exec(after.slice(ye));
+      // (Words and DOIs broken at a line's end, joined.)
+      const words = after.slice(0, nx ? ye + nx.index + nx[0].length : 320).trim()
+        .replace(/-\s+(?=\p{Ll})/gu, '').replace(/(10\.\d{4,9}\/(?:\S*[/.\-(])?)\s+(?=[\w(])/g, '$1');
+      return { page: n, text: words };
+    }
+    return null;
+  };
+  const list = await ccRefPages();
+  for (const { n, text } of list) { const f = look(n, text, false); if (f) return f; }
+  // (A collection, each part with its own list, as commentaries are: the
+  // citation's page and the next few.)
+  if (near) {
+    const seen = new Set(list.map(p => p.n));
+    for (let n = near; n <= Math.min(V.doc.numPages, near + 3); n++) {
+      if (seen.has(n)) continue;
+      const text = await ccPageText(n);
+      const f = text && look(n, text, true);
+      if (f) return f;
     }
   }
   return null;
+}
+// A page's text, read once.
+async function ccPageText(n) {
+  const doc = V.doc;
+  if (!CC.pt || CC.pt.doc !== doc) CC.pt = { doc, m: new Map() };
+  if (CC.pt.m.has(n)) return CC.pt.m.get(n);
+  let text = '';
+  if (SRCH.doc === doc && SRCH.pages && SRCH.pages[n - 1]) text = SRCH.pages[n - 1];
+  else { try { text = (await (await doc.getPage(n)).getTextContent()).items.map(it => it.str + (it.hasEOL ? ' ' : '')).join('').replace(/\s+/g, ' '); } catch (err) { text = ''; } }
+  CC.pt.m.set(n, text);
+  return text;
 }
 // The works an entry's words could be: in the paper's list from OpenAlex,
 // in your library, or (with neither) looked up online.
@@ -448,7 +487,10 @@ async function ccForText(text) {
   if (!list.length && !isOffline()) {
     try {
       const doi = npDoi((/\b(10\.\d{4,9}\/[^\s"<>]+)/.exec(q) || [])[1] || '').replace(/[.,;)\]]+$/, '');
-      const found = doi ? await refByDoi(doi).then(c => ({ list: c ? [c] : [] })) : await tsFind(q);
+      // (A DOI that finds nothing -- one cut off where its line breaks --
+      // and the entry's words are looked up instead.)
+      let found = doi ? await refByDoi(doi).then(c => ({ list: c ? [c] : [] })).catch(() => ({ list: [] })) : null;
+      if (!found || !found.list.length) found = await tsFind(q);
       list = found.list.map(c => Object.assign(c, { fit: refFit(c, q) })).filter(c => c.fit > 0 || (c.doi && q.toLowerCase().includes(c.doi.toLowerCase())));
     } catch (err) { list = null; }
   }
@@ -471,7 +513,7 @@ async function ccForCite(t) {
   let list = (refs || []).filter(c => c.year === t.year && c.people[0] && ccFam(tsFamily(c.people[0])) === t.fam);
   if (!list.length) list = mine.map(e => ({ e }));
   if (!list.length) {
-    t.entry = t.entry || await ccEntryFor(t.fam, t.year);
+    t.entry = t.entry || await ccEntryFor(t.fam, t.year, t.page);
     if (t.entry) list = await ccForText(t.entry.text);
   }
   list = ccDedupe(list).slice(0, 4);
@@ -709,13 +751,13 @@ async function ccShow(t, pinned) {
       // works found, those that fit them, if any do.)
       const c = ccLinkCite(t);
       t.text = await ccDestText(t.dest, t.where, c && c.fam);
-      if (c && c.year && !(t.text && ccHasCite(t.text, c))) { const en = await ccEntryFor(c.fam, c.year); if (en) t.text = en.text; }
+      if (c && c.year && !(t.text && ccHasCite(t.text, c))) { const en = await ccEntryFor(c.fam, c.year, t.a ? ccPageOf(t.a) : 0); if (en) t.text = en.text; }
       list = t.text ? await ccForText(t.text) : [];
       if (c && c.year) { const fit = list.filter(x => ccFits(x, c)); if (fit.length) list = fit; }
     } else if (t.kind === 'entry') list = await ccForText(t.text);
     else {
       list = await ccForCite(t);
-      if (!t.entry) ccEntryFor(t.fam, t.year).then(en => { if (en && my === CC.seq && CC.t === t) { t.entry = en; ccDraw(); } }).catch(() => {});
+      if (!t.entry) ccEntryFor(t.fam, t.year, t.page).then(en => { if (en && my === CC.seq && CC.t === t) { t.entry = en; ccDraw(); } }).catch(() => {});
     }
   } catch (err) { console.warn('A citation\u2019s card:', err); }
   if (my !== CC.seq || !CC.el) return;
