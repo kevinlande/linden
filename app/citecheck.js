@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/citecheck.js'] = '2026-12-19.05';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/citecheck.js'] = '2026-12-19.06';
 /* ------------------------------------------------------------ manuscript check */
 // A manuscript's citations checked: a Google Doc, or a Word file from Google
 // Drive or this device, read (never changed). Each APA author-date citation
@@ -615,6 +615,8 @@ $('#sheetBody').addEventListener('click', ev => {
 // citation alone, by its authors and year (works of that year and name
 // first). The three likeliest, shown under it.
 const MS_FOUND = new Map();
+// (Words too common to say what a work's about.)
+const MS_STOP = new Set('about above after again against among because before being below between could different during either example further however human indicate indicates large shown since small studies study suggest suggests their there these those through under using various where which while would other first second third three several shown known often given found based within without whether'.split(' '));
 let msFoundN = 0;
 function msFoundNames(raw) {
   return String(raw || '').split(/\s+and\s+/i).filter(Boolean).map(n => {
@@ -630,7 +632,7 @@ function msFoundEntry(c) {
   const base = c.fields || { title: c.title, author: (c.people || []).join(' and '), year: c.year,
     [c.type === 'article' ? 'journal' : c.type === 'book' ? 'publisher' : 'booktitle']: c.venue && c.venue !== c.title ? c.venue : '' };
   if (c.eds && !c.fields) { base.editor = base.author; delete base.author; }
-  Object.keys(base).forEach(n => { const v = String(c.fields[n] == null ? '' : c.fields[n]).trim(); if (v) f[n] = v; });
+  Object.keys(base).forEach(n => { const v = String(base[n] == null ? '' : base[n]).trim(); if (v) f[n] = v; });
   if (c.doi && !f.doi) f.doi = c.doi;
   return { k: 'ms-found-' + c.id + '-' + (c.full ? 'd' : 's'), t: c.type || 'misc', f, a: msFoundNames(f.author), e: msFoundNames(f.editor) };
 }
@@ -653,15 +655,39 @@ async function msFindOnline(btn, x) {
     }
     if (!list.length) {
       const fam = r ? (r.names && r.names[0]) : w.names[0], year = r ? r.yk : w.year;
-      const q = r && r.title ? 'title: ' + r.title + (fam ? ' author: ' + fam : '') : r ? r.raw.slice(0, 160) : 'author: ' + w.names.join(' ') + ' ' + (parseInt(year, 10) || '');
-      list = (await tsFind(q)).list.filter(c => !c.review);
+      const y = parseInt(year, 10) || 0;
+      // (A citation alone: also the words it's cited for, from the text
+      // just before it ("... cocircularity of local elements in texture
+      // perception (Motoyoshi & Kingdom, 2010)"), nearest first.)
+      const ctxWords = r ? [] : [...new Set(tsWords((w.ctxs || []).map(c => c.b.slice(-240).replace(/\([^()]*\)/g, ' ').replace(/^[^(]*\)/, ' ')).join(' ').replace(/-/g, '')).filter(x => x.length > 4 && !MS_STOP.has(x)).reverse())].slice(0, 8);
+      const qs = r && r.title ? ['title: ' + r.title + (fam ? ' author: ' + fam : '')] : r ? [r.raw.slice(0, 160)]
+        : [(y || '') + ' author: ' + w.names.join(' '), ...(ctxWords.length ? [(y || '') + ' ' + ctxWords.join(' ') + ' author: ' + w.names.join(' ')] : [])];
+      const seen = new Set();
+      list = [];
+      for (const got of await Promise.all(qs.map(q => tsFind(q).catch(() => ({ list: [] }))))) {
+        for (const c of got.list) {
+          const id = c.doi ? 'd:' + c.doi.toLowerCase() : 't:' + srchFold(c.title) + '|' + c.year;
+          if (!c.review && !seen.has(id)) { seen.add(id); list.push(c); }
+        }
+      }
       // (Only works that fit: by the cited name, the year first; for a
       // reference with a title, most of the title's words too.)
       const tw = r && r.title ? tsWords(r.title).filter(x => x.length > 3) : [];
-      const named = c => !fam || (c.people || []).some(p => srchFold(p).includes(srchFold(fam)));
+      // (For a citation of two or three, all their names but one, as one
+      // may be misspelled: "McMillan & Creelman" for Macmillan's.)
+      const has = (c, n) => (c.people || []).some(p => srchFold(p).includes(srchFold(n)));
+      const named = c => !fam || (r || w.etal ? has(c, fam) : w.names.filter(n => has(c, n)).length >= Math.max(1, w.names.length - 1));
       const titled = c => !tw.length || tw.filter(x => tsWords(c.title).includes(x)).length >= Math.ceil(tw.length * 0.6);
-      const fits = c => (parseInt(c.year, 10) === parseInt(year, 10) ? 2 : 0) + (titled(c) && tw.length ? 2 : 0);
+      // (Ranked: its year; then the words it's cited for in its title, a
+      // word's start enough, "cocircular" for "co-circularity"; then
+      // every name cited.)
+      const stem = x => x.slice(0, 6);
+      const about = c => { const t = tsWords(String(c.title).replace(/-/g, '')).map(stem); return ctxWords.filter(x => t.includes(stem(x))).length; };
+      const fits = c => (parseInt(c.year, 10) === y ? 3 : 0) + (titled(c) && tw.length ? 8 : 0) + about(c) * 3 + (!r && w.names.every(n => has(c, n)) ? 1 : 0);
       list = list.filter(c => named(c) && titled(c)).map((c, i) => [c, fits(c), i]).sort((a, b) => b[1] - a[1] || a[2] - b[2]).map(z => z[0]);
+      // (A citation alone: its year, or one either side, as a journal's
+      // online date can be: Crossref has J. Vision 10(1), 2010, as 2011.)
+      if (!r && y) list = list.filter(c => Math.abs(parseInt(c.year, 10) - y) <= 1);
       // (Each one's full details by its DOI, as Add would have them.)
       list = list.slice(0, 3);
       await Promise.all(list.map(async c => {
@@ -678,6 +704,9 @@ async function msFindOnline(btn, x) {
     box.innerHTML = `<p class="ms-dim">${list ? 'Nothing found online.' : isOffline() ? 'Offline: can\u2019t look online.' : 'Couldn\u2019t look online just now.'}</p>`;
     return;
   }
+  try { msFoundShow(box, list); } catch (err) { box.innerHTML = `<p class="ms-dim">Couldn\u2019t show what was found: ${esc(errText(err))}</p>`; }
+}
+function msFoundShow(box, list) {
   box.innerHTML = `<p class="ms-fh">Found online</p>` + list.slice(0, 3).map(c => {
     const id = String(++msFoundN);
     c.id = id;
