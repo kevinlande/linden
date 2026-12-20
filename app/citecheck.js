@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/citecheck.js'] = '2026-12-19.04';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/citecheck.js'] = '2026-12-19.05';
 /* ------------------------------------------------------------ manuscript check */
 // A manuscript's citations checked: a Google Doc, or a Word file from Google
 // Drive or this device, read (never changed). Each APA author-date citation
@@ -489,13 +489,14 @@ function showMsReport(rep) {
   const act = x => { acts.push(x); return acts.length - 1; };
   const hide = id => ib(`data-ms-hide="${act({ id })}"`, ICON.x, 'Dismiss: it’s fine as it is');
   const libActs = e => ib(`data-ms-ref="${act({ e })}"`, ICON.copy, 'Copy the reference (' + citeShort() + ')') + ib(`data-ms-show="${esc(e.k)}"`, ICON.lib, 'Show in the library');
+  const findAct = x => ib(`data-ms-find="${act(x)}"`, ICON.search, 'Find online, to copy its reference or add it');
   const citeAct = text => ib(`data-ms-cite="${act({ text })}"`, ICON.quote, 'Copy the in-text citation ' + text);
   const sec = (key, icon, title, list, open) => list.length ? `<details class="ms-sec ms-${key}"${open ? ' open' : ''}><summary>${icon}<span>${esc(title)}</span><span class="ms-ct">${list.length}</span>${ICON.chev}</summary>` +
     `<ul class="ms-list">${list.join('')}</ul></details>` : '';
 
   const missing = v.missing.map(w => item(cite(w) + (w.near ? `<span class="ms-hint">perhaps ${esc(w.near)}?</span>` : ''),
     where(w) + (w.lib ? full(w.lib.e) : `<div class="ms-dim">Not in your library either.</div>`),
-    (w.lib ? libActs(w.lib.e) : gs ? ib(`data-ms-addw="${act({ w })}"`, ICON.plus, 'Add to your library') : '') + hide('m:' + w.id)));
+    (w.lib ? libActs(w.lib.e) : findAct({ w }) + (gs ? ib(`data-ms-addw="${act({ w })}"`, ICON.plus, 'Add to your library') : '')) + hide('m:' + w.id)));
   const uncited = v.uncited.map(r => {
     const e = r.lib && r.lib.e, intext = e ? citeInText(e).text : msInText(r.names, r.yk === 'forth' ? 'in press' : r.yk === 'nd' ? 'n.d.' : r.yk);
     return item('', full(e, r.raw), citeAct(intext) + (e ? libActs(e) : '') + hide('u:' + r.id));
@@ -506,8 +507,8 @@ function showMsReport(rep) {
       (f.pub ? full(f.pub) : f.r ? full(f.r.lib && f.r.lib.e, f.r.raw) : ''),
       (fix ? citeAct(fix) : '') + (f.pub ? libActs(f.pub) : '') + hide(f.id));
   });
-  const noLib = v.noLib.map(w => item(cite(w), where(w) + `<div class="ms-dim">Not in your library.</div>`, (gs ? ib(`data-ms-addw="${act({ w })}"`, ICON.plus, 'Add to your library') : '') + hide('n:' + w.id)));
-  const notInLib = v.notInLib.map(r => item('', full(null, r.raw), (gs ? ib(`data-ms-add="${rep.refs.indexOf(r)}"`, ICON.plus, 'Add to your library') : '') + hide('l:' + r.id)));
+  const noLib = v.noLib.map(w => item(cite(w), where(w) + `<div class="ms-dim">Not in your library.</div>`, findAct({ w }) + (gs ? ib(`data-ms-addw="${act({ w })}"`, ICON.plus, 'Add to your library') : '') + hide('n:' + w.id)));
+  const notInLib = v.notInLib.map(r => item('', full(null, r.raw), findAct({ r }) + (gs ? ib(`data-ms-add="${rep.refs.indexOf(r)}"`, ICON.plus, 'Add to your library') : '') + hide('l:' + r.id)));
   const unread = rep.unread.map(r => item('', `<div class="ms-raw">${esc(r.raw)}</div>`, ''));
   const ok = rep.ok.map(w => item(cite(w), full(w.lib.e), libActs(w.lib.e)));
   sheet.acts = acts;
@@ -585,6 +586,19 @@ $('#sheetBody').addEventListener('click', ev => {
     if (r.title) { $('#doiLookup').value = r.title + (r.names && r.names[0] ? ' ' + r.names[0] : ''); tsSearch($('#doiLookup').value); }
     return;
   }
+  const find = ev.target.closest('[data-ms-find]');
+  if (find) { msFindOnline(find, A[+find.dataset.msFind]); return; }
+  const fc = ev.target.closest('[data-ms-fcopy]');
+  if (fc) { const c = MS_FOUND.get(fc.dataset.msFcopy); if (c) { const r = citeRef(msFoundEntry(c)); copy(r.text, citeSaid('reference'), r.html); } return; }
+  const fa = ev.target.closest('[data-ms-fadd]');
+  if (fa) {
+    const c = MS_FOUND.get(fa.dataset.msFadd);
+    if (!c) return;
+    openAdd();
+    sheet.msBack = rep;
+    if (c.doi) { $('#doiLookup').value = c.doi; lookupIntoForm(); } else tsChoose(c);
+    return;
+  }
   // (A citation with nothing else to go on: its authors and year.)
   const addw = ev.target.closest('[data-ms-addw]');
   if (addw) {
@@ -594,6 +608,86 @@ $('#sheetBody').addEventListener('click', ev => {
     msFill('', w.names.join(' and '), w.base);
   }
 });
+
+/* ---------- a work not in the library, found online */
+// Its reference to copy (in your citation style) without adding it, or
+// Add. Found by the reference's DOI, or its title and first author; a
+// citation alone, by its authors and year (works of that year and name
+// first). The three likeliest, shown under it.
+const MS_FOUND = new Map();
+let msFoundN = 0;
+function msFoundNames(raw) {
+  return String(raw || '').split(/\s+and\s+/i).filter(Boolean).map(n => {
+    const p = n.split(',').map(x => x.trim());
+    if (p.length >= 2) return [p[0], p[p.length - 1]];
+    const w = n.trim().split(/\s+/);
+    return w.length < 2 ? [w[0] || '', ''] : [w[w.length - 1], w.slice(0, -1).join(' ')];
+  });
+}
+function msFoundEntry(c) {
+  const f = {};
+  // (A search's own details where it has none: Crossref's.)
+  const base = c.fields || { title: c.title, author: (c.people || []).join(' and '), year: c.year,
+    [c.type === 'article' ? 'journal' : c.type === 'book' ? 'publisher' : 'booktitle']: c.venue && c.venue !== c.title ? c.venue : '' };
+  if (c.eds && !c.fields) { base.editor = base.author; delete base.author; }
+  Object.keys(base).forEach(n => { const v = String(c.fields[n] == null ? '' : c.fields[n]).trim(); if (v) f[n] = v; });
+  if (c.doi && !f.doi) f.doi = c.doi;
+  return { k: 'ms-found-' + c.id + '-' + (c.full ? 'd' : 's'), t: c.type || 'misc', f, a: msFoundNames(f.author), e: msFoundNames(f.editor) };
+}
+async function msFindOnline(btn, x) {
+  const li = btn.closest('.ms-item'), main = li && li.querySelector('.ms-main');
+  if (!main) return;
+  let box = main.querySelector(':scope > .ms-found');
+  if (box) { box.remove(); return; }
+  box = document.createElement('div');
+  box.className = 'ms-found';
+  box.innerHTML = `<p class="ms-dim"><span class="cc-spin"></span>Looking online\u2026</p>`;
+  main.append(box);
+  const r = x.r, w = x.w;
+  let list = [];
+  try {
+    if (isOffline()) throw new Error('offline');
+    if (r && r.doi) {
+      const got = await callServer('lookupDoi', r.doi);
+      if (got && got.fields) list = [{ type: got.type, fields: got.fields, doi: r.doi, title: got.fields.title }];
+    }
+    if (!list.length) {
+      const fam = r ? (r.names && r.names[0]) : w.names[0], year = r ? r.yk : w.year;
+      const q = r && r.title ? 'title: ' + r.title + (fam ? ' author: ' + fam : '') : r ? r.raw.slice(0, 160) : 'author: ' + w.names.join(' ') + ' ' + (parseInt(year, 10) || '');
+      list = (await tsFind(q)).list.filter(c => !c.review);
+      // (Only works that fit: by the cited name, the year first; for a
+      // reference with a title, most of the title's words too.)
+      const tw = r && r.title ? tsWords(r.title).filter(x => x.length > 3) : [];
+      const named = c => !fam || (c.people || []).some(p => srchFold(p).includes(srchFold(fam)));
+      const titled = c => !tw.length || tw.filter(x => tsWords(c.title).includes(x)).length >= Math.ceil(tw.length * 0.6);
+      const fits = c => (parseInt(c.year, 10) === parseInt(year, 10) ? 2 : 0) + (titled(c) && tw.length ? 2 : 0);
+      list = list.filter(c => named(c) && titled(c)).map((c, i) => [c, fits(c), i]).sort((a, b) => b[1] - a[1] || a[2] - b[2]).map(z => z[0]);
+      // (Each one's full details by its DOI, as Add would have them.)
+      list = list.slice(0, 3);
+      await Promise.all(list.map(async c => {
+        if (!c.doi) return;
+        try {
+          const got = await Promise.race([callServer('lookupDoi', c.doi), new Promise((ok, no) => setTimeout(() => no(new Error('slow')), 8000))]);
+          if (got && got.fields) { c.fields = got.fields; c.type = got.type || c.type; c.full = true; }
+        } catch (err) { /* the search's own details */ }
+      }));
+    }
+  } catch (err) { list = null; }
+  if (!box.isConnected) return;
+  if (!list || !list.length) {
+    box.innerHTML = `<p class="ms-dim">${list ? 'Nothing found online.' : isOffline() ? 'Offline: can\u2019t look online.' : 'Couldn\u2019t look online just now.'}</p>`;
+    return;
+  }
+  box.innerHTML = `<p class="ms-fh">Found online</p>` + list.slice(0, 3).map(c => {
+    const id = String(++msFoundN);
+    c.id = id;
+    MS_FOUND.set(id, c);
+    const ref = citeRef(msFoundEntry(c));
+    return `<div class="ms-cand"><div class="apa-refs ms-ref"><p>${ref.html}</p></div><div class="ms-acts">` +
+      `<button type="button" class="ms-ib" data-ms-fcopy="${id}" aria-label="Copy the reference (${esc(citeShort())})" title="Copy the reference (${esc(citeShort())})">${ICON.copy}</button>` +
+      (gs ? `<button type="button" class="ms-ib" data-ms-fadd="${id}" aria-label="Add to your library" title="Add to your library">${ICON.plus}</button>` : '') + `</div></div>`;
+  }).join('');
+}
 
 /* ---------- fixing a Google Doc's References */
 // For a Google Doc, Cite Check can change its References section itself:
