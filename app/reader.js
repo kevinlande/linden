@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reader.js'] = '2026-12-21.04';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reader.js'] = '2026-12-21.05';
 /* ------------------------------------------------------------ PDF reader */
 // The reader downloads a paper straight from Google Drive and shows it with
 // PDF.js 5 (the viewer inside Firefox), which draws highlights, pen marks and
@@ -472,6 +472,8 @@ const hlBaseOfHex = hex => { const e = HL_COLORS.find(([, c]) => nearHex(c.toLow
 const hlNameHex = hex => hlNameOf(hlBaseOfHex(hex));
 // (A colour's label: your name for it, with its own, or its own alone.)
 const hlLabel = base => { const n = hlNameOf(base); return n ? n + ' (' + base.toLowerCase() + ')' : base; };
+// (Where it's shown beside the colour itself: the name alone.)
+const hlShown = base => hlNameOf(base) || base;
 function hlNamesMerge(prefs) {
   const m = prefs && prefs.hlNames;
   if (!m || typeof m !== 'object' || JSON.stringify(m) === JSON.stringify(HL_NAMES.map)) return;
@@ -2045,7 +2047,7 @@ function paletteOptions() {
 }
 function renderPanel() {
   const t = V.tool, box = $('#vpPanel');
-  const sw = (list, cur) => `<div class="vpp-row">` + list.map(([n, c]) => { const l = list === HL_COLORS ? hlLabel(n) : n; return `<button type="button" class="vp-sw${c === cur ? ' on' : ''}" data-color="${c}" title="${esc(l)}" aria-label="${esc(l)}" style="--sw:${c}"></button>`; }).join('') + `</div>` +
+  const sw = (list, cur) => `<div class="vpp-row">` + list.map(([n, c]) => { const l = list === HL_COLORS ? hlLabel(n) : n; return `<button type="button" class="vp-sw${c === cur ? ' on' : ''}" data-color="${c}" title="${esc(list === HL_COLORS ? hlShown(n) : n)}" aria-label="${esc(l)}" style="--sw:${c}"></button>`; }).join('') + `</div>` +
     // (The highlighter's: the colour's name, if you've given it one, and
     // where to name them.)
     (list === HL_COLORS ? `<div class="vpp-row vpp-named"><span>${esc(hlNameHex(cur) || '')}</span>${gs ? `<button type="button" class="linkish" data-hl-names>Name colours\u2026</button>` : ''}</div>` : '');
@@ -2081,7 +2083,7 @@ $('#vpPanel').addEventListener('pointerover', ev => {
   const b = ev.target.closest('.vp-sw'), row = $('#vpPanel .vpp-named');
   if (!row || ev.pointerType === 'touch') return;
   const base = b && hlBaseOfHex(b.dataset.color);
-  hlHoverName(row, base ? hlLabel(base) : null);
+  hlHoverName(row, base ? hlShown(base) : null);
 });
 $('#vpPanel').addEventListener('pointerleave', () => hlHoverName($('#vpPanel .vpp-named'), null));
 function placePanel() {
@@ -4515,7 +4517,7 @@ function hlNameHover(g, hex) {
   const base = hlBaseOfHex(hex);
   if (!base) return;
   if (!t) { t = document.createElement('span'); t.className = 'll-hl-name'; g.append(t); }
-  t.textContent = hlLabel(base);
+  t.textContent = hlShown(base);
 }
 function colourList(tb) {
   if (tb.querySelector('.ll-sws')) return;
@@ -4533,7 +4535,7 @@ function colourList(tb) {
   g.className = 'll-sws';
   g.setAttribute('role', 'group');
   g.setAttribute('aria-label', 'Colour');
-  const sw = ([name, c]) => { const l = hl && HL_COLORS.some(([n]) => n === name) ? hlLabel(name) : name; return `<button type="button" data-color="${c}" title="${esc(l)}" aria-label="${esc(l)}" aria-pressed="${nearHex(c, now)}" style="--sw:${c}"></button>`; };
+  const sw = ([name, c]) => { const ours = hl && HL_COLORS.some(([n]) => n === name), l = ours ? hlLabel(name) : name; return `<button type="button" data-color="${c}" title="${esc(ours ? hlShown(name) : name)}" aria-label="${esc(l)}" aria-pressed="${nearHex(c, now)}" style="--sw:${c}"></button>`; };
   const rest = every.filter(e => !list.includes(e));
   g.innerHTML = list.map(sw).join('') + (rest.length ? `<button type="button" class="ll-sw-more" title="More colours" aria-label="More colours" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h.01M12 12h.01M18 12h.01"/></svg></button>` : '');
   first.before(g);
@@ -5766,7 +5768,7 @@ async function showQuote() {
   inp.size = Math.max(3, page.length + 1);
   QUOTE.el.classList.toggle('unsure', !sure);
   QUOTE.el.querySelector('.quote-pg').title = sure ? 'The journal\u2019s page (click to change it)' : 'Guessed page: check it';
-  QUOTE.el.querySelectorAll('[data-qhl]').forEach(b => { const l = hlLabel(hlBaseOfHex(b.dataset.qhl) || 'Highlight'); b.title = 'Highlight: ' + l; b.setAttribute('aria-label', 'Highlight ' + l); });
+  QUOTE.el.querySelectorAll('[data-qhl]').forEach(b => { const base = hlBaseOfHex(b.dataset.qhl) || 'Highlight', l = hlLabel(base); b.title = 'Highlight: ' + hlShown(base); b.setAttribute('aria-label', 'Highlight ' + l); });
   QUOTE.el.hidden = false;
   // (With a draft's report open, a passage goes there: said so.)
   const qn = QUOTE.el.querySelector('.quote-note');

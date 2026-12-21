@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/citecard.js'] = '2026-12-21.04';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/citecard.js'] = '2026-12-21.05';
 /* ------------------------------------------------------------ a citation's card */
 // Rest the pointer on a citation in the text, "Siegel (2010)" or "(Burge,
 // 2010; Siegel, 2010)" (each name and year its own), on a link to the
@@ -138,6 +138,11 @@ const CC_STOP = new Set(('in see cf the a an as but and also following according
   'further furthermore additionally famously recall eg ie copyright act volume issue number vols').split(' '));
 const ccStopName = s => CC_STOP.has(norm(String(s).split(/\s+/)[0]).replace(/\W/g, '')) || CC_STOP.has(ccFam(s));
 function ccCiteAt(win) {
+  return ccCiteList(win.text).find(c => win.pos >= c.start && win.pos < c.end) || null;
+}
+// Every author-year citation in a text, in order.
+function ccCiteList(text) {
+  const win = { text }, out = [];
   let prev = null;
   for (const m of win.text.matchAll(CC_YEAR)) {
     const yAt = m.index + m[1].length, yEnd = m.index + m[0].length, before = win.text.slice(Math.max(0, yAt - 90), yAt), base = yAt - before.length;
@@ -155,10 +160,18 @@ function ccCiteAt(win) {
     } else if (!w && prev && /^\s*[a-z]?\s*,\s*$/.test(win.text.slice(prev.end, yAt))) cite = { who: prev.who, fam: prev.fam, start: yAt };
     if (!cite) { prev = null; continue; }
     Object.assign(cite, { year: m[2], end: yEnd + (win.text[yEnd] === ')' ? 1 : 0) });
-    if (win.pos >= cite.start && win.pos < cite.end) return cite;
+    out.push(cite);
     prev = { who: cite.who, fam: cite.fam, end: yEnd };
   }
-  return null;
+  return out;
+}
+// A note's author-year citations ("see Futrell and Mahowald (2025)"), when
+// it has no works cited in full or short: each once, as the note has it.
+function ccNoteCites(text, works) {
+  if (works && works.length) return [];
+  const seen = new Set();
+  return ccCiteList(text).filter(c => { const k = c.fam + '|' + c.year; if (seen.has(k)) return false; seen.add(k); return true; })
+    .map(c => ({ who: c.who, fam: c.fam, year: c.year, as: text.slice(c.start, c.end) }));
 }
 // The page a layer is on.
 const ccPageOf = el => { const p = el.closest('.page'); return p ? +p.dataset.pageNumber : 0; };
@@ -510,7 +523,9 @@ function ccNoteNumAt(hit) {
   return { kind: 'note', n: num, notePage: note.page, works, text: works[0] || '', key: 'F:' + page + ':' + num, page, rects: [box], note: ccNoteOf(note) };
 }
 // A note as its preview has it.
-const ccNoteOf = note => ({ n: note.n, page: note.page, end: !!note.end, text: note.text, works: note.works.map(w => w.text) });
+const ccNoteOf = note => ({ n: note.n, page: note.page, end: !!note.end, text: note.text, works: note.works.map(w => w.text), cites: ccNoteCites(note.text, note.works) });
+// (How many works a note cites, either way.)
+const ccNoteCount = note => note.works.length + (note.cites ? note.cites.length : 0);
 // A link that's a note's number ("7", raised, as a publisher's PDF links
 // its notes): the number, or 0. (Its words only the number: not "Fig. 3".)
 function ccLinkNum(t) {
@@ -545,7 +560,7 @@ async function ccLinkNote(t) {
   // (Up to the next note's number, after a sentence's end.)
   const next = new RegExp('[.!?\\u201d"\')\\]]\\s+' + (n + 1) + '\\.?\\s+(?=[\\p{Lu}\\u201c"(])', 'u').exec(text);
   if (next) text = text.slice(0, next.index + 1);
-  return text ? { n, page: w.page, end: false, text, works: [] } : null;
+  return text ? { n, page: w.page, end: false, text, works: [], cites: ccNoteCites(text, []) } : null;
 }
 // A note's parts, where each starts: between semicolons, and after a full
 // stop that ends a reference with its year ("... 1955), p. 8. See also
@@ -923,8 +938,8 @@ function ccDraw() {
   CC.el.classList.toggle('cc-wide', !!head);
   CC.el.setAttribute('aria-label', t.note ? 'The note' : 'The work cited');
   let html;
-  if (head && t.note && !t.note.works.length) html = '';
-  else if (head && CC.list.loading) html = `<div class="cc-bd"><p class="cc-wait"><span class="cc-spin"></span>Looking up the work${t.note && t.note.works.length > 1 ? 's' : ''} cited\u2026</p></div>`;
+  if (head && t.note && !ccNoteCount(t.note)) html = '';
+  else if (head && CC.list.loading) html = `<div class="cc-bd"><p class="cc-wait"><span class="cc-spin"></span>Looking up the work${t.note && ccNoteCount(t.note) > 1 ? 's' : ''} cited\u2026</p></div>`;
   else if (CC.list.loading) {
     html = `<div class="cc-bd"><p class="cc-wait"><span class="cc-spin"></span>Looking up${t.fam ? ' ' + esc(t.who) + ' (' + esc(t.year) + ')' : ''}\u2026</p></div>`;
   } else if (!c) {
@@ -1031,6 +1046,11 @@ async function ccShow(t, pinned) {
   try {
     if (t.note) {
       for (const w of t.note.works.slice(0, 6)) { const l = await ccForText(w); if (l[0]) { l[0].citedAs = w; list.push(l[0]); } }
+      for (const c of (t.note.cites || []).slice(0, 6)) {
+        const l = await ccForCite({ fam: c.fam, year: c.year, who: c.who, page: t.note.page });
+        if (my !== CC.seq) return;
+        if (l[0]) { l[0].citedAs = c.as; list.push(l[0]); }
+      }
       list = ccDedupe(list);
     } else if (t.kind === 'link') {
       // (Checked against the citation's own name and year: an entry that
