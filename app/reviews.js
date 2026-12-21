@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reviews.js'] = '2026-12-21.01';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reviews.js'] = '2026-12-21.02';
 /* ------------------------------------------------------------ Reviews */
 // See docs/reviews-plan.md. A third side of the switch (Reader | Library
 // | Reviews), there when Settings > Reviews is on. Each draft is kept in
@@ -1408,12 +1408,12 @@ function rvSideAway() {
 function rvRenderSide() {
   const side = $('#rvSide'), live = rvHeads(), open = live.filter(x => !x.done);
   rvSyncSide();
-  const row = (v, name, n, cls) => '<button type="button" class="rv-g' + (RV.view === v ? ' on' : '') + (cls ? ' ' + cls : '') + '" data-rv-view="' + esc(v) + '"' + (RV.view === v ? ' aria-current="true"' : '') + '>' + rvViewIcon(v) + '<span class="nm">' + esc(name) + '</span><span class="n">' + (n || '') + '</span></button>';
+  const row = (v, name, n, cls, own) => '<button type="button" class="rv-g' + (RV.view === v ? ' on' : '') + (cls ? ' ' + cls : '') + '" data-rv-view="' + esc(v) + '"' + (RV.view === v ? ' aria-current="true"' : '') + '>' + rvViewIcon(v) + '<span class="nm">' + esc(name) + '</span><span class="n">' + (n || '') + '</span>' + (own ? GM_DOTS : '') + '</button>';
   let h = row('all', 'All reviews', open.length);
   h += '<div class="rv-h">Kinds</div>';
   Object.entries(RV_KINDS).forEach(([k, d]) => { h += row(k, d.name, open.filter(x => x.kind === k).length, 'k-' + d.cls); });
   h += '<div class="rv-h">Groups<button type="button" class="tb-btn rv-gadd" id="rvGroupAdd" aria-label="New group" title="New group"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button></div>';
-  rvGroups().forEach(g => { h += row('g:' + g.id, g.name, open.filter(x => (x.groups || []).includes(g.id)).length, 'grp'); });
+  rvGroups().forEach(g => { h += row('g:' + g.id, g.name, open.filter(x => (x.groups || []).includes(g.id)).length, 'grp grp-own', true); });
   if (!rvGroups().length) h += '<p class="rv-hint">A class, your supervisees, a journal you edit for: a draft can be in several.</p>';
   h += '<div class="rv-h"></div>' + row('done', 'Archive', live.filter(x => x.done).length);
   side.innerHTML = h;
@@ -1722,7 +1722,6 @@ function rvRenderTabs() {
   const n = v => rvShownIn(v).length;
   const tab = (v, x) => '<button type="button" class="tab rv-tab" role="tab" data-rv-tab="' + esc(v) + '" aria-selected="' + (RV.view === v) + '" title="' + esc(rvViewNameOf(v)) + '">' + rvViewIcon(v) +
     '<span class="nm">' + esc(rvViewNameOf(v)) + '</span><span class="ct">' + (n(v) ? n(v).toLocaleString() : '') + '</span>' +
-    (v.startsWith('g:') ? '<span class="tab-dd" data-rv-gdd="' + esc(v.slice(2)) + '" role="button" aria-haspopup="menu" aria-label="Rename or delete the group" title="Rename or delete the group">' + ICON.chev + '</span>' : '') +
     (x ? '<span class="tab-x" data-rv-close="' + esc(v) + '" role="button" aria-label="Close ' + esc(rvViewNameOf(v)) + '" title="Close">' + ICON.x + '</span>' : '') + '</button>';
   const was = box.scrollLeft;
   const first = tab(RV.base, false).replace('</button>', '<span class="tab-dd" data-rv-dd role="button" aria-haspopup="menu" aria-label="All reviews, a kind, or the Archive" title="All reviews, a kind, or the Archive">' + ICON.chev + '</span></button>');
@@ -1820,7 +1819,7 @@ const rvTitleOf = name => String(name || '').replace(/\.pdf$/i, '').replace(/[_]
 function rvAddSheet(file, after, edit, focus) {
   rvAddClose();
   const v = RV.view, kind = edit ? edit.kind : after ? after.kind : RV_KINDS[v] ? v : store.get('rvLastKind', 'peer');
-  const in0 = after ? after.groups || [] : v.startsWith('g:') ? [v.slice(2)] : [];
+  const in0 = edit ? edit.groups || [] : after ? after.groups || [] : v.startsWith('g:') ? [v.slice(2)] : [];
   const word = after ? rvStepWord(after.kind) : '', next = after ? String((parseInt(rvStepNo(after), 10) || rvLineOf(after).length) + 1) : '';
   const wrap = document.createElement('div');
   wrap.className = 'rv-add-wrap';
@@ -1835,7 +1834,7 @@ function rvAddSheet(file, after, edit, focus) {
     (edit ? '<label class="rv-add-row rv-add-j"><span class="rv-add-dl">Decision</span><select name="decision"></select></label>' : '') +
     '<label class="rv-add-row rv-add-abs"><span>Abstract</span><textarea name="abstract" rows="4" placeholder="Optional"></textarea></label>' +
     // (Not a <label>: a click on it would press the first chip's x.)
-    (edit ? '' : '<div class="rv-add-row"><span>Groups</span>' + groupEditor('id="rvAddGroups"', 'id="rvAddGroup"') + '</div>') +
+    '<div class="rv-add-row"><span>Groups</span>' + groupEditor('id="rvAddGroups"', 'id="rvAddGroup"') + '</div>' +
     (after ? '<p class="rv-add-line">Joined to \u201c' + esc(after.title || 'Untitled draft') + '\u201d as ' + word + ' ' + esc(next) + '. Its notes and report start empty; ' + word + ' ' + esc(rvStepNo(after)) + '\u2019s stay with it.</p>' : '') +
     '</form>';
   document.body.appendChild(wrap);
@@ -1867,10 +1866,8 @@ function rvAddSheet(file, after, edit, focus) {
     form.ms.value = after.ms || '';
     form.round.value = next;
   }
-  if (!edit) {
-    rvAddSetFile(file);
-    grpWire(form.querySelector('#rvAddGroups'), rvGroups().filter(g => in0.includes(g.id)).map(g => g.name), () => rvGroups().map(g => g.name));
-  }
+  if (!edit) rvAddSetFile(file);
+  grpWire(form.querySelector('#rvAddGroups'), rvGroups().filter(g => in0.includes(g.id)).map(g => g.name), () => rvGroups().map(g => g.name));
   form.addEventListener('submit', async ev => {
     ev.preventDefault();
     const title = form.title.value.trim();
@@ -1880,12 +1877,16 @@ function rvAddSheet(file, after, edit, focus) {
       const id = edit.id, k = form.kind.value, j = rvJournal(k);
       const ch = { title, name: form.name.value.trim(), due: form.due.value, abstract: form.abstract.value.trim() };
       if (j) Object.assign(ch, { ms: form.ms.value.trim(), round: form.round.value.trim(), decision: form.decision.value });
+      const groups = grpList(form.querySelector('#rvAddGroups')).map(n => rvGroupNamed(n).id);
       rvAddClose();
       if (k !== edit.kind) { store.set('rvLastKind', k); await rvSetKind(RV.items[id], k); }
       const now = RV.items[id];
       if (!now) return;
       const diff = {};
       Object.keys(ch).forEach(n => { if ((now[n] || '') !== ch[n]) diff[n] = ch[n]; });
+      // (Those it's in, a deleted group's left out of the comparison.)
+      const had = (now.groups || []).filter(id => rvGroups().some(g => g.id === id));
+      if (had.slice().sort().join() !== groups.slice().sort().join()) diff.groups = groups;
       if (Object.keys(diff).length) rvSet(now, diff);
       rvRender();
       return;
@@ -2103,11 +2104,6 @@ function rvMenu(id, label, items, at, onPick, opts = {}) {
 document.addEventListener('pointerdown', ev => {
   if (RVM.el && !RVM.el.contains(ev.target) && !(RVM.btn && RVM.btn.contains(ev.target))) rvMenuClose();
 }, true);
-// A group's menu (its tab's v): Rename, Delete.
-function rvGroupMenu(g, at, nameEl) {
-  rvMenu('rvGroupMenu', g.name, [{ head: g.name }, { k: 'rename', icon: ICON.pencil, title: 'Rename\u2026' }, { k: 'delete', icon: ICON.trash, title: 'Delete group', danger: true }], at,
-    k => { if (k === 'rename') rvGroupRename(g, nameEl); else rvGroupDelete(g); });
-}
 // (What a draft's buttons and menus do, by name.)
 function rvAct(k, x) {
   if (k === 'read') rvOpen(x);
@@ -2287,26 +2283,16 @@ function rvGroupNew() {
   inp.addEventListener('blur', () => finish(true));
   inp.focus();
 }
-function rvGroupRename(g, at) {
-  const h = (at && at.isConnected && at) || $('#rvSide [data-rv-view="g:' + CSS.escape(g.id) + '"] .nm') || $('#reviews .rv-tabs [data-rv-tab="g:' + CSS.escape(g.id) + '"] .nm');
-  if (!h) return;
-  const inp = document.createElement('input');
-  inp.className = 'rv-vname-in';
-  inp.value = g.name;
-  inp.setAttribute('aria-label', 'Group\u2019s name');
-  inp.addEventListener('click', ev => ev.stopPropagation());
-  h.replaceWith(inp);
-  let over = false;
-  const finish = keep => {
-    if (over) return;
-    over = true;
-    const name = inp.value.trim();
-    if (keep && name && name !== g.name) rvPut(Object.assign({}, g, { name }), 'groups'); else rvRender();
-  };
-  inp.addEventListener('keydown', ev => { if (ev.key === 'Enter') { ev.preventDefault(); finish(true); } else if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); finish(false); } });
-  inp.addEventListener('blur', () => finish(true));
-  inp.focus();
-  inp.select();
+function rvGroupRename(g, row) {
+  renameInRow(row, g.name, to => {
+    if (to && rvGroups().some(y => y.id !== g.id && y.name === to)) { toast('There\u2019s already a group called \u201c' + to + '\u201d.', 5000); to = null; }
+    if (to) rvPut(Object.assign({}, RV.groups[g.id] || g, { name: to }), 'groups'); else rvRender();
+  });
+}
+// (Its \u22ef in the sidebar, as the library's groups have.)
+function rvGroupMore(b) {
+  const g = RV.groups[b.closest('.rv-g').dataset.rvView.slice(2)];
+  if (g) groupMenu(g.name, b, row => rvGroupRename(g, row), () => rvGroupDelete(g));
 }
 // (A group deleted: its drafts stay, out of it.)
 function rvGroupDelete(g) {
@@ -2686,17 +2672,17 @@ document.addEventListener('focusout', ev => { const inp = ev.target.closest && e
     toast('Turn it on any time in Settings \u203a Library', 5000);
   });
   v.addEventListener('click', ev => {
-    const t = ev.target;
+    const t = ev.target, gm = gmHit(ev);
+    if (gm) { rvGroupMore(gm); return; }
+    if (t.closest('.grp-renaming')) return;
     const view = t.closest('[data-rv-view]');
     if (view) { rvSideAway(); rvOpenView(view.dataset.rvView); return; }
     const close = t.closest('[data-rv-close]');
     if (close) { ev.stopPropagation(); rvCloseTab(close.dataset.rvClose); return; }
     const dd = t.closest('[data-rv-dd]');
     if (dd) { ev.stopPropagation(); rvBaseMenu(dd); return; }
-    const gdd = t.closest('[data-rv-gdd]');
-    if (gdd && RV.groups[gdd.dataset.rvGdd]) { ev.stopPropagation(); const tb0 = gdd.closest('[data-rv-tab]'); rvGroupMenu(RV.groups[gdd.dataset.rvGdd], gdd, tb0 && tb0.querySelector('.nm')); return; }
     const tb = t.closest('[data-rv-tab]');
-    if (tb) { if (t.closest('.rv-vname-in')) return; RV.view = tb.dataset.rvTab; store.set('rvView', RV.view); rvRender(); return; }
+    if (tb) { RV.view = tb.dataset.rvTab; store.set('rvView', RV.view); rvRender(); return; }
     const go = t.closest('[data-rv-goto]');
     if (go) { rvOpenView(go.dataset.rvGoto); return; }
     if (t.closest('#rvGroupAdd')) { rvGroupNew(); return; }
@@ -2809,6 +2795,8 @@ document.addEventListener('focusout', ev => { const inp = ev.target.closest && e
     setTimeout(() => rvEditDone(next), 0);
   });
   v.addEventListener('keydown', ev => {
+    const gm = gmHit(ev);
+    if (gm) { rvGroupMore(gm); return; }
     if (ev.target.id === 'rvSearch' && ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); rvSearch(false); return; }
     if (ev.target.id === 'rvSearch' && (ev.key === 'ArrowDown' || ev.key === 'Enter')) { ev.preventDefault(); const l = rvShown(); if (l.length) { if (!l.some(x => x.id === RV.sel)) { RV.sel = l[0].id; rvRenderList(); rvRenderDetail(); } $('#rvList').focus({ preventScroll: true }); } return; }
     // (Cmd-F or /: the search, as in the library.)

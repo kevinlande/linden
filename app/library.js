@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/library.js'] = '2026-12-21.01';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/library.js'] = '2026-12-21.02';
 const $ = s => document.querySelector(s);
 // The version, as the page gives it (index.html, the loading screen): the
 // one place the app's scripts take it from.
@@ -1355,10 +1355,52 @@ function groupName(id) {
   if (id.startsWith('t:')) return TYPE_NAMES[id.slice(2)] || id.slice(2);
   return id.slice(2);
 }
-function grpBtn(id, label, count, icon) {
+// A group's \u22ef, at the end of its row in the sidebar (the library's and
+// Reviews'): rename or delete it. In place of the count, pointed at; on a
+// touch screen, on the open group's row.
+const GM_DOTS = '<span class="gm" role="button" tabindex="0" aria-haspopup="menu" aria-expanded="false" aria-label="Rename or delete the group" title="Rename or delete the group"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><g fill="currentColor" stroke="none"><circle cx="5.5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="18.5" cy="12" r="1.7"/></g></svg></span>';
+// The \u22ef pressed, by a click or the keyboard: the element, or null.
+const gmHit = ev => {
+  const b = ev.target.closest && ev.target.closest('.gm');
+  if (!b || (ev.type === 'keydown' && ev.key !== 'Enter' && ev.key !== ' ')) return null;
+  ev.preventDefault();
+  ev.stopPropagation();
+  return b;
+};
+function groupMenu(name, btn, rename, del) {
+  if (btn.getAttribute('aria-expanded') === 'true') { rvMenuClose(true); return; }
+  rvMenu('groupMenu', name, [{ head: name }, { k: 'rename', icon: ICON.pencil, title: 'Rename\u2026' }, { k: 'delete', icon: ICON.trash, title: 'Delete group', danger: true }], btn,
+    k => { if (k === 'rename') rename(btn.closest('.grp')); else del(); }, { btn });
+}
+// Its row, made a box for its name: Return or leaving it keeps it, Esc
+// doesn't. done(the new name, or null). (A row drawn again meanwhile, as
+// when the library's read again, isn't a name kept.)
+function renameInRow(b, name, done) {
+  if (!b || !b.isConnected) return;
+  const row = document.createElement('div'), icon = b.querySelector('svg');
+  row.className = b.className + ' grp-renaming';
+  row.innerHTML = (icon ? icon.outerHTML : '') + `<input class="rv-vname-in" maxlength="120" value="${esc(name)}" aria-label="Group\u2019s name" autocomplete="off" spellcheck="false" enterkeyhint="done">`;
+  b.replaceWith(row);
+  const inp = row.querySelector('input');
+  let over = false;
+  const finish = keep => {
+    if (over || !row.isConnected) return;
+    over = true;
+    const v = inp.value.trim();
+    done(keep && v && v !== name ? v : null);
+  };
+  inp.addEventListener('keydown', ev => {
+    if (ev.key === 'Enter') { ev.preventDefault(); ev.stopPropagation(); finish(true); }
+    else if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); finish(false); }
+  });
+  inp.addEventListener('blur', () => setTimeout(() => finish(true), 0));
+  inp.focus();
+  inp.select();
+}
+function grpBtn(id, label, count, icon, own) {
   // (Recently viewed's count: click it to choose how many.)
   const ct = id === 'recent' ? ' recent-ct" title="How many to show: click to change' : '';
-  return `<button class="grp${state.group === id ? ' on' : ''}" data-g="${esc(id)}">${icon}<span class="nm">${esc(label)}</span><span class="ct${ct}">${count.toLocaleString()}</span></button>`;
+  return `<button class="grp${own ? ' grp-own' : ''}${state.group === id ? ' on' : ''}" data-g="${esc(id)}">${icon}<span class="nm">${esc(label)}</span><span class="ct${ct}">${count.toLocaleString()}</span>${own ? GM_DOTS : ''}</button>`;
 }
 // Recently viewed's count, made a box to type how many to show in (Enter
 // or leaving it keeps it; Esc doesn't).
@@ -1569,7 +1611,7 @@ function renderGroups() {
     h += `<div class="sec${secFold('s')}" data-sec="s"><div class="sec-row">${secHead('s', 'Static groups')}` +
       (gs ? `<button type="button" class="sec-add" data-new-group title="New static group" aria-label="New static group"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>` : '') + `</div>`;
     if (NG.open) h += newGroupRow();
-    for (const g of GROUPS) if (!(gs && g === readingGroup())) h += grpBtn('s:' + g.name, g.name, g.items.length, ICON.folder);
+    for (const g of GROUPS) if (!(gs && g === readingGroup())) h += grpBtn('s:' + g.name, g.name, g.items.length, ICON.folder, !!gs);
     h += `</div>`;
   }
   h += `<div class="sec"><button class="sec-h" data-toggle="kwOpen" aria-expanded="${state.kwOpen}">${ICON.chev}Keywords</button>`;
@@ -1668,7 +1710,7 @@ let sideDragged = false;
     d = null;
   };
   g.addEventListener('pointerdown', ev => {
-    if (d || (ev.pointerType === 'mouse' && ev.button !== 0) || ev.target.closest('input')) return;
+    if (d || (ev.pointerType === 'mouse' && ev.button !== 0) || ev.target.closest('input, .gm, .grp-renaming')) return;
     const b = ev.target.closest('.sec[data-sec] > .grp');
     if (!b) return;
     d = { b, sec: b.parentElement, id: ev.pointerId, x0: ev.clientX, y0: ev.clientY, touch: ev.pointerType !== 'mouse', on: false };
@@ -1693,7 +1735,14 @@ let sideDragged = false;
   g.addEventListener('contextmenu', ev => { if (d) ev.preventDefault(); });
   g.addEventListener('click', ev => { if (sideDragged) { ev.stopPropagation(); ev.preventDefault(); } }, true);
 })();
+const gmOpen = b => {
+  const name = b.closest('.grp').dataset.g.slice(2);
+  groupMenu(name, b, row => renameInRow(row, name, to => { if (to) renameGroup(name, to); else renderGroups(); }), () => deleteGroup(name));
+};
 $('#groups').addEventListener('click', ev => {
+  const gm = gmHit(ev);
+  if (gm) { gmOpen(gm); return; }
+  if (ev.target.closest('.grp-renaming')) return;
   if (ev.target.closest('[data-new-group]')) { NG.open ? closeNewGroup() : openNewGroup(); return; }
   if (ev.target.closest('[data-ng-go]')) { createNewGroup(); return; }
   if (ev.target.closest('[data-ng-cancel]')) { closeNewGroup(); return; }
@@ -1724,6 +1773,8 @@ $('#groups').addEventListener('input', ev => {
 });
 $('#groups').addEventListener('change', ev => { if (ev.target.id === 'ngWith') NG.with = ev.target.checked; });
 $('#groups').addEventListener('keydown', ev => {
+  const gm = gmHit(ev);
+  if (gm) { gmOpen(gm); return; }
   if (ev.target.id !== 'ngName') return;
   if (ev.key === 'Enter') { ev.preventDefault(); createNewGroup(); }
   else if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); closeNewGroup(); }

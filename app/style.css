@@ -359,6 +359,23 @@ svg.i { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor;
 .recent-ct { margin: -2px -4px; padding: 2px 4px; border-radius: 4px; cursor: text; }
 @media (hover: hover) { .recent-ct:hover { background: var(--bg); color: var(--text); } }
 .recent-edit .ct-in { width: 52px; margin: -3px -2px; padding: 1px 4px; border: 1px solid var(--accent); border-radius: 4px; background: var(--bg); color: var(--text); font: inherit; font-size: 12px; text-align: right; font-variant-numeric: tabular-nums; }
+/* A group's own \22ef  (rename, delete): in place of its count, pointed at;
+   on a touch screen, beside it on the open group's row. */
+.gm { display: none; place-items: center; flex: none; width: 22px; height: 18px; margin: -1px -4px -1px 0; border-radius: 5px; color: var(--muted); }
+.gm .i { width: 15px; height: 15px; }
+.grp-own:focus-visible .gm, .grp-own:has(.gm:focus-visible) .gm, .grp-own .gm[aria-expanded="true"] { display: grid; }
+.grp-own:has(.gm[aria-expanded="true"]) > :is(.ct, .n) { display: none; }
+@media (hover: hover) {
+  .grp-own:hover .gm { display: grid; }
+  .grp-own:hover > :is(.ct, .n) { display: none; }
+  .gm:hover { background: var(--line); }
+}
+@media (pointer: coarse) {
+  .grp-own.on .gm { display: grid; position: relative; width: 32px; height: 28px; margin: -4px -6px -4px 0; }
+  .grp-own.on .gm::after { content: ''; position: absolute; inset: -8px -6px; }
+}
+.grp-renaming { cursor: default; }
+.grp-renaming .rv-vname-in { flex: 1; font-weight: 400; }
 /* Dragged to a new place in its section. */
 .sec[data-sec] > .grp { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 .grp.dragging { position: relative; z-index: 5; background: var(--panel); box-shadow: 0 4px 14px rgba(0, 0, 0, .22); cursor: grabbing; }

@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/editing.js'] = '2026-12-21.01';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/editing.js'] = '2026-12-21.02';
 /* ------------------------------------------------------------ add and edit */
 const TYPE_FIELDS = {
   article: ['journal', 'volume', 'number', 'pages'],
@@ -946,6 +946,64 @@ async function createNewGroup() {
   } catch (err) {
     fail(errText(err));
   }
+}
+// A static group deleted (its publications stay) or renamed, from its
+// \u22ef in the sidebar: only its lines in the .bib, with Undo. (Not
+// offline, nor with changes still waiting to go, which may name it.)
+function groupReady() {
+  if (isOffline()) { toast('Changing a group needs a connection.', 4000); return false; }
+  if (window.liblandeOutbox && window.liblandeOutbox().length) { toast('Changes made offline are still being saved. Try again in a moment.', 5000); return false; }
+  return true;
+}
+async function changeGroup(req) {
+  const res = await inTurn(() => callServer('changeGroup', Object.assign({ backupName: fileTime() }, req)));
+  if (res && res.gh) DATA.gh = res.gh;
+  if (res && res.stamp) lastBibStamp = res.stamp;
+  return res;
+}
+async function deleteGroup(name) {
+  if (!groupReady()) return;
+  toast('Deleting the group \u201c' + name + '\u201d\u2026', 0, null, true);
+  let res;
+  try { res = await changeGroup({ op: 'delete', name }); } catch (err) { toast('Couldn\u2019t delete the group: ' + errText(err), 8000); return; }
+  const id = 's:' + name, open = TABS.includes(id) || state.group === id, i = (DATA.groups || []).findIndex(g => g.name === name);
+  const was = i >= 0 ? DATA.groups[i] : { name, keys: [] }, n = was.keys.length;
+  if (TABS.includes(id)) closeTab(id);
+  if (state.group === id) setGroup('all');
+  if (i >= 0) DATA.groups.splice(i, 1);
+  init(DATA, true);
+  afterWrite();
+  toast('Deleted the group \u201c' + name + '\u201d.' + (n ? ' Its ' + (n === 1 ? 'publication stays' : n.toLocaleString() + ' publications stay') + ' in your library.' : ''), 8000, { label: 'Undo', run: async () => {
+    if (!groupReady()) return;
+    try { await changeGroup({ op: 'restore', name, dict: res.dict, index: res.index }); } catch (err) { toast('Couldn\u2019t put the group back: ' + errText(err), 8000); return; }
+    DATA.groups = DATA.groups || [];
+    if (!DATA.groups.some(g => g.name === name)) DATA.groups.splice(Math.min(Math.max(i, 0), DATA.groups.length), 0, was);
+    init(DATA, true);
+    afterWrite();
+    if (open) setGroup(id);
+    toast('Put the group \u201c' + name + '\u201d back.', 3000);
+  } });
+}
+async function renameGroup(name, to, undoing) {
+  const no = GROUPS.some(g => g.name === to) ? 'There\u2019s already a group called \u201c' + to + '\u201d.' : !balanced(to) ? 'That name has unbalanced braces { }.' : '';
+  renderGroups();
+  if (no) { toast(no, 5000); return; }
+  if (!groupReady()) return;
+  toast('Renaming the group\u2026', 0, null, true);
+  try { await changeGroup({ op: 'rename', name, to }); } catch (err) { toast('Couldn\u2019t rename the group: ' + errText(err), 8000); return; }
+  const g = (DATA.groups || []).find(x => x.name === name);
+  if (g) g.name = to;
+  // (What's kept by its name: its tab, its place in the sidebar, papers
+  // kept offline, and New papers' lists.)
+  const a = 's:' + name, b = 's:' + to, swap = list => list.map(x => (x === a ? b : x));
+  TABS = swap(TABS); store.set('tabs', TABS);
+  if (state.group === a) { state.group = b; store.set('group', b); }
+  if ((SIDE_ORDER.s || []).includes(a)) { SIDE_ORDER.s = swap(SIDE_ORDER.s); SIDE_ORDER.at = Date.now(); store.set('sideOrder', SIDE_ORDER); sendPrefs({ sideOrder: SIDE_ORDER }); }
+  if (KL.lists.groups.includes(a)) { KL.lists.groups = swap(KL.lists.groups); klSave(); }
+  if (NP.cfg && (NP.cfg.mine === a || NP.cfg.like === a)) { ['mine', 'like'].forEach(k => { if (NP.cfg[k] === a) NP.cfg[k] = b; }); NP.cfg.at = Date.now(); npSave(true); }
+  init(DATA, true);
+  afterWrite();
+  toast(undoing ? 'Undone' : 'Renamed the group to \u201c' + to + '\u201d.', undoing ? 2000 : 6000, undoing ? null : { label: 'Undo', run: () => renameGroup(to, name, true) });
 }
 async function saveEdit() {
   $('#sheetBody').querySelectorAll('[data-field="author"], [data-field="editor"]').forEach(el => namesTidy(el, false));

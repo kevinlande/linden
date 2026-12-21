@@ -19,7 +19,7 @@
  */
 (function (root) {
   'use strict';
-  if (root.document) (root.LIBLANDE_PARTS = root.LIBLANDE_PARTS || {}).edits = '2026-12-21.01';
+  if (root.document) (root.LIBLANDE_PARTS = root.LIBLANDE_PARTS || {}).edits = '2026-12-21.02';
   const READING_FILE = 'reading-list.json',
     INBOX_FOLDER = 'Inbox', INBOX_FILE = 'LibLande inbox.bib', BACKUP_FOLDER = 'Backups';
   const READING_GROUP = '★ Reading List';
@@ -72,11 +72,38 @@
   // (A new group, named with a publication's changes: as createGroup's are,
   // and with its braces balanced, or it would unbalance the .bib's.)
   function newGroup(text, name) {
+    checkName(name);
+    return ensureStaticGroup_(text, name);
+  }
+  function checkName(name) {
     if (!name || name.length > 120 || /[\r\n]/.test(name)) throw new Error('Give the group a name: one line, up to 120 characters.');
     let depth = 0;
     for (const c of name) { if (c === '{') depth++; else if (c === '}' && --depth < 0) break; }
     if (depth) throw new Error('The group name “' + name + '” has unbalanced braces { }.');
-    return ensureStaticGroup_(text, name);
+  }
+  // The static groups as they're written: the block's place in the file, and
+  // each group's lines in it (with their line's start and end, so one taken
+  // out and put back leaves the file as it was).
+  function groupDicts(text) {
+    const at = text.indexOf('@comment{BibDesk Static Groups{');
+    if (at < 0) return null;
+    const end = matchBrace_(text, at + '@comment'.length), list = [], re = /[ \t]*<dict>[\s\S]*?<\/dict>[ \t]*(\r?\n)?/g;
+    const block = text.slice(at, end);
+    let m;
+    while ((m = re.exec(block))) {
+      const nm = /<key>group name<\/key>\s*<string>([\s\S]*?)<\/string>/.exec(m[0]);
+      list.push({ name: nm ? xmlText_(nm[1]) : 'Untitled', start: at + m.index, end: at + m.index + m[0].length, text: m[0] });
+    }
+    const close = /[ \t]*<\/array>/.exec(block.slice(block.lastIndexOf('\n', block.lastIndexOf('</array>')) + 1));
+    return { list, close: close ? at + block.lastIndexOf('\n', block.lastIndexOf('</array>')) + 1 + close.index : -1 };
+  }
+  // (Checked: the same entries, and the groups just as they should be.)
+  function groupsCame(before, edited, want) {
+    const after = parseBib_(edited);
+    if (after[0].length !== before[0].length || JSON.stringify(staticGroups_(after[1])) !== JSON.stringify(want)) {
+      throw new Error('The groups didn’t come out as expected, so Linden didn’t save them.');
+    }
+    return { text: edited, gh: groupsHashOf(after) };
   }
 
   const core = {
@@ -151,6 +178,29 @@
       const hashes = {};
       keys.forEach(k => { hashes[k] = hashOf(edited, k); });
       return { text: edited, gh: groupsHashOf(after), hashes };
+    },
+    // A static group renamed, deleted (its publications stay), or put back
+    // as it was (Undo: dict, its lines, and index, its place).
+    changeGroup(text, req) {
+      const before = parseBib_(text), groups = staticGroups_(before[1]), d = groupDicts(text), name = req.name;
+      const i = groups.findIndex(g => g.name === name), it = d && d.list.find(x => x.name === name);
+      if (req.op === 'restore') {
+        if (i >= 0) throw new Error('There’s already a static group called “' + name + '”.');
+        const back = staticGroups_(['BibDesk Static Groups{' + req.dict]);
+        if (back.length !== 1 || back[0].name !== name || !d || d.close < 0) throw new Error('Linden couldn’t put the group back.');
+        const n = Math.min(req.index, d.list.length), at = n < d.list.length ? d.list[n].start : d.close;
+        return groupsCame(before, text.slice(0, at) + req.dict + text.slice(at), groups.slice(0, n).concat(back, groups.slice(n)));
+      }
+      if (i < 0 || !it) throw new Error('There’s no static group named “' + name + '” now.');
+      if (req.op === 'delete') {
+        return Object.assign(groupsCame(before, text.slice(0, it.start) + text.slice(it.end), groups.filter((g, j) => j !== i)), { dict: it.text, index: i });
+      }
+      if (req.op !== 'rename') throw new Error('Unknown change to a group.');
+      checkName(req.to);
+      if (groups.some(g => g.name === req.to)) throw new Error('There’s already a static group called “' + req.to + '”.');
+      const xml = req.to.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      const now = it.text.replace(/(<key>group name<\/key>\s*<string>)[\s\S]*?(<\/string>)/, (m, a, b) => a + xml + b);
+      return groupsCame(before, text.slice(0, it.start) + now + text.slice(it.end), groups.map((g, j) => (j === i ? { name: req.to, keys: g.keys } : g)));
     },
     readingGroup(text, name, add, remove) {
       const parsed = parseBib_(text);
@@ -925,6 +975,12 @@
       const id = await mainBibId();
       const out = await changeFile(id, (text, m) => run('createGroup', text, name, keys, req.modified || null, m.name), req.backupName);
       return { gh: out.gh, stamp: out.stamp, hashes: out.hashes };
+    });
+
+    // One renamed, deleted or put back, from its ⋯ in the sidebar.
+    F.changeGroup = req => serial(async () => {
+      const out = await changeFile(await mainBibId(), text => run('changeGroup', text, req), req.backupName);
+      return { gh: out.gh, stamp: out.stamp, dict: out.dict, index: out.index };
     });
 
     /* -------------------------------------------- the reading list */
