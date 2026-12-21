@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/inbox.js'] = '2026-12-21.02';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/inbox.js'] = '2026-12-21.03';
 /* ------------------------------------------------------------ the Inbox */
 // Works you came across (cited in a paper you're reading, say) and want to
 // look at before deciding to keep them: their details, where you found
@@ -290,7 +290,8 @@ function ibDetailHTML(e) {
     ? `<button type="button" class="btn primary" data-ib="read">${ICON.read}<span>Read</span></button><p class="ib-state">PDF in your Inbox</p>`
     : `<details class="menu ib-find"${finds ? '' : ' hidden'}><summary class="btn primary">${FIND_ICON}<span>Find PDF</span>${ICON.chev}</summary><div class="menu-list" role="menu">${finds}</div></details>` +
       `<button type="button" class="btn${finds ? '' : ' primary'}" data-ib="attach">${ICON.plus}<span>Attach a PDF\u2026</span></button><p class="ib-state">Or drop its PDF here.</p>`;
-  side += `<button type="button" class="btn" data-ib="add">${ICON.plus}<span>Add to library</span></button>` +
+  const adding = INBOX.adding && INBOX.adding.id === x.id;
+  side += (adding ? `<button type="button" class="btn busy" disabled aria-live="polite">${esc(INBOX.adding.what)}</button>` : `<button type="button" class="btn" data-ib="add">${ICON.plus}<span>Add to library</span></button>`) +
     `<button type="button" class="btn quiet" data-ib="remove">${ICON.trash}<span>Remove</span></button>`;
   // (Its PDF's first page, as a publication's: a tap reads it.)
   const thumb = pdf && pdf.id ? `<div class="thumbs t-side" aria-label="PDF"><button type="button" class="thumb" data-ib="read" title="Read ${esc(pdf.n)}">${thumbBox(pdf.id)}<span class="thumb-name">${esc(pdf.n)}</span></button></div>` : '';
@@ -380,6 +381,38 @@ function ibAddPdfNote() {
   const note = $('#addPdfName');
   if (note && sheet && sheet.inboxPdf && !$('#addPdf').files[0] && !sheet.pdf) { note.hidden = false; note.textContent = 'With its PDF from your Inbox: ' + sheet.inboxPdf.n; }
 }
+// Being added (Add saved, the library's answer awaited): its bar in the
+// reader and its details say so, and can't add it twice. ibAdding(null)
+// when it's done or failed.
+function ibAdding(id, what) {
+  INBOX.adding = id ? { id, what } : null;
+  ibBar();
+  if ($('#viewer').hidden && state.selKey && state.selKey.startsWith(IB_PRE)) renderDetail();
+}
+// Added, as the library's publication e: where the Inbox's was open, e
+// instead, with nothing closed. Its PDF was moved, not copied, so the
+// reader keeps it as it is (your place, your marks) and only what it's
+// of changes: the bar goes, and notes and the reading list are offered.
+function ibBecame(id, e) {
+  const k = IB_PRE + id, f = (e.files || [])[0];
+  if (state.selKey === k) state.selKey = e.k;
+  if (!f) return;
+  let moved = false;
+  PTABS.list.forEach(t => { if (t.key === k && t.fileId === f.id) { t.key = e.k; moved = true; } });
+  if (!moved) return;
+  saveTabs();
+  if (V.entry && V.entry.k === k && V.file && V.file.id === f.id) {
+    V.entry = e;
+    V.file = f;
+    $('#vTitle').textContent = e.f.title || f.n;
+    $('#vDrive').href = driveUrl(f);
+    syncReaderRL();
+    ibBar();
+    rvBar();
+    if (sideOpen() && (SIDE.tab === 'info' || SIDE.tab === 'related')) showSideTab(SIDE.tab);
+  }
+  renderPaperTabs();
+}
 // Added: out of the Inbox (its PDF went with it).
 function ibAdded(id) {
   const x = INBOX.items[id];
@@ -408,7 +441,10 @@ function ibBar() {
   bar.hidden = !x;
   $('#viewer').classList.toggle('ib-paper', !!x);
   if (!x) return;
-  bar.innerHTML = live
+  const adding = live && INBOX.adding && INBOX.adding.id === x.id;
+  bar.innerHTML = adding
+    ? `${ICON.inbox}<span class="ib-bar-t">In your <b>Inbox</b>, not your library</span><span class="sp"></span><span class="btn busy ib-adding">${esc(INBOX.adding.what)}</span>`
+    : live
     ? `${ICON.inbox}<span class="ib-bar-t">In your <b>Inbox</b>, not your library</span><span class="sp"></span>` +
       `<button type="button" class="btn primary" data-ibbar="add">${ICON.plus}<span>Add to library</span></button><button type="button" class="btn quiet" data-ibbar="remove">Remove</button>`
     : `${ICON.inbox}<span class="ib-bar-t">${x.added ? 'Added to your library' : 'Removed from your Inbox'}</span>`;

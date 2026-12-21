@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/editing.js'] = '2026-12-21.02';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/editing.js'] = '2026-12-21.03';
 /* ------------------------------------------------------------ add and edit */
 const TYPE_FIELDS = {
   article: ['journal', 'volume', 'number', 'pages'],
@@ -1189,6 +1189,8 @@ async function saveAdd() {
   // fails, Try again opens the panel again as you left it.
   const snap = { type, vals: Object.assign({}, vals), groups, pdf, toRead, dup: sheet.dupWarned, inboxId, inboxPdf: sheet.inboxPdf }, name = '\u201c' + shortTitle(vals.title) + '\u201d';
   closeSheet();
+  // (From the Inbox: said in its bar and its details while it's added.)
+  if (inboxId) ibAdding(inboxId, pdf ? 'Uploading its PDF\u2026' : 'Adding to your library\u2026');
   try {
     let upload = inboxPdf ? { id: inboxPdf.id } : null, pdfName = null;
     if (pdf) {
@@ -1198,6 +1200,7 @@ async function saveAdd() {
       upload = await uploadPdf(pdf, pdfName, info);
     }
     toast('Adding ' + name + '\u2026', 0, null, true);
+    if (inboxId) ibAdding(inboxId, 'Adding to your library\u2026');
     // (Its cite key made in its turn, after any added before it.)
     const now = bibdeskTime();
     const res = await inTurn(() => { key = makeCiteKey(vals); return callServer('addToMain', { type, key, fields: vals, groups, uploadId: upload && upload.id, prefix: papersPrefix(), avoid: unseenFolders(), now, backupName: fileTime() }); });
@@ -1210,6 +1213,9 @@ async function saveAdd() {
     if (res.gh) DATA.gh = res.gh;
     init(DATA, true);
     toast('', 1);
+    // (From the Inbox: it becomes the library's where it's open, its paper
+    // in the reader as it was, and its details.)
+    if (inboxId) { ibAdding(null); ibBecame(inboxId, e); }
     // (Shown, unless you've gone on to something else meanwhile.)
     if (!sheet && $('#viewer').hidden) {
       setGroup('all');
@@ -1227,6 +1233,7 @@ async function saveAdd() {
     // (A book: its chapters already in the library, offered to link.)
     if (isBook(e)) setTimeout(() => lcOfferFor(e), 1200);
   } catch (err) {
+    if (inboxId) ibAdding(null);
     // (A folder Linden isn't given yet: Add papers first.)
     toast('Couldn\u2019t add ' + name + ': ' + errText(err), 12000, (err && err.unseenFolder ? [{ label: 'Add papers', run: addPapers }] : []).concat([{ label: 'Try again', run: () => reopenAdd(snap, errText(err)) }]));
   }
