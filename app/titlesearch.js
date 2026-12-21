@@ -5,7 +5,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/titlesearch.js'] = '2026-12-21.05';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/titlesearch.js'] = '2026-12-21.06';
 /* ------------------------------------------------------------ title search */
 // A title (with an author or a year, if you like) typed in Add's lookup
 // box, instead of a DOI: candidates from Crossref (articles, chapters, and
@@ -177,8 +177,10 @@ function tsMerge(q, found) {
 function tsHave(c) {
   const d = (c.doi || '').toLowerCase(), t = plainTitle(c.title);
   return ENTRIES.find(e => (d && String(e.f.doi || '').toLowerCase().replace(/^https?:\/\/(dx\.)?doi\.org\//, '') === d) ||
-    (t && plainTitle(e.f.title) === t && (!c.year || !/^\d{4}$/.test(e.f.year || '') || e.f.year === c.year))) || null;
+    (t && plainTitle(e.f.title) === t && (!c.year || !/^\d{4}$/.test(e.f.year || '') || Math.abs(+e.f.year - +c.year) <= 1))) || null;
 }
+// (The same title a year apart is the same work: published online one
+// year, in an issue the next.)
 
 // One source asked, given 12 seconds to answer.
 const tsAsk = (get, q, signal) => Promise.race([get(q, signal), new Promise((ok, no) => setTimeout(() => no(new Error('no answer')), 12000))]);

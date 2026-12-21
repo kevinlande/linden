@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/citecard.js'] = '2026-12-21.05';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/citecard.js'] = '2026-12-21.06';
 /* ------------------------------------------------------------ a citation's card */
 // Rest the pointer on a citation in the text, "Siegel (2010)" or "(Burge,
 // 2010; Siegel, 2010)" (each name and year its own), on a link to the
@@ -878,8 +878,18 @@ function ccNames(c) {
 // Its abstract: yours; or OpenAlex's (by its ID or DOI), or Semantic
 // Scholar's; asked for once.
 async function ccAbstract(c) {
-  if (c.e) return String(c.e.f.abstract || '').replace(/[{}]/g, '').trim();
+  const own = c.e ? String(c.e.f.abstract || '').replace(/[{}]/g, '').trim() : '';
+  if (own) return own;
   if (c.abs !== undefined) return c.abs;
+  // (One in your library with none of its own: looked up by its DOI, as
+  // a work found online is.)
+  if (c.e) {
+    const doi = String(c.e.f.doi || '').replace(/^https?:\/\/(dx\.)?doi\.org\//i, '').trim();
+    let text = '';
+    if (doi && !isOffline()) { try { text = await npAbstract({ id: 'doi:' + doi, doi }); } catch (err) { text = ''; } }
+    c.abs = String(text || '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').replace(/^abstract[:.\s]+/i, '').trim();
+    return c.abs;
+  }
   let text = '';
   try {
     const id = String(c.id || '').replace(/^https?:\/\/openalex\.org\//, '');
@@ -1078,7 +1088,8 @@ async function ccShow(t, pinned) {
 async function ccShowAt(i, my) {
   CC.at = i;
   const c = CC.list[i];
-  if (c && c.absText === undefined && c.e) c.absText = await ccAbstract(c);
+  // (Your entry's own abstract at once; one looked up after.)
+  if (c && c.absText === undefined && c.e && c.e.f.abstract) c.absText = await ccAbstract(c);
   ccDraw();
   if (c && c.absText === undefined) {
     const text = await ccAbstract(c);

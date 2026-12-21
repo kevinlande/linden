@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reader.js'] = '2026-12-21.05';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reader.js'] = '2026-12-21.06';
 /* ------------------------------------------------------------ PDF reader */
 // The reader downloads a paper straight from Google Drive and shows it with
 // PDF.js 5 (the viewer inside Firefox), which draws highlights, pen marks and
@@ -2069,23 +2069,14 @@ function renderPanel() {
   box.innerHTML = h;
   placePanel();
 }
-// (A colour pointed at, with a mouse or a hovering Pencil: its name where
-// the chosen one's is, until the pointer leaves it.)
-function hlHoverName(row, label) {
-  const sp = row && row.querySelector(':scope > span');
-  if (!sp) return;
-  if (sp.dataset.was == null) sp.dataset.was = sp.textContent;
-  sp.textContent = label != null ? label : sp.dataset.was;
-  if (label == null) delete sp.dataset.was;
-  row.classList.toggle('hovering', label != null);
-}
+// (A colour pointed at, with a mouse or a hovering Pencil: its name under it.)
 $('#vpPanel').addEventListener('pointerover', ev => {
-  const b = ev.target.closest('.vp-sw'), row = $('#vpPanel .vpp-named');
-  if (!row || ev.pointerType === 'touch') return;
-  const base = b && hlBaseOfHex(b.dataset.color);
-  hlHoverName(row, base ? hlShown(base) : null);
+  const b = ev.target.closest('.vp-sw');
+  if (!$('#vpPanel .vpp-named') || ev.pointerType === 'touch') return;
+  hlSwTip(b);
 });
-$('#vpPanel').addEventListener('pointerleave', () => hlHoverName($('#vpPanel .vpp-named'), null));
+$('#vpPanel').addEventListener('pointerleave', () => hlSwTip(null));
+$('#vpPanel').addEventListener('click', () => hlSwTip(null));
 function placePanel() {
   const box = $('#vpPanel'), pal = $('#vPalette');
   if (box.hidden || pal.hidden) return;
@@ -4511,14 +4502,24 @@ function hlNameTag(g, hex) {
   t.textContent = n;
 }
 // (Pointed at, a colour's name beside them; its own again after.)
-function hlNameHover(g, hex) {
-  let t = g.querySelector('.ll-hl-name');
-  if (!hex) { hlNameTag(g, g.dataset.now || ''); return; }
-  const base = hlBaseOfHex(hex);
-  if (!base) return;
-  if (!t) { t = document.createElement('span'); t.className = 'll-hl-name'; g.append(t); }
-  t.textContent = hlShown(base);
+// (A label under the colour, over the page: the bar keeps its width.)
+function hlSwTip(sw) {
+  let tip = $('#hlSwTip');
+  const base = sw && hlBaseOfHex(sw.dataset.color);
+  if (!base) { if (tip) tip.hidden = true; return; }
+  if (!tip) { tip = document.createElement('div'); tip.id = 'hlSwTip'; tip.className = 'hl-sw-tip'; tip.setAttribute('aria-hidden', 'true'); document.body.append(tip); }
+  tip.textContent = hlShown(base);
+  tip.hidden = false;
+  const r = sw.getBoundingClientRect(), w = tip.offsetWidth;
+  tip.style.left = Math.max(6, Math.min(innerWidth - w - 6, r.left + r.width / 2 - w / 2)) + 'px';
+  tip.style.top = (r.bottom + 6) + 'px';
 }
+function hlNameHover(g, hex, sw) {
+  hlSwTip(hex ? sw : null);
+}
+// (Never left behind: gone with a press anywhere, or the paper scrolled.)
+document.addEventListener('pointerdown', () => hlSwTip(null), true);
+document.addEventListener('scroll', () => { if ($('#hlSwTip') && !$('#hlSwTip').hidden) hlSwTip(null); }, true);
 function colourList(tb) {
   if (tb.querySelector('.ll-sws')) return;
   const pickers = [...tb.querySelectorAll('input.basicColorPicker, .colorPicker')];
@@ -4544,8 +4545,9 @@ function colourList(tb) {
   g.dataset.now = now;
   if (hl) {
     hlNameTag(g, now);
-    g.addEventListener('pointerover', ev => { if (ev.pointerType === 'touch') return; const o = ev.target.closest('[data-color]'); hlNameHover(g, o ? o.dataset.color : null); });
+    g.addEventListener('pointerover', ev => { if (ev.pointerType === 'touch') return; const o = ev.target.closest('[data-color]'); hlNameHover(g, o ? o.dataset.color : null, o); });
     g.addEventListener('pointerleave', () => hlNameHover(g, null));
+    g.addEventListener('click', () => hlSwTip(null));
   }
   // ... : the rest of the colours, in its place.
   const more = g.querySelector('.ll-sw-more');

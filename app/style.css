@@ -2694,7 +2694,11 @@ a.ms-ib { text-decoration: none; }
 .vpp-named .linkish { font-size: 12px; white-space: nowrap; }
 .vp-panel .vpp-named .linkish { width: auto; height: auto; min-height: 28px; padding: 2px 4px; border-radius: 6px; }
 .vpp-named > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.vpp-named.hovering > span { color: var(--muted); }
+/* (Its width the colours', not a long name's.) */
+.vp-panel .vpp-named { width: 0; min-width: 100%; box-sizing: border-box; }
+/* A colour's name, under it while it's pointed at (hlSwTip). */
+.hl-sw-tip { position: fixed; z-index: 60; padding: 2px 7px; border-radius: 6px; background: var(--text); color: var(--bg); font: 600 11.5px/1.5 var(--ui); white-space: nowrap; pointer-events: none; box-shadow: var(--shadow); }
+.hl-sw-tip[hidden] { display: none; }
 /* Settings: names for the highlighter's colours. */
 .hl-names { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 8px; margin-top: 4px; }
 .hl-name { display: flex; align-items: center; gap: 8px; }
