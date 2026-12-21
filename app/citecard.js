@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/citecard.js'] = '2026-12-21.03';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/citecard.js'] = '2026-12-21.04';
 /* ------------------------------------------------------------ a citation's card */
 // Rest the pointer on a citation in the text, "Siegel (2010)" or "(Burge,
 // 2010; Siegel, 2010)" (each name and year its own), on a link to the
@@ -17,6 +17,12 @@
 // as Related has it), or the text of its entry looked up as Related's Add
 // to library does; nothing asked online until a card is wanted, and each
 // answer kept while Linden's open.
+//
+// A note's number (raised in the text, or a link to the note) shows the
+// note itself first: its number, where it is, its words (six lines, then
+// Show all), Go to note and Show in split screen; the cards of the works
+// it cites, if any, below it, the part citing each underlined. A link to
+// the reference list shows the entry as printed above its work's card.
 //
 // The card stays while the pointer is on the citation or the card, and a
 // moment after it leaves one for the other (heading for the card, other
@@ -499,8 +505,47 @@ function ccNoteNumAt(hit) {
   // on this one.)
   const endish = x => x.end || (x.page > page && !ni.notes.some(y => y.page === page) && ni.notes.filter(y => y.page === x.page).length >= 3);
   const note = ni.notes.find(x => x.n === num && x.page === page && !x.end) || ni.notes.find(x => x.n === num && x.page >= page && endish(x));
-  if (!note || !note.works.length) return null;
-  return { kind: 'note', n: num, notePage: note.page, works: note.works.map(w => w.text), text: note.works[0].text, key: 'F:' + page + ':' + num, page, rects: [box] };
+  if (!note) return null;
+  const works = note.works.map(w => w.text);
+  return { kind: 'note', n: num, notePage: note.page, works, text: works[0] || '', key: 'F:' + page + ':' + num, page, rects: [box], note: ccNoteOf(note) };
+}
+// A note as its preview has it.
+const ccNoteOf = note => ({ n: note.n, page: note.page, end: !!note.end, text: note.text, works: note.works.map(w => w.text) });
+// A link that's a note's number ("7", raised, as a publisher's PDF links
+// its notes): the number, or 0. (Its words only the number: not "Fig. 3".)
+function ccLinkNum(t) {
+  const r = t.rects && t.rects[0];
+  if (!r || r.width > 40) return 0;
+  const hit = ccSpanAt(r.left + r.width / 2, r.top + r.height / 2);
+  if (!hit) return 0;
+  const d = hit.node.data;
+  let o = hit.off;
+  if (!/\d/.test(d[o] || '')) { if (/\d/.test(d[o - 1] || '')) o--; else if (/\d/.test(d[o + 1] || '')) o++; else return 0; }
+  let a = o, b = o + 1;
+  while (a > 0 && /\d/.test(d[a - 1])) a--;
+  while (b < d.length && /\d/.test(d[b])) b++;
+  if (b - a > 3) return 0;
+  const rg = document.createRange();
+  rg.setStart(hit.node, a); rg.setEnd(hit.node, b);
+  const w = rg.getBoundingClientRect().width;
+  return w && r.width <= w * 1.8 + 8 ? +d.slice(a, b) : 0;
+}
+// The note a numbered link goes to: from the notes found in the paper (its
+// number, on the page it goes to or one beside it), or else the words
+// where it goes.
+async function ccLinkNote(t) {
+  const n = ccLinkNum(t), w = t.where;
+  if (!n || !w) return null;
+  const ni = ccNotes();
+  const note = ni && (ni.notes.find(x => x.n === n && x.page === w.page) || ni.notes.find(x => x.n === n && Math.abs(x.page - w.page) <= 1));
+  if (note) return ccNoteOf(note);
+  let text = '';
+  try { text = await ccDestText(t.dest, w); } catch (err) { text = ''; }
+  text = text.replace(new RegExp('^\\s*' + n + '(?!\\d)\\.?\\s*'), '').trim();
+  // (Up to the next note's number, after a sentence's end.)
+  const next = new RegExp('[.!?\\u201d"\')\\]]\\s+' + (n + 1) + '\\.?\\s+(?=[\\p{Lu}\\u201c"(])', 'u').exec(text);
+  if (next) text = text.slice(0, next.index + 1);
+  return text ? { n, page: w.page, end: false, text, works: [] } : null;
 }
 // A note's parts, where each starts: between semicolons, and after a full
 // stop that ends a reference with its year ("... 1955), p. 8. See also
@@ -549,7 +594,7 @@ function ccTargetAt(x, y) {
   const a = top.closest('.annotationLayer a');
   if (a) {
     const dest = ccLinkDest(a);
-    return dest ? { kind: 'link', key: 'L:' + a.getAttribute('href') + ':' + ccPageOf(a), dest, a, rects: [...a.getClientRects()] } : null;
+    return dest ? { kind: 'link', key: 'L:' + a.getAttribute('href') + ':' + ccPageOf(a), dest, a, page: ccPageOf(a), rects: [...a.getClientRects()] } : null;
   }
   const hit = ccSpanAt(x, y);
   if (!hit) return null;
@@ -837,23 +882,50 @@ const CC_I = {
   go: '<path d="M4 12h14"/><path d="M13 6l6 6-6 6"/>', peek: '<rect x="3.5" y="4" width="17" height="16" rx="2"/><path d="M3.5 13.5h17"/>',
   inbox: '<path d="M4 13l2.5-7h11L20 13v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z"/><path d="M4 13h4.5l1.5 2.5h4l1.5-2.5H20"/>',
   plus: '<path d="M12 5v14M5 12h14"/>', search: '<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/>',
+  note: '<path d="M5 4h14v11l-5 5H5z"/><path d="M14 20v-5h5"/>', list: '<path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/>',
   down: '<path d="M6 9l6 6 6-6"/>', up: '<path d="M6 15l6-6 6 6"/>', l: '<path d="M15 6l-6 6 6 6"/>', r: '<path d="M9 6l6 6-6 6"/>' };
 const ccIcon = k => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${CC_I[k]}</svg>`;
 const ccBtn = (act, icon, label, primary) => `<button type="button" class="btn${primary ? ' primary' : ''}" data-cc="${act}">${ccIcon(icon)}<span>${label}</span></button>`;
 // Where the work is cited from, as the card's buttons go there.
 function ccGoButtons(t) {
+  if (ccHeadText(t)) return '';
   if (t.kind === 'link' && t.where) return ccBtn('go', 'go', 'Go to reference') + (handheld() ? '' : ccBtn('peek', 'peek', 'Show in split screen'));
   if (t.kind === 'cite' && t.entry) return ccBtn('ref', 'go', 'Go to reference') + (handheld() ? '' : ccBtn('refpeek', 'peek', 'Show in split screen'));
   // (An endnote: on a later page.)
   if (t.kind === 'note' && t.notePage !== t.page) return ccBtn('note', 'go', 'Go to note');
   return '';
 }
+// The note (or the reference list's entry) shown above the work's card:
+// its words, or none.
+const ccHeadText = t => (t.note ? t.note.text : t.kind === 'link' && ccIsRef(t.where) && t.text ? t.text : '');
+function ccHead(t, c) {
+  const text = ccHeadText(t);
+  if (!text) return '';
+  const note = t.note, n = note ? note.n : ccLinkNum(t), page = note ? note.page : t.where.page;
+  const label = note ? 'Note ' + n : 'Reference' + (n ? ' ' + n : '');
+  const where = page === t.page ? 'this page' : (note && note.end ? 'Notes, page ' : 'page ') + page;
+  // (The part citing the work shown below, underlined.)
+  const at = note && c && c.citedAs ? text.indexOf(c.citedAs) : -1;
+  const words = at < 0 ? esc(text) : esc(text.slice(0, at)) + '<mark>' + esc(c.citedAs) + '</mark>' + esc(text.slice(at + c.citedAs.length));
+  const long = text.length > 300;
+  const what = note ? 'note' : 'reference';
+  return `<div class="cc-bd"><p class="cc-nh">${ccIcon(note ? 'note' : 'list')}<b>${esc(label)}</b> \u00b7 ${esc(where)}</p>` +
+    `<p class="cc-nt${long ? (CC.noteOpen ? ' open' : ' clamp') : ''}">${note ? `<span class="cc-nn">${n}</span>` : ''}${words}</p>` +
+    (long ? `<button type="button" class="cc-more" data-cc="nall" aria-expanded="${!!CC.noteOpen}">${CC.noteOpen ? 'Less' + ccIcon('up') : 'Show all' + ccIcon('down')}</button>` : '') + `</div>` +
+    `<div class="cc-acts">${ccBtn('ngo', 'go', 'Go to ' + what)}${handheld() ? '' : ccBtn('npeek', 'peek', 'Show in split screen')}<span class="cc-sp"></span>` +
+    `<button type="button" class="cc-ib" data-cc="ncopy" title="Copy the ${what}" aria-label="Copy the ${what}">${ICON.copy}</button></div>`;
+}
 function ccDraw() {
   const t = CC.t;
   if (!CC.el || !t) return;
   const c = CC.list[CC.at];
+  const head = ccHead(t, c);
+  CC.el.classList.toggle('cc-wide', !!head);
+  CC.el.setAttribute('aria-label', t.note ? 'The note' : 'The work cited');
   let html;
-  if (CC.list.loading) {
+  if (head && t.note && !t.note.works.length) html = '';
+  else if (head && CC.list.loading) html = `<div class="cc-bd"><p class="cc-wait"><span class="cc-spin"></span>Looking up the work${t.note && t.note.works.length > 1 ? 's' : ''} cited\u2026</p></div>`;
+  else if (CC.list.loading) {
     html = `<div class="cc-bd"><p class="cc-wait"><span class="cc-spin"></span>Looking up${t.fam ? ' ' + esc(t.who) + ' (' + esc(t.year) + ')' : ''}\u2026</p></div>`;
   } else if (!c) {
     const why = isOffline() ? 'Offline, and not in your library.' : t.kind === 'cite' ? 'Not in your library or the paper\u2019s reference list.' : 'Not in your library or online.';
@@ -885,6 +957,7 @@ function ccDraw() {
     } else acts += ccBtn('add', 'plus', 'Add\u2026', true) + (gs ? ccBtn('ib', 'inbox', 'Add to Inbox') : '') + ccGoButtons(t);
     html = `<div class="cc-bd"><p class="cc-kind">${kind}${pager}</p><p class="cc-t">${esc(title)}</p><p class="cc-m">${meta}</p>${absHtml}</div><div class="cc-acts">${acts}</div>`;
   }
+  if (head) html = head + (html ? `<div class="cc-work">${html}</div>` : '');
   CC.el.innerHTML = html;
   ccPlace();
   if (CC.focusNext && !CC.list.loading) {
@@ -925,13 +998,18 @@ function ccUnlight() { CC.lit.forEach(d => d.remove()); CC.lit = []; }
 async function ccShow(t, pinned) {
   const my = ++CC.seq;
   clearTimeout(CC.hideT); clearTimeout(CC.showT); clearTimeout(CC.awayT); CC.awayT = 0;
-  // (A link: only one to the reference list has a card.)
-  if (t.kind === 'link' && !t.where) {
-    t.where = await destWhere(t.dest).catch(() => null);
+  // (A link: one to the reference list has a card, and one that's a
+  // note's number its note.)
+  if (t.kind === 'link') {
+    if (!t.where) t.where = await destWhere(t.dest).catch(() => null);
     if (my !== CC.seq) return;
-    if (!ccIsRef(t.where)) { if (CC.el) ccClose(); return; }
+    if (!ccIsRef(t.where) && !t.note) {
+      t.note = await ccLinkNote(t).catch(() => null);
+      if (my !== CC.seq) return;
+    }
+    if (!ccIsRef(t.where) && !t.note) { if (CC.el) ccClose(); return; }
   }
-  CC.t = t; CC.key = t.key; CC.pinned = !!pinned; CC.at = 0; CC.doc = V.doc;
+  CC.t = t; CC.key = t.key; CC.pinned = !!pinned; CC.at = 0; CC.doc = V.doc; CC.noteOpen = false;
   // (Asked for, with a click or tap: its first button takes the focus, given
   // back on closing.)
   if (pinned) { CC.focusNext = true; CC.back = document.activeElement; }
@@ -951,7 +1029,10 @@ async function ccShow(t, pinned) {
   ccDraw();
   let list = [];
   try {
-    if (t.kind === 'link') {
+    if (t.note) {
+      for (const w of t.note.works.slice(0, 6)) { const l = await ccForText(w); if (l[0]) { l[0].citedAs = w; list.push(l[0]); } }
+      list = ccDedupe(list);
+    } else if (t.kind === 'link') {
       // (Checked against the citation's own name and year: an entry that
       // hasn't them is looked for in the list by them instead, and of the
       // works found, those that fit them, if any do.)
@@ -1012,9 +1093,15 @@ function ccClick(ev) {
     if (CC.absOpen) { const p = CC.el.querySelector('.cc-abs'); if (p) p.scrollTop = 0; }
     return;
   }
+  if (act === 'nall') { CC.noteOpen = !CC.noteOpen; ccDraw(); return; }
+  if (act === 'ncopy') { copy(ccHeadText(t), 'Copied the ' + (t.note ? 'note' : 'reference')); return; }
   if (act === 'prev' || act === 'next') { ccShowAt((CC.at + (act === 'next' ? 1 : -1) + CC.list.length) % CC.list.length, CC.seq); return; }
   ccClose();
-  if (act === 'go' && t.dest) { closePeek(); pushBack(); V.link.goTo(t.dest); }
+  if (act === 'ngo' && t.dest) { closePeek(); pushBack(); V.link.goTo(t.dest); }
+  else if (act === 'ngo' && t.note) { pushBack(); ccGoToNote(t.note); }
+  else if (act === 'npeek' && t.dest) showPeek(t.dest, t.where);
+  else if (act === 'npeek' && t.note) ccPeekNote(t.note);
+  else if (act === 'go' && t.dest) { closePeek(); pushBack(); V.link.goTo(t.dest); }
   else if (act === 'peek' && t.dest) showPeek(t.dest, t.where);
   else if (act === 'ref' && t.entry) { pushBack(); ccGoToEntry(t); }
   else if (act === 'note' && t.notePage) { pushBack(); V.viewer.currentPageNumber = t.notePage; }
@@ -1032,15 +1119,31 @@ function ccClick(ev) {
 // To a citation's entry: its page, then the entry's first words there,
 // once the page is drawn, scrolled to and lit for a moment.
 async function ccGoToEntry(t, peek) {
-  const n = t.entry.page;
-  const pages = peek ? '#vPeekPages' : '#vPages', sc = $(peek ? '#vPeekBody' : '#vScroll');
-  (peek ? PEEK.viewer : V.viewer).scrollPageIntoView({ pageNumber: n });
   const first = new RegExp('^\\W*(?:\\[\\d+\\]\\s*|\\d+\\.\\s*)?' + ccEsc(srchFold(t.fam)) + '(?![a-z])'), any = new RegExp('(^|[^a-z])' + ccEsc(srchFold(t.fam)) + '(?![a-z])');
   const has = (lines, j, re) => re.test(srchFold(lines[j].text)) && (lines[j].text + ' ' + ((lines[j + 1] || {}).text || '')).includes(t.year);
+  return ccToLine(t.entry.page, peek, lines => lines.find((x, j) => has(lines, j, first)) || lines.find((x, j) => has(lines, j, any)));
+}
+// To a note: the line it starts on (its number, then its first words), lit.
+function ccGoToNote(note, peek) {
+  const num = new RegExp('^\\W{0,2}' + note.n + '(?!\\d)'), head = srchFold(note.text).replace(/\s+/g, ' ').slice(0, 18);
+  const starts = (lines, j) => num.test(lines[j].text);
+  const words = (lines, j) => srchFold(lines[j].text + ' ' + ((lines[j + 1] || {}).text || '')).replace(/\s+/g, ' ').includes(head);
+  return ccToLine(note.page, peek, lines => lines.find((x, j) => starts(lines, j) && words(lines, j)) || lines.find((x, j) => starts(lines, j) && j > lines.length / 3) || lines.find((x, j) => words(lines, j)));
+}
+async function ccPeekNote(note) {
+  if (!V.doc) return;
+  await showPeek(null, { page: note.page, top: null });
+  if (PEEK.viewer) ccGoToNote(note, true);
+}
+// Page n's line that pick finds, once the page is drawn: scrolled to and
+// lit for a moment.
+async function ccToLine(n, peek, pick) {
+  const pages = peek ? '#vPeekPages' : '#vPages', sc = $(peek ? '#vPeekBody' : '#vScroll');
+  (peek ? PEEK.viewer : V.viewer).scrollPageIntoView({ pageNumber: n });
   for (let i = 0; i < 30; i++) {
     const layer = document.querySelector(`${pages} .page[data-page-number="${n}"] .textLayer`);
     const lines = layer && layer.childElementCount ? ccLines(layer) : null;
-    const L = lines && (lines.find((x, j) => has(lines, j, first)) || lines.find((x, j) => has(lines, j, any)));
+    const L = lines && pick(lines);
     if (L) {
       const pr = layer.getBoundingClientRect(), box = sc.getBoundingClientRect();
       sc.scrollTop += pr.top + L.t - (box.top + box.height / 3);
@@ -1182,11 +1285,17 @@ function ccTapAt(x, y) {
 })();
 // A link to the reference list, clicked or tapped: its card, pinned, with
 // the link's choices in it (see linkChoice).
-function ccShowLink(dest, where, at) {
-  if (!ccOn() || !ccIsRef(where)) return false;
+// A note's number, the same: its note (else the menu, as for other links).
+async function ccShowLink(dest, where, at) {
+  if (!ccOn()) return false;
   const top = document.elementFromPoint(at.x, at.y), a = top && top.closest('.annotationLayer a');
   const rects = a ? [...a.getClientRects()] : [new DOMRect(at.x - 6, at.y - 8, 12, 16)];
-  ccShow({ kind: 'link', key: 'L:' + (a ? a.getAttribute('href') : String(at.x)) + ':click', dest, where, rects }, true);
+  const t = { kind: 'link', key: 'L:' + (a ? a.getAttribute('href') : String(at.x)) + ':click', dest, where, a, page: a ? ccPageOf(a) : 0, rects };
+  if (!ccIsRef(where)) {
+    t.note = await ccLinkNote(t).catch(() => null);
+    if (!t.note) return false;
+  }
+  ccShow(t, true);
   return true;
 }
 // The Settings switch.

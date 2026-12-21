@@ -17,7 +17,7 @@
   window.LIBLANDE_PAGES = true;
   // (Which version each part of the app is from: index.html checks they
   // match. build.py fills it in.)
-  (window.LIBLANDE_PARTS = window.LIBLANDE_PARTS || {}).server = '2026-12-21.03';
+  (window.LIBLANDE_PARTS = window.LIBLANDE_PARTS || {}).server = '2026-12-21.04';
   const CLIENT_ID = '789682218462-98mjugngb46ttd01ucp9dcj71ufspjgn.apps.googleusercontent.com';
   // Google Drive, in one of two ways (docs/drive-file-plan.md):
   // full: all of Drive (your .bib, papers and LibLande folder wherever
@@ -1260,13 +1260,25 @@
     const work = async () => {
       let saved = 0;
       const failed = [], hashes = {};
+      // (The static groups as well: changes kept here were each made on
+      // what the ones before made, but each says the groups were as last
+      // read, before them all. So once one is made, the groups it left are
+      // what the next expects. A change with no such check (a new group)
+      // made first: the next one's expectation taken as from before it.)
+      let gh = null;
       while (freshOutbox().length) {
         const item = outbox[0], req = item.args[0];
         if (req && typeof req === 'object' && req.key && hashes[req.key] && req.expectHash === hashes[req.key].from) req.expectHash = hashes[req.key].to;
+        if (req && typeof req === 'object' && req.expectGroupsHash && gh) {
+          if (gh.from == null) gh.from = req.expectGroupsHash;
+          if (req.expectGroupsHash === gh.from) req.expectGroupsHash = gh.to;
+        }
         try {
           const res = await edits[item.name](...item.args);
           offlineLists.update(res);
           if (item.name === 'saveEntry' && res && res.hash && req.expectHash) hashes[req.key] = { from: req.expectHash, to: res.hash };
+          const now = res && (res.groupsHash || res.gh);
+          if (now) gh = gh ? Object.assign(gh, { to: now }) : { from: req && typeof req === 'object' && req.expectGroupsHash || null, to: now };
           saved++;
         } catch (e) {
           if (passingTrouble(e)) { tryLater(); break; }

@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reader.js'] = '2026-12-21.03';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reader.js'] = '2026-12-21.04';
 /* ------------------------------------------------------------ PDF reader */
 // The reader downloads a paper straight from Google Drive and shows it with
 // PDF.js 5 (the viewer inside Firefox), which draws highlights, pen marks and
@@ -709,6 +709,33 @@ function ensureViewer(lib, VL) {
   };
   Object.assign(V, { lib, viewer, bus, link, VL, find: findController });
 }
+// A page's highlights, together: among themselves each covers those under
+// it (the newer on top, its own colour: blue on a yellow highlight stays
+// blue), and together they're blended onto the page, so its words show
+// through. (PDF.js puts each straight on the page, blended onto it and on
+// those under it, so blue on yellow came out green.) They're moved into a
+// layer of their own as PDF.js adds them; PDF.js keeps hold of each, so
+// it still finds, changes and removes them there.
+function hlGroup(svg) {
+  const wrap = svg.parentElement;
+  if (!wrap || !wrap.classList.contains('canvasWrapper')) return;
+  let g = wrap.querySelector(':scope > .ll-hls');
+  if (!g) {
+    g = document.createElement('div');
+    g.className = 'll-hls';
+    const canvas = wrap.querySelector(':scope > canvas');
+    if (canvas) canvas.after(g); else wrap.prepend(g);
+  }
+  g.append(svg);
+}
+const HL_GROUPER = new MutationObserver(list => {
+  for (const m of list) for (const n of m.addedNodes) {
+    if (n.nodeType !== 1) continue;
+    if (n.matches('svg.highlight')) hlGroup(n);
+    else if (n.matches('.canvasWrapper, .page')) n.querySelectorAll('.canvasWrapper > svg.highlight').forEach(hlGroup);
+  }
+});
+['#vPages', '#vPeekPages'].forEach(sel => { if ($(sel)) HL_GROUPER.observe($(sel), { childList: true, subtree: true }); });
 
 // Every page PDF.js counts as on screen drawn (or none to draw).
 function screenDrawn() {
@@ -1179,7 +1206,7 @@ function renderPaperTabs() {
   closeTabsMenu();
   nav.innerHTML = PTABS.list.map((t, i) => {
     const x = !t.blank && tabEntry(t), title = t.blank ? 'New tab' : x ? (x.e.review && !x.e.referee ? rvTabTitle(x.e.review) : x.e.f.title || x.f.n) : t.key;
-    return `<div class="v-tab" role="tab" aria-selected="${i === PTABS.active}"><button type="button" class="v-tab-go" data-ptab="${i}" title="${esc(title)}">${x && x.e.review ? rvTabDot(x.e.review) : ''}${esc(title)}</button>` +
+    return `<div class="v-tab" role="tab" aria-selected="${i === PTABS.active}"><button type="button" class="v-tab-go" data-ptab="${i}" title="${esc(title)}">${x && x.e.review ? rvTabDot(x.e.review) : ''}${x && x.e.inbox ? '<span class="v-tab-ib">Inbox</span>' : ''}${esc(title)}</button>` +
       (x && x.e.review && !x.e.referee ? rvTabStep(x.e.review, i) : '') +
       `<button type="button" class="v-tab-x" data-ptab-x="${i}" aria-label="Close ${esc(title)}" title="Close"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>`;
   }).join('');
@@ -2021,7 +2048,7 @@ function renderPanel() {
   const sw = (list, cur) => `<div class="vpp-row">` + list.map(([n, c]) => { const l = list === HL_COLORS ? hlLabel(n) : n; return `<button type="button" class="vp-sw${c === cur ? ' on' : ''}" data-color="${c}" title="${esc(l)}" aria-label="${esc(l)}" style="--sw:${c}"></button>`; }).join('') + `</div>` +
     // (The highlighter's: the colour's name, if you've given it one, and
     // where to name them.)
-    (list === HL_COLORS && gs ? `<div class="vpp-row vpp-named"><span>${esc(hlNameHex(cur) || '')}</span><button type="button" class="linkish" data-hl-names>Name colours\u2026</button></div>` : '');
+    (list === HL_COLORS ? `<div class="vpp-row vpp-named"><span>${esc(hlNameHex(cur) || '')}</span>${gs ? `<button type="button" class="linkish" data-hl-names>Name colours\u2026</button>` : ''}</div>` : '');
   let h = '';
   if (MARKUP_TOOLS.has(t)) {
     // (The other kind: hold the tool's button.)
@@ -2040,6 +2067,23 @@ function renderPanel() {
   box.innerHTML = h;
   placePanel();
 }
+// (A colour pointed at, with a mouse or a hovering Pencil: its name where
+// the chosen one's is, until the pointer leaves it.)
+function hlHoverName(row, label) {
+  const sp = row && row.querySelector(':scope > span');
+  if (!sp) return;
+  if (sp.dataset.was == null) sp.dataset.was = sp.textContent;
+  sp.textContent = label != null ? label : sp.dataset.was;
+  if (label == null) delete sp.dataset.was;
+  row.classList.toggle('hovering', label != null);
+}
+$('#vpPanel').addEventListener('pointerover', ev => {
+  const b = ev.target.closest('.vp-sw'), row = $('#vpPanel .vpp-named');
+  if (!row || ev.pointerType === 'touch') return;
+  const base = b && hlBaseOfHex(b.dataset.color);
+  hlHoverName(row, base ? hlLabel(base) : null);
+});
+$('#vpPanel').addEventListener('pointerleave', () => hlHoverName($('#vpPanel .vpp-named'), null));
 function placePanel() {
   const box = $('#vpPanel'), pal = $('#vPalette');
   if (box.hidden || pal.hidden) return;
@@ -4464,6 +4508,15 @@ function hlNameTag(g, hex) {
   if (!t) { t = document.createElement('span'); t.className = 'll-hl-name'; g.append(t); }
   t.textContent = n;
 }
+// (Pointed at, a colour's name beside them; its own again after.)
+function hlNameHover(g, hex) {
+  let t = g.querySelector('.ll-hl-name');
+  if (!hex) { hlNameTag(g, g.dataset.now || ''); return; }
+  const base = hlBaseOfHex(hex);
+  if (!base) return;
+  if (!t) { t = document.createElement('span'); t.className = 'll-hl-name'; g.append(t); }
+  t.textContent = hlLabel(base);
+}
 function colourList(tb) {
   if (tb.querySelector('.ll-sws')) return;
   const pickers = [...tb.querySelectorAll('input.basicColorPicker, .colorPicker')];
@@ -4484,8 +4537,14 @@ function colourList(tb) {
   const rest = every.filter(e => !list.includes(e));
   g.innerHTML = list.map(sw).join('') + (rest.length ? `<button type="button" class="ll-sw-more" title="More colours" aria-label="More colours" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h.01M12 12h.01M18 12h.01"/></svg></button>` : '');
   first.before(g);
-  // (A highlight's colour named: its name beside the colours.)
-  if (hl) hlNameTag(g, now);
+  // (A highlight's colour named: its name beside the colours; another's
+  // while it's pointed at.)
+  g.dataset.now = now;
+  if (hl) {
+    hlNameTag(g, now);
+    g.addEventListener('pointerover', ev => { if (ev.pointerType === 'touch') return; const o = ev.target.closest('[data-color]'); hlNameHover(g, o ? o.dataset.color : null); });
+    g.addEventListener('pointerleave', () => hlNameHover(g, null));
+  }
   // ... : the rest of the colours, in its place.
   const more = g.querySelector('.ll-sw-more');
   if (more) more.addEventListener('click', ev => {
@@ -4501,6 +4560,7 @@ function colourList(tb) {
     const o = ev.target.closest('[data-color]');
     if (!o) return;
     const c = o.dataset.color, P = V.lib.AnnotationEditorParamsType;
+    g.dataset.now = c;
     if (hl) hlNameTag(g, c);
     if (line) {
       // PDF.js gives a highlight a new colour at the usual highlight
@@ -7220,7 +7280,7 @@ async function linkChoice(dest, at) {
   if (!where) { pushBack(); V.link.goTo(dest); return; }
   // (A link to the reference list: the work's card, with these two in it;
   // see citecard.js. Otherwise, on a phone, there at once.)
-  if (ccShowLink(dest, where, at)) return;
+  if (await ccShowLink(dest, where, at)) return;
   if (at.phone) { pushBack(); V.link.goTo(dest); return; }
   const m = document.createElement('div');
   m.className = 'menu-list pdf-menu link-menu';

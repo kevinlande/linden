@@ -1377,6 +1377,7 @@ button.fileicon { border: 0; background: none; cursor: pointer; }
 .rl-switch .lm-ct { margin-left: auto; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
 .v-ibbar { display: flex; align-items: center; gap: 10px; padding: 6px 12px; padding-left: calc(12px + env(safe-area-inset-left, 0px)); padding-right: calc(12px + env(safe-area-inset-right, 0px)); background: color-mix(in srgb, var(--ib) 12%, var(--panel)); border-bottom: 1px solid var(--line); font-size: 13px; }
 .v-ibbar[hidden] { display: none; }
+.v-tab-ib { display: inline-block; flex: none; margin-right: 5px; padding: 0 6px; border-radius: 999px; background: color-mix(in srgb, var(--ib) 20%, transparent); color: var(--ib-ink); font: 600 10.5px/17px var(--ui); vertical-align: 1px; }
 .v-ibbar .sp { flex: 1; }
 .v-ibbar .btn { min-height: 28px; padding: 3px 10px; font-size: 12.5px; }
 .v-ibbar .ib-adding { border-color: transparent; background: none; color: var(--muted); }
@@ -2061,6 +2062,12 @@ body.is-offline .fileicon:not(.saved), body.is-offline .pdf:not(.saved) { opacit
    picture) have the spot behind them turned back. */
 .viewer.dark-pages #vPages .canvasWrapper > canvas, .viewer.dark-pages #vPeekPages .canvasWrapper > canvas { filter: invert(1) hue-rotate(180deg); }
 .viewer.dark-pages #vPages .canvasWrapper > svg.highlight { --blend-mode: difference; }
+/* A page's highlights as one layer (hlGroup): normal among themselves, the
+   newest on top; the layer multiplied onto the page (on dark pages, the
+   difference, as each was). */
+.canvasWrapper > .ll-hls { position: absolute; inset: 0; isolation: isolate; mix-blend-mode: multiply; pointer-events: none; }
+.canvasWrapper > .ll-hls > svg.highlight { mix-blend-mode: normal; }
+.viewer.dark-pages #vPages .canvasWrapper > .ll-hls { mix-blend-mode: difference; }
 .viewer.dark-pages #vPages .annotationLayer section:is(.highlightAnnotation, .underlineAnnotation, .squigglyAnnotation, .strikeoutAnnotation) {
   -webkit-backdrop-filter: invert(1) hue-rotate(180deg) brightness(.92); backdrop-filter: invert(1) hue-rotate(180deg) brightness(.92);
 }
@@ -2685,6 +2692,9 @@ a.ms-ib { text-decoration: none; }
 .vpp-named span:empty { display: none; }
 .vpp-named:has(span:empty) { justify-content: center; }
 .vpp-named .linkish { font-size: 12px; white-space: nowrap; }
+.vp-panel .vpp-named .linkish { width: auto; height: auto; min-height: 28px; padding: 2px 4px; border-radius: 6px; }
+.vpp-named > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vpp-named.hovering > span { color: var(--muted); }
 /* Settings: names for the highlighter's colours. */
 .hl-names { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 8px; margin-top: 4px; }
 .hl-name { display: flex; align-items: center; gap: 8px; }
@@ -2730,6 +2740,8 @@ a.ms-ib { text-decoration: none; }
 #vPages .editToolbar .buttons > .ll-sws, #vPages .editToolbar .buttons > .ll-sws:hover { display: inline-flex; align-items: center; gap: 2px; height: auto; padding: 0 4px; border: 0; border-radius: 0; background: none; }
 #vPages .editToolbar .buttons > .ll-sws { border-right: 1px solid var(--line); }
 #vPages .editToolbar .buttons > .ll-mq-quote + .ll-sws { border-left: 1px solid var(--line); }
+#vPages .editToolbar .buttons > .ll-sws:hover { border-right: 1px solid var(--line); }
+#vPages .editToolbar .buttons > .ll-mq-quote + .ll-sws:hover { border-left: 1px solid var(--line); }
 /* The colours, here and on the Quote bar: round swatches, the mark's own
    ringed. */
 .ll-sws button, .quote-hl button { width: 28px; height: 32px; padding: 0; border: 0; border-radius: 6px; background: none; cursor: pointer; display: grid; place-items: center; }
@@ -3708,6 +3720,21 @@ button.rel-title, a.rel-title { cursor: pointer; }
 :root[data-theme="dark"] .cc-lit { background: color-mix(in srgb, var(--accent) 24%, transparent); }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .cc-lit { background: color-mix(in srgb, var(--accent) 24%, transparent); } }
 @media (pointer: coarse) { .cc-acts .btn, .cc-more { min-height: 44px; } .cc-ib, .cc-pager button { width: 44px; height: 44px; } }
+/* A note's preview: the note (or the reference list's entry), then the
+   work it cites as its own part below. */
+.cc-card.cc-wide { width: min(400px, calc(100vw - 16px)); }
+.cc-nh { display: flex; align-items: center; gap: 5px; margin-bottom: 4px !important; font-size: 11px; color: var(--muted); }
+.cc-nh b { color: var(--text); font-weight: 600; }
+.cc-nh .i { width: 13px; height: 13px; }
+.cc-nt { font: 13.5px/1.5 var(--serif); overflow-wrap: anywhere; }
+.cc-nt.clamp { display: -webkit-box; -webkit-line-clamp: 6; -webkit-box-orient: vertical; overflow: hidden; }
+.cc-nt.open { max-height: min(240px, 40vh); overflow: auto; overscroll-behavior: contain; }
+.cc-nn { margin-right: 3px; font: 600 11px var(--serif); color: var(--muted); }
+.cc-nt mark { background: none; color: inherit; border-bottom: 2px solid color-mix(in srgb, var(--accent) 55%, transparent); }
+.cc-work { border-top: 1px solid var(--line); background: color-mix(in srgb, var(--bg) 55%, var(--panel)); }
+.cc-work .cc-acts { border-top: 0; padding-top: 0; }
+.cc-work .cc-t { font-size: 14.5px; }
+.cc-work .cc-abs { -webkit-line-clamp: 2; }
 @media (prefers-reduced-motion: reduce) { .cc-spin, .cc-card { animation: none; } }
 
 /* Share pages (reader.js, openSharePages): the range, its picks, Marks,
