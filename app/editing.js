@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/editing.js'] = '2026-12-20.01';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/editing.js'] = '2026-12-21.01';
 /* ------------------------------------------------------------ add and edit */
 const TYPE_FIELDS = {
   article: ['journal', 'volume', 'number', 'pages'],
@@ -127,6 +127,78 @@ function keywordEditor(list) {
     // (Suggested ones: see keywords.js.)
     `<div class="kw-sugs" id="kwSugs" hidden></div></div>`;
 }
+/* Groups, chosen as keywords are: a chip for each it's in, and a box that
+   suggests your groups as you type, or makes a new one (made when the
+   sheet is saved, not before). For the library's Add and Edit, and for
+   Reviews' Add. names: the groups there are; quiet: ones not suggested. */
+const GRP_BOXES = new WeakMap();
+const grpChip = (name, isNew) => `<span class="kw-chip grp-pick${isNew ? ' new' : ''}" data-grp="${esc(name)}"${isNew ? ' title="A new group, made when you save"' : ''}>${esc(name)}${isNew ? '<i>new</i>' : ''}<button type="button" aria-label="Take it out of ${esc(name)}">\u00d7</button></span>`;
+// (ids: the box's and its input's, as attributes.)
+const groupEditor = (boxId, inputId) => `<div class="kw-edit grp-edit" ${boxId}><input ${inputId} maxlength="120" placeholder="Add to a group, or name a new one" aria-label="Groups" autocomplete="off" autocapitalize="off" spellcheck="false"></div>`;
+const grpHave = box => [...box.querySelectorAll('.grp-pick')].map(c => c.dataset.grp);
+function grpAdd(box, v) {
+  v = String(v || '').trim();
+  const input = box.querySelector('input'), names = GRP_BOXES.get(box).names(), low = v.toLowerCase();
+  // (An existing one however its capitals are typed.)
+  const name = names.includes(v) ? v : names.find(n => n.toLowerCase() === low) || v;
+  if (name && !grpHave(box).some(n => n === name || (!names.includes(n) && n.toLowerCase() === low))) input.insertAdjacentHTML('beforebegin', grpChip(name, !names.includes(name)));
+  input.value = '';
+  kwSuggHide(input);
+}
+function grpSet(box, list) {
+  box.querySelectorAll('.grp-pick').forEach(c => c.remove());
+  list.forEach(n => grpAdd(box, n));
+}
+// The groups chosen (one typed but not entered, too).
+function grpList(box) {
+  if (box.querySelector('input').value.trim()) grpAdd(box, box.querySelector('input').value);
+  return grpHave(box);
+}
+function grpSuggest(box) {
+  const input = box.querySelector('input'), o = GRP_BOXES.get(box), typed = input.value.trim(), q = typed.toLowerCase(), have = grpHave(box);
+  let list = box.querySelector('.kw-sugg');
+  if (!list) { list = document.createElement('div'); list.className = 'kw-sugg'; list.setAttribute('role', 'listbox'); box.appendChild(list); }
+  const all = o.names(), hits = all.filter(n => !have.includes(n) && !o.quiet().includes(n) && n.toLowerCase().includes(q));
+  if (q) hits.sort((a, b) => a.toLowerCase().indexOf(q) > 0 ? (b.toLowerCase().indexOf(q) > 0 ? 0 : 1) : b.toLowerCase().indexOf(q) > 0 ? -1 : 0);
+  const fresh = typed && !all.concat(have).some(n => n.toLowerCase() === q);
+  list.innerHTML = hits.map(n => `<button type="button" role="option" data-grp-add="${esc(n)}">${esc(n)}</button>`).join('') +
+    (fresh ? `<button type="button" role="option" class="grp-new" data-grp-add="${esc(typed)}">${ICON.plus}<span>New group \u201c${esc(typed)}\u201d</span></button>` : '');
+  list.hidden = !list.children.length;
+}
+function grpWire(box, list, names, quiet) {
+  GRP_BOXES.set(box, { names, quiet: quiet || (() => []) });
+  const input = box.querySelector('input');
+  grpSet(box, list);
+  input.addEventListener('focus', () => grpSuggest(box));
+  input.addEventListener('input', () => grpSuggest(box));
+  input.addEventListener('blur', () => setTimeout(() => { if (document.activeElement !== input) kwSuggHide(input); }, 250));
+  input.addEventListener('keydown', ev => {
+    if (kwSuggKey(ev)) return;
+    if (ev.key === 'Enter') {
+      ev.preventDefault();
+      const on = box.querySelector('.kw-sugg:not([hidden]) .on');
+      grpAdd(box, on ? on.dataset.grpAdd : input.value);
+      grpSuggest(box);
+    } else if (ev.key === 'Backspace' && !input.value) {
+      const chips = box.querySelectorAll('.grp-pick');
+      if (chips.length) { chips[chips.length - 1].remove(); grpSuggest(box); }
+    }
+  });
+  // (Pressed, the input keeps the focus, and the keyboard stays up.)
+  box.addEventListener('mousedown', ev => { if (ev.target.closest('[data-grp-add]')) ev.preventDefault(); });
+  box.addEventListener('click', ev => {
+    const p = ev.target.closest('[data-grp-add]'), x = ev.target.closest('.grp-pick button');
+    // (The list stays, to choose several; a click elsewhere or Esc closes it.)
+    if (p) { grpAdd(box, p.dataset.grpAdd); input.focus(); grpSuggest(box); } else if (x) x.parentElement.remove(); else if (ev.target === box) input.focus();
+  });
+}
+// The library's: its static groups. (In Add, not the reading list, which
+// has its own tick there.)
+const groupField = () => `<div class="fld"><label for="grpInput">Groups</label>${groupEditor('id="grpEdit"', 'id="grpInput"')}</div>`;
+const libGroupNames = () => GROUPS.map(g => g.name);
+// (A new group's name that would unbalance the .bib's braces: said, not saved.)
+const badGroupName = list => list.find(n => !libGroupNames().includes(n) && !balanced(n));
+const BAD_GROUP = n => 'The group name \u201c' + n + '\u201d has unbalanced braces { }. Take it out and name it again.';
 /* Keyword suggestions, under a box for adding keywords: the library's
    keywords that contain what's typed, those that start with it first.
    (Safari's own list, for an <input list=...>, came up blank.) */
@@ -358,14 +430,11 @@ function openEdit(e) {
   h += `<div class="fld"><label for="editType">Type</label><select id="editType">${typeOptions(e.t)}</select></div>`;
   h += `<div class="fields-grid" id="editFields">${editFieldsHtml(e, e.t, null)}</div>`;
   h += keywordEditor(splitKw(rawOf(e, 'keywords')));
-  if (!e.ib && GROUPS.length) {
-    h += `<fieldset class="fld grp-fieldset"><legend>Static groups</legend><div class="grp-checks">` +
-      GROUPS.map(g => `<label class="check"><input type="checkbox" data-group="${esc(g.name)}"${(e.groups || []).indexOf(g.name) >= 0 ? ' checked' : ''}> ${esc(g.name)}</label>`).join('') +
-      `</div></fieldset>`;
-  }
+  if (!e.ib) h += groupField();
   // (A panel over the library, like Add; a phone's fills the screen.)
   showSheet(h, 'Save');
   $('#sheet').classList.add('head-mode', 'compact');
+  if (!e.ib) grpWire($('#grpEdit'), e.groups || [], libGroupNames);
   // (Authors saved as a list in prose: offered as BibTeX has them, to save.)
   $('#sheetBody').querySelectorAll('[data-field="author"], [data-field="editor"]').forEach(el => namesTidy(el, true));
   // (From the reader: in its sidebar, beside the paper; not on a phone.)
@@ -456,6 +525,8 @@ function openAdd(pdf, inbox) {
     `</div><div class="ts-list" id="tsList" hidden></div></div>` +
     `<div class="fld"><label for="addType">Type</label><select id="addType">${TYPE_CHOICES.map(([v, l]) => `<option value="${v}">${l}</option>`).join('')}</select></div>` +
     `<div class="fields-grid" id="addFields"></div>` + keywordEditor([]) +
+    // (Not for the Inbox: its works aren't in the library, to be grouped.)
+    (inbox ? '' : groupField()) +
     `<div class="fld"><label for="addPdf">PDF <span class="opt">(optional)</span></label><div class="add-pdf-row"><input type="file" id="addPdf" accept="application/pdf,.pdf" hidden><label class="btn add-pdf-pick" for="addPdf" tabindex="0" role="button"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3.5h7l4 4V20a.5.5 0 0 1-.5.5h-11A.5.5 0 0 1 6 20V4"/><path d="M14 3.5v4h4"/></svg><span>Choose PDF\u2026</span></label>` +
     // (Its free copy, or the article through your library: see findpdf.js.)
     `<details class="menu" id="addFind"><summary class="btn" title="Its free copy, or the article through your library">${FIND_ICON}<span>Find PDF</span>${ICON.chev}</summary><div class="menu-list" role="menu" id="addFindList"></div></details></div>` +
@@ -464,6 +535,7 @@ function openAdd(pdf, inbox) {
   showSheet(h, save);
   $('#sheet').classList.add('head-mode', 'compact', 'pop');
   renderAddFields({});
+  if (!inbox) grpWire($('#grpEdit'), [], libGroupNames, () => { const g = readingGroup(); return g ? [g.name] : []; });
   // (A PDF chosen here is read for its DOI or ISBN too, as one dropped is.)
   $('#sheetBody .add-pdf-pick').addEventListener('keydown', ev => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); $('#addPdf').click(); } });
   $('#addPdf').addEventListener('change', ev => { const f = ev.target.files[0]; if (f && sheet && f !== sheet.pdf) setAddPdf(f); });
@@ -793,11 +865,19 @@ document.addEventListener('visibilitychange', () => { if (document.hidden && REB
 
 function applyLocal(e, set, add, remove) {
   setFields(e, set);
-  (DATA.groups || []).forEach(g => {
-    if (add.indexOf(g.name) >= 0 && g.keys.indexOf(e.k) < 0) g.keys.push(e.k);
-    if (remove.indexOf(g.name) >= 0) g.keys = g.keys.filter(k => k !== e.k);
-  });
+  regroup(DATA, e.k, add, remove);
   init(DATA, true);
+}
+// A publication put into static groups (new ones made) and out of others,
+// in the library as it's shown.
+function regroup(data, key, add, remove) {
+  const groups = data.groups = data.groups || [];
+  add.forEach(name => {
+    let g = groups.find(x => x.name === name);
+    if (!g) groups.push(g = { name, keys: [] });
+    if (g.keys.indexOf(key) < 0) g.keys.push(key);
+  });
+  groups.forEach(g => { if (remove.indexOf(g.name) >= 0) g.keys = g.keys.filter(k => k !== key); });
 }
 
 // A new static group, named right in the sidebar: the + opens a name box
@@ -877,12 +957,10 @@ async function saveEdit() {
   if (rating !== oldRating) set.rating = rating || e.f.rating != null ? String(rating) : '';
   const read = $('#readBox').checked;
   if (read !== (e.f.read === '1')) set.read = read ? '1' : '0';
-  const add = [], remove = [];
-  $('#sheetBody').querySelectorAll('[data-group]').forEach(cb => {
-    const was = (e.groups || []).indexOf(cb.dataset.group) >= 0;
-    if (cb.checked && !was) add.push(cb.dataset.group);
-    if (!cb.checked && was) remove.push(cb.dataset.group);
-  });
+  const inGroups = e.groups || [], groups = $('#grpEdit') ? grpList($('#grpEdit')) : inGroups;
+  const add = groups.filter(n => !inGroups.includes(n)), remove = inGroups.filter(n => !groups.includes(n));
+  const badG = badGroupName(add);
+  if (badG) { sheetMsg(BAD_GROUP(badG), true); return; }
   const keyBox = $('#editKey'), newKey = keyBox && !keyBox.disabled ? keyBox.value.trim() : e.k, rename = newKey !== e.k;
   const type = $('#editType') ? $('#editType').value : e.t, retype = type !== e.t ? type : null;
   if (!Object.keys(set).length && !add.length && !remove.length && !rename && !retype) { closeSheet(); toast('No changes to save', 1800); return; }
@@ -895,7 +973,7 @@ async function saveEdit() {
   if (bad) { sheetMsg('The ' + (FIELD_LABELS[bad] || bad) + ' field has unbalanced braces { }. Check it and try again.', true); return; }
   // The panel closes, and the save goes on with a bar to say so; if it
   // fails, Try again opens the panel again as you left it.
-  const snap = { vals, kws, rating, read, groups: [...$('#sheetBody').querySelectorAll('[data-group]')].filter(cb => cb.checked).map(cb => cb.dataset.group), key: newKey, type };
+  const snap = { vals, kws, rating, read, groups, key: newKey, type };
   const name = '\u201c' + shortTitle(vals.title || e.f.title || e.k) + '\u201d';
   closeSheet();
   SAVING.add(e.k);
@@ -940,7 +1018,7 @@ function reopenEdit(e, snap, why) {
   $('#starsEdit').dataset.rating = snap.rating;
   $('#starsEdit').innerHTML = starButtons(snap.rating);
   $('#readBox').checked = snap.read;
-  body.querySelectorAll('[data-group]').forEach(cb => { cb.checked = snap.groups.includes(cb.dataset.group); });
+  if ($('#grpEdit')) grpSet($('#grpEdit'), snap.groups);
   if ($('#editKey') && !$('#editKey').disabled) $('#editKey').value = snap.key;
   sheetMsg(why, true);
 }
@@ -950,9 +1028,9 @@ function reopenEdit(e, snap, why) {
 // (type: a new type for it, @book for @article, say.)
 async function writeEdit(e, set, add, remove, before, type) {
   if (set.month) set.month = tidyMonth(set.month);
-  const now = bibdeskTime();
+  const now = bibdeskTime(), create = add.filter(n => !libGroupNames().includes(n));
   const res = await callServer('saveEntry', Object.assign({
-    where: e.ib ? 'inbox' : 'main', key: e.k, set, groups: { add, remove },
+    where: e.ib ? 'inbox' : 'main', key: e.k, set, groups: Object.assign({ add, remove }, create.length ? { create } : {}),
     expectStamp: e.ib ? null : Math.max(typeof DATA.built === 'number' ? DATA.built : 0, lastBibStamp),
     expectHash: e.h || null,
     expectGroupsHash: add.length || remove.length ? DATA.gh || null : null,
@@ -1032,6 +1110,8 @@ async function saveAdd() {
   if (sheet.toInbox) { saveAddInbox(type, vals); return; }
   const bad = Object.keys(vals).find(n => !balanced(vals[n]));
   if (bad) { sheetMsg('The ' + (FIELD_LABELS[bad] || bad) + ' field has unbalanced braces { }. Check it and try again.', true); return; }
+  const groups = $('#grpEdit') ? grpList($('#grpEdit')) : [], badG = badGroupName(groups);
+  if (badG) { sheetMsg(BAD_GROUP(badG), true); return; }
   let key = makeCiteKey(vals);
   let pdf = $('#addPdf').files[0] || sheet.pdf;
   // (From the Inbox: its PDF there, unless another was chosen.)
@@ -1049,7 +1129,7 @@ async function saveAdd() {
   if (pdf && isOffline()) { sheetMsg('Adding a publication with its PDF needs a connection. Add it without the PDF now, and attach the PDF when you\u2019re back online.', true); return; }
   // The panel closes, and the adding goes on with a bar to say so; if it
   // fails, Try again opens the panel again as you left it.
-  const snap = { type, vals: Object.assign({}, vals), pdf, toRead, dup: sheet.dupWarned, inboxId, inboxPdf: sheet.inboxPdf }, name = '\u201c' + shortTitle(vals.title) + '\u201d';
+  const snap = { type, vals: Object.assign({}, vals), groups, pdf, toRead, dup: sheet.dupWarned, inboxId, inboxPdf: sheet.inboxPdf }, name = '\u201c' + shortTitle(vals.title) + '\u201d';
   closeSheet();
   try {
     let upload = inboxPdf ? { id: inboxPdf.id } : null, pdfName = null;
@@ -1062,12 +1142,14 @@ async function saveAdd() {
     toast('Adding ' + name + '\u2026', 0, null, true);
     // (Its cite key made in its turn, after any added before it.)
     const now = bibdeskTime();
-    const res = await inTurn(() => { key = makeCiteKey(vals); return callServer('addToMain', { type, key, fields: vals, uploadId: upload && upload.id, prefix: papersPrefix(), avoid: unseenFolders(), now, backupName: fileTime() }); });
+    const res = await inTurn(() => { key = makeCiteKey(vals); return callServer('addToMain', { type, key, fields: vals, groups, uploadId: upload && upload.id, prefix: papersPrefix(), avoid: unseenFolders(), now, backupName: fileTime() }); });
     const e = newEntry(type, key, vals, now, false);
     e.h = res.hash;
     if (res && res.queued) e.offline = true;
     if (res.file) e.files = [res.file];
     DATA.entries.push(e);
+    regroup(DATA, key, groups, []);
+    if (res.gh) DATA.gh = res.gh;
     init(DATA, true);
     toast('', 1);
     // (Shown, unless you've gone on to something else meanwhile.)
@@ -1118,6 +1200,7 @@ function reopenAdd(snap, why) {
   Object.keys(f).forEach(n => { if (!shown.has(n)) sheet.extra[n] = f[n]; });
   if (f.crossref && BYKEY.has(f.crossref)) { sheet.chapterOf = f.crossref; delete sheet.extra.crossref; }
   kws.forEach(addKeyword);
+  if ($('#grpEdit')) grpSet($('#grpEdit'), snap.groups || []);
   $('#addRL').checked = snap.toRead;
   sheet.dupWarned = snap.dup;
   if (snap.inboxId) { sheet.inboxId = snap.inboxId; sheet.inboxPdf = snap.inboxPdf; ibAddPdfNote(); }
@@ -1334,6 +1417,7 @@ function overlayOffline(data) {
       const e = newEntry(r.type, r.key, r.fields || {}, r.now, x.name === 'addToInbox');
       e.offline = true;
       data.entries.push(e);
+      if (x.name === 'addToMain') regroup(data, r.key, r.groups || [], []);
       (x.name === 'addToInbox' ? inbox : main).set(r.key, e);
       return;
     }
@@ -1354,11 +1438,7 @@ function overlayOffline(data) {
     if (!e) return;
     e.offline = true;
     setFields(e, Object.assign({}, r.set || {}, r.modified ? { 'date-modified': r.modified } : {}));
-    const add = (r.groups && r.groups.add) || [], remove = (r.groups && r.groups.remove) || [];
-    (data.groups || []).forEach(g => {
-      if (add.indexOf(g.name) >= 0 && g.keys.indexOf(e.k) < 0) g.keys.push(e.k);
-      if (remove.indexOf(g.name) >= 0) g.keys = g.keys.filter(k => k !== e.k);
-    });
+    regroup(data, e.k, (r.groups && r.groups.add) || [], (r.groups && r.groups.remove) || []);
   });
 }
 // The cloud in the toolbars: offline (struck through), or changes kept

@@ -412,7 +412,6 @@ svg.i { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor;
 .sheet.in-side.compact .fld > label, .sheet.in-side.compact .fld > .lbl { padding-top: 4px; }
 .sheet.in-side.compact #sheetBody > .check { margin-left: 0; }
 .sheet.in-side.compact .fld > .kw-sugs, .sheet.in-side.compact .fld > .add-pdf-name { grid-column: auto; }
-.sheet.in-side.compact .grp-checks { grid-template-columns: minmax(0, 1fr); }
 /* On a desktop, Edit fills the details pane under the list instead. */
 .sheet-note { font-size: 13px; }
 /* Adding and editing: the title between Cancel and Add (or Save), in a row
@@ -464,14 +463,7 @@ svg.i { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor;
 .sheet.compact .sheet-head .btn, .sheet.compact .sheet-head .tb-btn { height: 32px; min-height: 32px; }
 .sheet.compact .rate-row { margin-top: 2px; }
 .sheet.compact .grp-fieldset legend { margin-top: 4px; font-size: 12.5px; color: var(--muted); }
-.sheet.compact .grp-checks { gap: 4px 16px; }
-/* Static groups in Edit: across the whole panel, in as many columns as fit
-   (the compact form's two columns, name and box, would squeeze them into
-   one). */
 .sheet.compact .grp-fieldset { display: block; }
-.sheet.compact .grp-checks { grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); }
-.sheet.compact .grp-checks .check { font-size: 13.5px; align-items: flex-start; }
-.sheet.compact .grp-checks .check input { margin-top: 2px; flex: none; }
 .sheet.compact .setup-card .sheet-head h2 { font-size: 20px; }
 /* Adding, on an iPad or a computer: a panel over the library (a phone's
    screen is too small for one; there it fills the screen). */
@@ -681,6 +673,14 @@ svg.i { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor;
 .kw-add-input { height: 24px; width: 200px; max-width: 70vw; border: 1px solid var(--accent); border-radius: 999px; padding: 0 10px; font: inherit; font-size: 12.5px; background: var(--bg); color: var(--text); outline: none; }
 .kw-sugg { position: absolute; z-index: 30; top: calc(100% + 4px); left: 0; min-width: 220px; max-width: min(420px, 90vw); max-height: 264px; overflow-y: auto; padding: 4px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); box-shadow: var(--shadow); display: grid; }
 .kw-sugg[hidden] { display: none; }
+/* Groups, chosen as keywords are; the list opens upward (they're low in
+   their sheets). A new one: dashed, till it's saved. */
+.grp-edit .kw-sugg { top: auto; bottom: calc(100% + 4px); min-width: min(220px, 100%); max-width: 100%; max-height: 220px; }
+.grp-edit .kw-chip { max-width: 100%; box-sizing: border-box; overflow-wrap: anywhere; }
+.kw-chip.grp-pick.new { padding-block: 1px; border: 1px dashed var(--accent); }
+.kw-chip.grp-pick i { margin-left: 6px; color: var(--muted); font-size: 11.5px; }
+.kw-sugg .grp-new { display: flex; align-items: center; gap: 6px; color: var(--accent); }
+.kw-sugg .grp-new .i { width: 14px; height: 14px; flex: none; }
 /* Suggested keywords (keywords.js): under the keywords, in Add, Edit and the details; a new one dashed. */
 .kw-sugs { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px; }
 .kw-sugs[hidden] { display: none; }
@@ -736,7 +736,6 @@ svg.i { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor;
 .rate .lbl { font-weight: 600; font-size: 13.5px; }
 .rate-row .check { padding-bottom: 0; }
 .grp-fieldset { border: 0; padding: 0; margin: 0; }
-.grp-checks { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px 16px; margin-top: 6px; }
 .doi-row { display: flex; gap: 8px; }
 .doi-row input { flex: 1; min-width: 0; }
 .doi-row .photo-go { padding: 0 9px; }
@@ -3150,6 +3149,8 @@ a.ms-ib { text-decoration: none; }
 .ts-note.busy::before { content: ""; display: inline-block; width: 10px; height: 10px; margin-right: 6px; vertical-align: -1px; border: 2px solid var(--line); border-top-color: var(--accent); border-radius: 50%; animation: ts-spin .8s linear infinite; }
 @keyframes ts-spin { to { transform: rotate(360deg); } }
 .add-pdf-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
+/* (Choose PDF is a <label>: without a label's margin and weight.) */
+.setup-card .add-pdf-row .add-pdf-pick { margin: 0; font-weight: 500; }
 .add-pdf-row input[type="file"] { min-width: 0; flex: 1 1 200px; }
 .add-pdf-row .menu > summary.btn, .add-pdf-row .add-pdf-pick { min-height: 32px; height: 32px; padding: 0 12px; font-size: 13.5px; cursor: pointer; }
 .menu-list .menu-note { margin: 0; padding: 8px 10px; max-width: 260px; font-size: 13px; color: var(--muted); }
@@ -4083,6 +4084,10 @@ button.rel-title, a.rel-title { cursor: pointer; }
 .rv-add .rv-pair label { color: var(--muted); font-size: 12.5px; }
 .rv-add .rv-pair .rv-round { width: 64px; flex: none; }
 @media (pointer: coarse) { .rv-add-row input, .rv-add-row select { min-height: 44px; } }
+.rv-add .kw-edit { min-height: 34px; box-sizing: border-box; padding: 2px 4px; background: var(--bg); }
+.rv-add .kw-edit:focus-within { border-color: var(--accent); }
+.rv-add .kw-edit input { flex: 1 1 140px; width: auto; min-width: 0; min-height: 28px; padding: 0 4px; border: 0; background: none; outline: none; color: var(--text); font: 13.5px var(--ui); }
+@media (pointer: coarse) { .rv-add .kw-edit input { min-height: 36px; font-size: 16px; } }
 
 /* ---- Reviews, as the library (UX review, 2026-12-09) ---- */
 /* A draft in the reader: no Citation or Related. */

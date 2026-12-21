@@ -19,7 +19,7 @@
  */
 (function (root) {
   'use strict';
-  if (root.document) (root.LIBLANDE_PARTS = root.LIBLANDE_PARTS || {}).edits = '2026-12-20.01';
+  if (root.document) (root.LIBLANDE_PARTS = root.LIBLANDE_PARTS || {}).edits = '2026-12-21.01';
   const READING_FILE = 'reading-list.json',
     INBOX_FOLDER = 'Inbox', INBOX_FILE = 'LibLande inbox.bib', BACKUP_FOLDER = 'Backups';
   const READING_GROUP = '★ Reading List';
@@ -69,6 +69,16 @@
     return before;
   }
 
+  // (A new group, named with a publication's changes: as createGroup's are,
+  // and with its braces balanced, or it would unbalance the .bib's.)
+  function newGroup(text, name) {
+    if (!name || name.length > 120 || /[\r\n]/.test(name)) throw new Error('Give the group a name: one line, up to 120 characters.');
+    let depth = 0;
+    for (const c of name) { if (c === '{') depth++; else if (c === '}' && --depth < 0) break; }
+    if (depth) throw new Error('The group name “' + name + '” has unbalanced braces { }.');
+    return ensureStaticGroup_(text, name);
+  }
+
   const core = {
     hashOf,
     hasKey: (text, key) => parseBib_(text)[0].some(e => e[1] === key),
@@ -82,6 +92,8 @@
       if (Object.keys(set).length || changingGroups || retype) set['date-modified'] = req.modified;
       let edited = Object.keys(set).length ? editEntry_(text, req.key, set) : text;
       if (retype) edited = setEntryType_(edited, req.key, req.type);
+      // (groups.create: those of groups.add that are new.)
+      if (req.groups) (req.groups.create || []).forEach(name => { edited = newGroup(edited, name); });
       if (req.groups) edited = editGroups_(edited, req.key, req.groups.add || [], req.groups.remove || []);
       // (Already there exactly, groups too (to its date-modified): made
       // before, its answer lost, and sent again.)
@@ -163,14 +175,19 @@
       const e = parseBib_(text)[0].find(x => x[1] === key);
       return !!(e && added && e[2]['date-added'] === added && String(e[2].title || '') === String(title || ''));
     },
-    addToMain(text, type, key, fields) {
+    // (groups: static groups it goes in, those there aren't yet made.)
+    addToMain(text, type, key, fields, groups) {
       const before = parseBib_(text)[0];
-      const next = appendEntry_(text, bibEntryText_(type, key, fields));
-      const after = parseBib_(next)[0];
+      let next = appendEntry_(text, bibEntryText_(type, key, fields));
+      (groups || []).forEach(name => { next = editGroups_(newGroup(next, name), key, [name], []); });
+      const parsed = parseBib_(next), after = parsed[0];
       if (after.length !== before.length + 1 || !after.some(e => e[1] === key)) {
         throw new Error('The new entry didn’t come out right, so Linden didn’t save it.');
       }
-      return { text: next, hash: hashOf(next, key) };
+      if (!groups || !groups.length) return { text: next, hash: hashOf(next, key) };
+      const made = staticGroups_(parsed[1]), bad = groups.find(name => !made.some(g => g.name === name && g.keys.indexOf(key) >= 0));
+      if (bad) throw new Error('The group “' + bad + '” didn’t come out as expected, so Linden didn’t save it.');
+      return { text: next, hash: hashOf(next, key), gh: groupsHashOf(parsed) };
     },
     // Several entries' fields at once (updates from Crossref, say), in one
     // save: each checked against its fingerprint and edited, then the whole
@@ -719,14 +736,14 @@
         filed = req.uploadId ? await filePdf(m, req.uploadId, fields, req.prefix, req.avoid) : null;
         try {
           if (filed) fields['bdsk-file-1'] = bdskValue(filed.relPath);
-          return Object.assign(await run('addToMain', text, req.type, req.key, fields), { undo: filed ? filed.undo : null });
+          return Object.assign(await run('addToMain', text, req.type, req.key, fields, req.groups || []), { undo: filed ? filed.undo : null });
         } catch (e) {
           if (filed) await filed.undo();
           throw e;
         }
       }, req.backupName);
       if (filed) noteFiled(filed);
-      return { key: req.key, hash: out.hash, file: filed && filed.info, already: !!out.already };
+      return { key: req.key, hash: out.hash, gh: out.gh || null, file: filed && filed.info, already: !!out.already };
     });
 
     // Link an uploaded PDF to a publication in the main .bib (as Code.gs's

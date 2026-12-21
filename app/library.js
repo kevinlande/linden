@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/library.js'] = '2026-12-20.01';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/library.js'] = '2026-12-21.01';
 const $ = s => document.querySelector(s);
 // The version, as the page gives it (index.html, the loading screen): the
 // one place the app's scripts take it from.
@@ -1035,8 +1035,11 @@ function markDrop(t) {
       : (t.e.inbox && t.e.files ? 'Replace its PDF in your Inbox' : 'Attach to \u201c' + (t.e.f.title || t.e.k) + '\u201d');
   }
 }
+// (Taken already by the place it's over (Reviews' list, its Add): left to
+// it. Marked "none" here, the browser would refuse the drop.)
 document.addEventListener('dragover', ev => {
   if (!hasFiles(ev)) return;
+  if (ev.defaultPrevented) { markDrop(null); return; }
   ev.preventDefault();
   const t = dropTarget(ev);
   ev.dataTransfer.dropEffect = t ? 'copy' : 'none';
@@ -1045,6 +1048,7 @@ document.addEventListener('dragover', ev => {
 document.addEventListener('dragleave', ev => { if (!ev.relatedTarget) markDrop(null); });
 document.addEventListener('drop', ev => {
   if (!hasFiles(ev)) return;
+  if (ev.defaultPrevented) { markDrop(null); return; }
   ev.preventDefault();
   const t = dropTarget(ev);
   markDrop(null);

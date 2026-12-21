@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reviews.js'] = '2026-12-20.01';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reviews.js'] = '2026-12-21.01';
 /* ------------------------------------------------------------ Reviews */
 // See docs/reviews-plan.md. A third side of the switch (Reader | Library
 // | Reviews), there when Settings > Reviews is on. Each draft is kept in
@@ -1674,9 +1674,12 @@ function rvWhereTo(el) {
 function rvGroupByName(x, name) {
   name = String(name || '').trim();
   if (!name || !x) return;
-  let g = rvGroups().find(y => y.name.toLowerCase() === name.toLowerCase());
+  rvToGroup(RV.items[x.id] || x, rvGroupNamed(name).id, true);
+}
+function rvGroupNamed(name) {
+  let g = rvGroups().find(y => y.name === name) || rvGroups().find(y => y.name.toLowerCase() === name.toLowerCase());
   if (!g) { g = { id: rvId(), name, order: rvGroups().length }; rvPut(g, 'groups'); }
-  rvToGroup(RV.items[x.id] || x, g.id, true);
+  return g;
 }
 
 /* ---- tabs */
@@ -1803,6 +1806,13 @@ function rvAddFile(file) {
   if (RVA.wrap && RVA.wrap.isConnected) { rvAddSetFile(file); return; }
   rvAddSheet(file);
 }
+// PDFs dropped on the list, or on Add: the first of them.
+function rvDropFiles(ev) {
+  const all = [...ev.dataTransfer.files], f = all.find(isPdf) || all[0];
+  if (!f) return;
+  if (all.length > 1 && isPdf(f)) toast('Using ' + f.name + ' (drop one PDF at a time).', 3000);
+  rvAddFile(f);
+}
 const rvTitleOf = name => String(name || '').replace(/\.pdf$/i, '').replace(/[_]+/g, ' ').trim();
 // after: the line's latest, for New round (or version): filled in from it,
 // with the next number, and joined to it.
@@ -1810,7 +1820,7 @@ const rvTitleOf = name => String(name || '').replace(/\.pdf$/i, '').replace(/[_]
 function rvAddSheet(file, after, edit, focus) {
   rvAddClose();
   const v = RV.view, kind = edit ? edit.kind : after ? after.kind : RV_KINDS[v] ? v : store.get('rvLastKind', 'peer');
-  const g0 = after ? ((after.groups || [])[0] || '') : v.startsWith('g:') ? v.slice(2) : '';
+  const in0 = after ? after.groups || [] : v.startsWith('g:') ? [v.slice(2)] : [];
   const word = after ? rvStepWord(after.kind) : '', next = after ? String((parseInt(rvStepNo(after), 10) || rvLineOf(after).length) + 1) : '';
   const wrap = document.createElement('div');
   wrap.className = 'rv-add-wrap';
@@ -1824,7 +1834,8 @@ function rvAddSheet(file, after, edit, focus) {
     '<label class="rv-add-row"><span>Due</span><input type="date" name="due"></label>' +
     (edit ? '<label class="rv-add-row rv-add-j"><span class="rv-add-dl">Decision</span><select name="decision"></select></label>' : '') +
     '<label class="rv-add-row rv-add-abs"><span>Abstract</span><textarea name="abstract" rows="4" placeholder="Optional"></textarea></label>' +
-    (edit ? '' : '<label class="rv-add-row"><span>Group</span><select name="group"><option value="">None</option>' + rvGroups().map(g => '<option value="' + esc(g.id) + '"' + (g.id === g0 ? ' selected' : '') + '>' + esc(g.name) + '</option>').join('') + '</select></label>') +
+    // (Not a <label>: a click on it would press the first chip's x.)
+    (edit ? '' : '<div class="rv-add-row"><span>Groups</span>' + groupEditor('id="rvAddGroups"', 'id="rvAddGroup"') + '</div>') +
     (after ? '<p class="rv-add-line">Joined to \u201c' + esc(after.title || 'Untitled draft') + '\u201d as ' + word + ' ' + esc(next) + '. Its notes and report start empty; ' + word + ' ' + esc(rvStepNo(after)) + '\u2019s stay with it.</p>' : '') +
     '</form>';
   document.body.appendChild(wrap);
@@ -1856,7 +1867,10 @@ function rvAddSheet(file, after, edit, focus) {
     form.ms.value = after.ms || '';
     form.round.value = next;
   }
-  if (!edit) rvAddSetFile(file);
+  if (!edit) {
+    rvAddSetFile(file);
+    grpWire(form.querySelector('#rvAddGroups'), rvGroups().filter(g => in0.includes(g.id)).map(g => g.name), () => rvGroups().map(g => g.name));
+  }
   form.addEventListener('submit', async ev => {
     ev.preventDefault();
     const title = form.title.value.trim();
@@ -1878,9 +1892,8 @@ function rvAddSheet(file, after, edit, focus) {
     }
     store.set('rvLastKind', form.kind.value);
     const f = RVA.file, to = RVA.after && RV.items[RVA.after];
+    const groups = grpList(form.querySelector('#rvAddGroups')).map(n => rvGroupNamed(n).id);
     rvAddClose();
-    const groups = to ? (to.groups || []).slice() : form.group.value ? [form.group.value] : [];
-    if (to && form.group.value && !groups.includes(form.group.value)) groups.push(form.group.value);
     rvAddMake({ kind: form.kind.value, title, name: form.name.value.trim(), ms: form.ms.value.trim(), round: form.round.value.trim(), due: form.due.value, abstract: form.abstract.value.trim(), groups }, f, to);
   });
   wrap.addEventListener('click', ev => {
@@ -1889,14 +1902,19 @@ function rvAddSheet(file, after, edit, focus) {
     if (ev.target.closest('[data-rva-drive]')) rvFromDrive();
   });
   wrap.addEventListener('keydown', ev => { if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); rvAddClose(); } });
-  form.addEventListener('dragover', ev => { if (hasFiles(ev)) { ev.preventDefault(); form.classList.add('rv-drop'); } });
-  form.addEventListener('dragleave', ev => { if (!form.contains(ev.relatedTarget)) form.classList.remove('rv-drop'); });
-  form.addEventListener('drop', ev => {
-    ev.preventDefault();
-    form.classList.remove('rv-drop');
-    const f = ev.dataTransfer.files && ev.dataTransfer.files[0];
-    if (f) rvAddFile(f);
-  });
+  // (A PDF dropped anywhere while Add is open is its PDF. Edit takes none.)
+  if (!edit) {
+    const over = ev => { if (hasFiles(ev)) { ev.preventDefault(); ev.dataTransfer.dropEffect = 'copy'; form.classList.add('rv-drop'); } };
+    wrap.addEventListener('dragenter', over);
+    wrap.addEventListener('dragover', over);
+    wrap.addEventListener('dragleave', ev => { if (!wrap.contains(ev.relatedTarget)) form.classList.remove('rv-drop'); });
+    wrap.addEventListener('drop', ev => {
+      form.classList.remove('rv-drop');
+      if (!hasFiles(ev)) return;
+      ev.preventDefault();
+      rvDropFiles(ev);
+    });
+  }
   (edit ? (focus && form[focus]) || form.title : after ? form.due : form.title.value ? form.name : form.title).focus();
 }
 // (The PDF chosen: its name, and its title from the file, or from the PDF
@@ -2840,7 +2858,7 @@ document.addEventListener('focusout', ev => { const inp = ev.target.closest && e
     return true;
   };
   list.addEventListener('dragenter', over);
-  list.addEventListener('dragover', ev => { if (over(ev)) return; if (hasFile(ev)) { ev.preventDefault(); list.classList.add('rv-drop'); } });
+  list.addEventListener('dragover', ev => { if (over(ev)) return; if (hasFile(ev)) { ev.preventDefault(); ev.dataTransfer.dropEffect = 'copy'; list.classList.add('rv-drop'); } });
   list.addEventListener('dragleave', ev => { if (!list.contains(ev.relatedTarget)) { list.classList.remove('rv-drop'); rvJoinMark(null); } });
   list.addEventListener('drop', ev => {
     list.classList.remove('rv-drop');
@@ -2853,7 +2871,7 @@ document.addEventListener('focusout', ev => { const inp = ev.target.closest && e
     }
     if (!hasFile(ev)) return;
     ev.preventDefault();
-    [...ev.dataTransfer.files].filter(f => /\.pdf$/i.test(f.name) || f.type === 'application/pdf').forEach(rvAddFile);
+    rvDropFiles(ev);
   });
   side.addEventListener('dragover', ev => { const g = ev.target.closest && ev.target.closest('.rv-g.grp'); if (g && [...ev.dataTransfer.types].includes('text/x-rv')) { ev.preventDefault(); g.classList.add('rv-drop'); } });
   side.addEventListener('dragleave', ev => { const g = ev.target.closest && ev.target.closest('.rv-g.grp'); if (g) g.classList.remove('rv-drop'); });
