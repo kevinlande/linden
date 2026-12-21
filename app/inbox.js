@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/inbox.js'] = '2026-12-21.06';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/inbox.js'] = '2026-12-21.07';
 /* ------------------------------------------------------------ the Inbox */
 // Works you came across (cited in a paper you're reading, say) and want to
 // look at before deciding to keep them: their details, where you found
@@ -407,7 +407,7 @@ function ibBecame(id, e) {
     $('#vTitle').textContent = e.f.title || f.n;
     $('#vDrive').href = driveUrl(f);
     syncReaderRL();
-    ibBar();
+    ibBar(true);
     rvBar();
     if (sideOpen() && (SIDE.tab === 'info' || SIDE.tab === 'related')) showSideTab(SIDE.tab);
   }
@@ -433,14 +433,17 @@ function ibShow(id) {
 /* ---- in the reader */
 // An Inbox paper open: a bar to say so, with Add to library and Remove;
 // your notes and the reading list aren't for it.
-function ibBar() {
+// (fold: the paper open became the library's, so the bar folds away
+// rather than going at once.)
+function ibBar(fold) {
   const bar = $('#vIbBar');
   if (!bar) return;
   const x = V.entry && V.entry.inbox && !$('#viewer').classList.contains('start') ? INBOX.items[V.entry.inbox.id] : null;
   const live = x && !x.gone;
-  bar.hidden = !x;
   $('#viewer').classList.toggle('ib-paper', !!x);
-  if (!x) return;
+  if (!x) { if (fold) ibBarFold(bar); else { if (bar.ibFold) bar.ibFold.cancel(); bar.hidden = true; } return; }
+  if (bar.ibFold) { bar.ibFold.cancel(); bar.ibFold = null; }
+  bar.hidden = false;
   const adding = live && INBOX.adding && INBOX.adding.id === x.id;
   bar.innerHTML = adding
     ? `${ICON.inbox}<span class="ib-bar-t">In your <b>Inbox</b>, not your library</span><span class="sp"></span><span class="btn busy ib-adding">${esc(INBOX.adding.what)}</span>`
@@ -448,6 +451,17 @@ function ibBar() {
     ? `${ICON.inbox}<span class="ib-bar-t">In your <b>Inbox</b>, not your library</span><span class="sp"></span>` +
       `<button type="button" class="btn primary" data-ibbar="add">${ICON.plus}<span>Add to library</span></button><button type="button" class="btn quiet" data-ibbar="remove">Remove</button>`
     : `${ICON.inbox}<span class="ib-bar-t">${x.added ? 'Added to your library' : 'Removed from your Inbox'}</span>`;
+}
+// (Gone while you read, over 200ms: its height to nothing.)
+function ibBarFold(bar) {
+  if (bar.hidden || bar.ibFold) return;
+  const h = bar.offsetHeight;
+  if (!h || !bar.animate || matchMedia('(prefers-reduced-motion: reduce)').matches) { bar.hidden = true; return; }
+  bar.style.overflow = 'hidden';
+  const a = bar.ibFold = bar.animate([{ height: h + 'px', opacity: 1 }, { height: '0px', paddingTop: '0px', paddingBottom: '0px', borderBottomWidth: '0px', opacity: 0 }], { duration: 200, easing: 'ease-in' });
+  const end = () => { if (bar.ibFold !== a) return; bar.ibFold = null; bar.style.overflow = ''; bar.hidden = true; };
+  a.onfinish = end;
+  a.oncancel = () => { if (bar.ibFold === a) bar.ibFold = null; bar.style.overflow = ''; };
 }
 $('#vIbBar').addEventListener('click', ev => {
   const b = ev.target.closest('[data-ibbar]'), x = V.entry && V.entry.inbox && INBOX.items[V.entry.inbox.id];

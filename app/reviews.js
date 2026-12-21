@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reviews.js'] = '2026-12-21.06';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reviews.js'] = '2026-12-21.07';
 /* ------------------------------------------------------------ Reviews */
 // See docs/reviews-plan.md. A third side of the switch (Reader | Library
 // | Reviews), there when Settings > Reviews is on. Each draft is kept in
@@ -2285,9 +2285,8 @@ function rvGroupNew() {
 }
 function rvGroupRename(g, row) {
   renameInRow(row, g.name, to => {
-    if (to && rvGroups().some(y => y.id !== g.id && y.name === to)) { toast('There\u2019s already a group called \u201c' + to + '\u201d.', 5000); to = null; }
     if (to) rvPut(Object.assign({}, RV.groups[g.id] || g, { name: to }), 'groups'); else rvRender();
-  });
+  }, to => rvGroups().some(y => y.id !== g.id && y.name === to) ? 'There\u2019s already a group called \u201c' + to + '\u201d.' : '');
 }
 // (Its \u22ef in the sidebar, as the library's groups have.)
 function rvGroupMore(b) {
@@ -2305,6 +2304,7 @@ function rvGroupDelete(g) {
     rvPut(Object.assign({}, was, { gone: undefined }), 'groups');
     ins.forEach(id => { const x = RV.items[id]; if (x && !(x.groups || []).includes(g.id)) rvSet(x, { groups: (x.groups || []).concat(g.id) }); });
     rvOpenView('g:' + g.id);
+    toast('Undone', 2000);
   } });
 }
 function rvToGroup(x, gid, on) {

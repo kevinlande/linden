@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/citecard.js'] = '2026-12-21.06';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/citecard.js'] = '2026-12-21.07';
 /* ------------------------------------------------------------ a citation's card */
 // Rest the pointer on a citation in the text, "Siegel (2010)" or "(Burge,
 // 2010; Siegel, 2010)" (each name and year its own), on a link to the
@@ -1323,7 +1323,20 @@ async function ccShowLink(dest, where, at) {
   const rects = a ? [...a.getClientRects()] : [new DOMRect(at.x - 6, at.y - 8, 12, 16)];
   const t = { kind: 'link', key: 'L:' + (a ? a.getAttribute('href') : String(at.x)) + ':click', dest, where, a, page: a ? ccPageOf(a) : 0, rects };
   if (!ccIsRef(where)) {
-    t.note = await ccLinkNote(t).catch(() => null);
+    // (Slow to read -- the notes not found yet, a big scan: the card at
+    // once, its number and page, then the note. None after all: the
+    // link's menu, as for any other link.)
+    const n = ccLinkNum(t), got = ccLinkNote(t).catch(() => null);
+    let slow = null;
+    const quick = await Promise.race([got, ccSleep(250).then(() => slow = true)]);
+    if (!slow) t.note = quick;
+    else if (n) {
+      const my = CC.seq + 1;
+      ccShow(Object.assign({}, t, { note: { n, page: where ? where.page : 0, end: false, text: '\u2026', works: [], cites: [] } }), true);
+      t.note = await got;
+      if (CC.seq !== my) return true;
+      if (!t.note) { ccClose(); return false; }
+    } else t.note = await got;
     if (!t.note) return false;
   }
   ccShow(t, true);

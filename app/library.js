@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/library.js'] = '2026-12-21.06';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/library.js'] = '2026-12-21.07';
 const $ = s => document.querySelector(s);
 // The version, as the page gives it (index.html, the loading screen): the
 // one place the app's scripts take it from.
@@ -1375,7 +1375,7 @@ function groupMenu(name, btn, rename, del) {
 // Its row, made a box for its name: Return or leaving it keeps it, Esc
 // doesn't. done(the new name, or null). (A row drawn again meanwhile, as
 // when the library's read again, isn't a name kept.)
-function renameInRow(b, name, done) {
+function renameInRow(b, name, done, check) {
   if (!b || !b.isConnected) return;
   const row = document.createElement('div'), icon = b.querySelector('svg');
   row.className = b.className + ' grp-renaming';
@@ -1383,17 +1383,26 @@ function renameInRow(b, name, done) {
   b.replaceWith(row);
   const inp = row.querySelector('input');
   let over = false;
-  const finish = keep => {
+  // (check(name): why a name can't be had, or ''. Refused at Return, the
+  // box stays as typed; on leaving it, the old name stays.)
+  const finish = (keep, left) => {
     if (over || !row.isConnected) return;
+    const v = inp.value.trim(), want = keep && v && v !== name ? v : null, no = want && check ? check(want) : '';
+    if (no) {
+      toast(no, 5000);
+      if (!left) { inp.focus(); inp.select(); return; }
+      over = true;
+      done(null);
+      return;
+    }
     over = true;
-    const v = inp.value.trim();
-    done(keep && v && v !== name ? v : null);
+    done(want);
   };
   inp.addEventListener('keydown', ev => {
     if (ev.key === 'Enter') { ev.preventDefault(); ev.stopPropagation(); finish(true); }
     else if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); finish(false); }
   });
-  inp.addEventListener('blur', () => setTimeout(() => finish(true), 0));
+  inp.addEventListener('blur', () => setTimeout(() => { if (document.activeElement !== inp) finish(true, true); }, 0));
   inp.focus();
   inp.select();
 }
@@ -1737,7 +1746,8 @@ let sideDragged = false;
 })();
 const gmOpen = b => {
   const name = b.closest('.grp').dataset.g.slice(2);
-  groupMenu(name, b, row => renameInRow(row, name, to => { if (to) renameGroup(name, to); else renderGroups(); }), () => deleteGroup(name));
+  groupMenu(name, b, row => renameInRow(row, name, to => { if (to) renameGroup(name, to); else renderGroups(); },
+    to => GROUPS.some(g => g.name === to) ? 'There\u2019s already a group called \u201c' + to + '\u201d.' : !balanced(to) ? 'That name has unbalanced braces { }.' : ''), () => deleteGroup(name));
 };
 $('#groups').addEventListener('click', ev => {
   const gm = gmHit(ev);

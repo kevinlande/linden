@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reader.js'] = '2026-12-21.06';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reader.js'] = '2026-12-21.07';
 /* ------------------------------------------------------------ PDF reader */
 // The reader downloads a paper straight from Google Drive and shows it with
 // PDF.js 5 (the viewer inside Firefox), which draws highlights, pen marks and
@@ -1208,7 +1208,7 @@ function renderPaperTabs() {
   closeTabsMenu();
   nav.innerHTML = PTABS.list.map((t, i) => {
     const x = !t.blank && tabEntry(t), title = t.blank ? 'New tab' : x ? (x.e.review && !x.e.referee ? rvTabTitle(x.e.review) : x.e.f.title || x.f.n) : t.key;
-    return `<div class="v-tab" role="tab" aria-selected="${i === PTABS.active}"><button type="button" class="v-tab-go" data-ptab="${i}" title="${esc(title)}">${x && x.e.review ? rvTabDot(x.e.review) : ''}${x && x.e.inbox ? '<span class="v-tab-ib">Inbox</span>' : ''}${esc(title)}</button>` +
+    return `<div class="v-tab" role="tab" aria-selected="${i === PTABS.active}"><button type="button" class="v-tab-go" data-ptab="${i}" title="${esc(title)}">${x && x.e.review ? rvTabDot(x.e.review) : ''}${x && x.e.inbox ? '<span class="v-tab-ib">' + ICON.inbox + '<span>Inbox</span></span>' : ''}${esc(title)}</button>` +
       (x && x.e.review && !x.e.referee ? rvTabStep(x.e.review, i) : '') +
       `<button type="button" class="v-tab-x" data-ptab-x="${i}" aria-label="Close ${esc(title)}" title="Close"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>`;
   }).join('');
@@ -2047,7 +2047,7 @@ function paletteOptions() {
 }
 function renderPanel() {
   const t = V.tool, box = $('#vpPanel');
-  const sw = (list, cur) => `<div class="vpp-row">` + list.map(([n, c]) => { const l = list === HL_COLORS ? hlLabel(n) : n; return `<button type="button" class="vp-sw${c === cur ? ' on' : ''}" data-color="${c}" title="${esc(list === HL_COLORS ? hlShown(n) : n)}" aria-label="${esc(l)}" style="--sw:${c}"></button>`; }).join('') + `</div>` +
+  const sw = (list, cur) => `<div class="vpp-row">` + list.map(([n, c]) => { const l = list === HL_COLORS ? hlLabel(n) : n; return `<button type="button" class="vp-sw${c === cur ? ' on' : ''}" data-color="${c}" ${list === HL_COLORS ? '' : `title="${esc(n)}" `}aria-label="${esc(l)}" style="--sw:${c}"></button>`; }).join('') + `</div>` +
     // (The highlighter's: the colour's name, if you've given it one, and
     // where to name them.)
     (list === HL_COLORS ? `<div class="vpp-row vpp-named"><span>${esc(hlNameHex(cur) || '')}</span>${gs ? `<button type="button" class="linkish" data-hl-names>Name colours\u2026</button>` : ''}</div>` : '');
@@ -4510,9 +4510,9 @@ function hlSwTip(sw) {
   if (!tip) { tip = document.createElement('div'); tip.id = 'hlSwTip'; tip.className = 'hl-sw-tip'; tip.setAttribute('aria-hidden', 'true'); document.body.append(tip); }
   tip.textContent = hlShown(base);
   tip.hidden = false;
-  const r = sw.getBoundingClientRect(), w = tip.offsetWidth;
+  const r = sw.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight;
   tip.style.left = Math.max(6, Math.min(innerWidth - w - 6, r.left + r.width / 2 - w / 2)) + 'px';
-  tip.style.top = (r.bottom + 6) + 'px';
+  tip.style.top = (r.bottom + 6 + h > innerHeight - 6 ? r.top - 6 - h : r.bottom + 6) + 'px';
 }
 function hlNameHover(g, hex, sw) {
   hlSwTip(hex ? sw : null);
@@ -4536,7 +4536,7 @@ function colourList(tb) {
   g.className = 'll-sws';
   g.setAttribute('role', 'group');
   g.setAttribute('aria-label', 'Colour');
-  const sw = ([name, c]) => { const ours = hl && HL_COLORS.some(([n]) => n === name), l = ours ? hlLabel(name) : name; return `<button type="button" data-color="${c}" title="${esc(ours ? hlShown(name) : name)}" aria-label="${esc(l)}" aria-pressed="${nearHex(c, now)}" style="--sw:${c}"></button>`; };
+  const sw = ([name, c]) => { const ours = hl && HL_COLORS.some(([n]) => n === name), l = ours ? hlLabel(name) : name; return `<button type="button" data-color="${c}" ${ours ? '' : `title="${esc(name)}" `}aria-label="${esc(l)}" aria-pressed="${nearHex(c, now)}" style="--sw:${c}"></button>`; };
   const rest = every.filter(e => !list.includes(e));
   g.innerHTML = list.map(sw).join('') + (rest.length ? `<button type="button" class="ll-sw-more" title="More colours" aria-label="More colours" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h.01M12 12h.01M18 12h.01"/></svg></button>` : '');
   first.before(g);

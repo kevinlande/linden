@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/start.js'] = '2026-12-21.06';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/start.js'] = '2026-12-21.07';
 // On GitHub Pages, every part of the app must be from the same version: a
 // part kept from an older one (the offline copy, served when the network
 // was slow) lacks what this page needs. Then the kept copies go, and the
@@ -67,24 +67,76 @@ let toastTimer;
 // action: {label, run}, a button in the message (such as Undo).
 // (busy: work going on, a spinner before the message, as a save after
 // its panel has closed.)
-function toast(msg, ms = 1800, action, busy) {
-  const t = $('#toast'); t.textContent = msg; t.classList.add('show');
-  t.classList.toggle('busy', !!busy);
-  t.classList.toggle('has-action', !!action);
+// A message (docs/design.md, Messages): what's done (a tick), what's
+// under way (a spinner), or a problem, which stays until it's closed or
+// acted on. Its kind from its words, or given: toast(msg, ms, action,
+// busy, kind) with kind 'ok', 'info' or 'problem'.
+const TOAST_PROBLEM = /^(couldn[\u2019']t|can[\u2019']t|cannot|could not|failed|not saved|nothing (was )?saved|no connection|that name|there[\u2019']s already|drive didn[\u2019']t|dropbox didn[\u2019']t|offline\b)|needs a connection|\b(failed|error)\b/i;
+const TOAST_DONE = /^(copied|saved|added|deleted|renamed|removed|moved|undone|restored|sent|shared|exported|downloaded|linked|unlinked|updated|put |made|kept|marked|turned|done|created|published|imported|replaced|merged|cleared|closed|opened|filed|attached|uploaded|emptied)\b/i;
+const TOAST_X = '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+const TOAST_TICK = '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+const TOAST_BANG = '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 7v6M12 16.5v.5"/></svg>';
+function toastHide() {
+  const t = $('#toast');
+  clearTimeout(toastTimer);
+  t.classList.remove('show');
+}
+function toast(msg, ms = 1800, action, busy, kind) {
+  const t = $('#toast');
+  const acts = [].concat(action || []);
+  kind = busy ? 'busy' : kind || (TOAST_PROBLEM.test(String(msg)) ? 'problem' : TOAST_DONE.test(String(msg)) ? 'ok' : 'info');
+  const problem = kind === 'problem';
+  // (A problem stays; one with Undo has time to be seen.)
+  if (problem) ms = 0;
+  else if (acts.length && ms) ms = Math.max(ms, 8000);
+  t.className = 'toast show t-' + kind + (busy ? ' busy' : '') + (acts.length ? ' has-action' : '');
+  t.setAttribute('role', problem ? 'alert' : 'status');
+  t.innerHTML = (kind === 'info' ? '' : `<span class="t-ic">${kind === 'busy' ? '<span class="t-spin"></span>' : problem ? TOAST_BANG : TOAST_TICK}</span>`) + '<span class="t-msg"></span>';
+  t.querySelector('.t-msg').textContent = msg;
   // (One button, or several: [{label, run}, ...].)
-  [].concat(action || []).forEach(a => {
+  acts.forEach(a => {
     const b = document.createElement('button');
     b.type = 'button';
+    b.className = 't-act';
     b.textContent = a.label;
-    b.addEventListener('click', () => { t.classList.remove('show'); clearTimeout(toastTimer); a.run(); });
+    b.addEventListener('click', () => { toastHide(); a.run(); });
     t.append(b);
   });
+  // (Closed by hand: a problem, or one that waits.)
+  if (problem || acts.length || (!ms && !busy)) {
+    const x = document.createElement('button');
+    x.type = 'button';
+    x.className = 't-x';
+    x.setAttribute('aria-label', 'Close');
+    x.innerHTML = TOAST_X;
+    x.addEventListener('click', toastHide);
+    t.append(x);
+  }
+  // (Time left, along its foot, for one that can be undone.)
+  if (ms && acts.length) { const line = document.createElement('span'); line.className = 't-time'; line.style.animationDuration = ms + 'ms'; t.append(line); }
   clearTimeout(toastTimer);
-  if (ms) toastTimer = setTimeout(() => t.classList.remove('show'), ms);
+  t.toastLeft = ms;
+  t.toastAt = Date.now();
+  if (ms) toastTimer = setTimeout(toastHide, ms);
   placeToast();
   clearInterval(placeToast.t);
   placeToast.t = setInterval(() => { if (t.classList.contains('show')) placeToast(); else clearInterval(placeToast.t); }, 400);
 }
+// (Pointed at, it waits: the time left kept, and started again after.)
+$('#toast').addEventListener('pointerenter', ev => {
+  const t = $('#toast');
+  if (ev.pointerType === 'touch' || !t.toastLeft || !t.classList.contains('show')) return;
+  clearTimeout(toastTimer);
+  t.toastLeft = Math.max(1500, t.toastLeft - (Date.now() - t.toastAt));
+  t.classList.add('waiting');
+});
+$('#toast').addEventListener('pointerleave', () => {
+  const t = $('#toast');
+  if (!t.classList.contains('waiting')) return;
+  t.classList.remove('waiting');
+  t.toastAt = Date.now();
+  toastTimer = setTimeout(toastHide, t.toastLeft);
+});
 // A message stays clear of what's along the bottom while reading: the
 // markup toolbar (wherever it's been moved), the button it tucks into,
 // "Back to page", the "Finished it?" bar. It sits above the highest of
