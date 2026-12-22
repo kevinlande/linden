@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, commentsview, abstract, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/notes.js'] = '2026-12-22.05';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/notes.js'] = '2026-12-22.06';
 /* ------------------------------------------------------------ notes */
 // The details pane shows Details or Notes (a switch at its top, or Alt-N;
 // the choice kept). Notes has your notes, in a box you type in, formatted
@@ -1079,7 +1079,14 @@ function closeReaderNotes() {
 function rnMove(to) {
   store.set(rnWhereKey(), to);
   if (RN.where === 'bottom') { closePeek(); RN.ed = null; }
-  else closeReaderNotes();
+  else if (to === 'bottom' && rnShown()) {
+    // (The sidebar closed, not turned to another tab; opened again, it's on
+    // the one before your notes.)
+    const f = RN.from;
+    RN.from = null;
+    showSideTab(f && f.tab && f.tab !== 'notes' ? f.tab : 'pages');
+    toggleSide(false);
+  } else closeReaderNotes();
   openReaderNotes();
   if (RN.ed) rnBack();
 }

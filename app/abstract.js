@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, commentsview, abstract, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/abstract.js'] = '2026-12-22.05';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/abstract.js'] = '2026-12-22.06';
 /* ------------------------------------------------------------ its abstract, in the PDF */
 // A paper's abstract as printed, from the words of its first pages
 // (pages: PDF.js's text items, and each page's width and height): under
