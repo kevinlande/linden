@@ -1614,6 +1614,8 @@ button.fileicon { border: 0; background: none; cursor: pointer; }
 .fu-item { padding: 8px 0; border-top: 1px solid var(--line); display: grid; gap: 4px; }
 .fu-title { font-weight: 600; font-size: 14px; }
 .fu-who { font-weight: 400; color: var(--muted); font-size: 12.5px; }
+.gl-line { margin: 3px 0; font-size: 13.5px; }
+.sheet-note.gl-top { margin: 4px 0 10px; }
 .fu-item .check { font-size: 13.5px; margin-left: 4px; }
 .fu-none { margin-top: 10px; font-size: 13px; color: var(--muted); }
 .fu-none p { margin: 4px 0 0 12px; }

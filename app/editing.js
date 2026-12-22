@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, abstract, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/editing.js'] = '2026-12-22.03';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/editing.js'] = '2026-12-22.04';
 /* ------------------------------------------------------------ add and edit */
 const TYPE_FIELDS = {
   article: ['journal', 'volume', 'number', 'pages'],
@@ -567,7 +567,7 @@ function addLinkTake() {
   } catch (err) { /* (no session storage: the link is just ignored) */ }
 }
 addLinkTake();
-window.addEventListener('hashchange', () => { addLinkTake(); openLinkTake(); if (ENTRIES && ENTRIES.length) { addFromLink(); openFromLink(); } });
+window.addEventListener('hashchange', () => { addLinkTake(); openLinkTake(); groupLinkTake(); if (ENTRIES && ENTRIES.length) { addFromLink(); openFromLink(); groupFromLink(); } });
 // Opening one publication from a link: "#open=<cite key>", with
 // "&view=notes" for its Notes or "&view=edit" for Edit (as Linden for
 // Word opens it). Kept for the session until the library's open, as
@@ -607,6 +607,87 @@ async function openFromLink() {
   if (phoneMQ.matches) go('detail');
   if (p.view === 'notes') setDetailView('notes');
   else if (p.view === 'edit' && gs && !$('#addBtn').hidden) openEdit(e);
+}
+// A static group from a link, as Syllabus makes for a course's readings:
+// "#group=<its name>&keys=<cite keys, with commas between>". Nothing is
+// changed until it's agreed to: a panel says what would go in the group
+// (made, if there's none of that name), and what's in it now that the link
+// doesn't name, which stays unless it's ticked. One save to the .bib, with
+// Undo; no publication is deleted. Kept for the session, as #add is.
+const GROUP_LINK_KEY = 'landelib.groupLink';
+function groupLinkTake() {
+  try {
+    const h = new URLSearchParams(location.hash.slice(1)), name = (h.get('group') || '').replace(/\s+/g, ' ').trim();
+    if (!name) return;
+    const keys = [...new Set((h.get('keys') || '').split(',').map(k => k.trim()).filter(Boolean))];
+    sessionStorage.setItem(GROUP_LINK_KEY, JSON.stringify({ name, keys }));
+    history.replaceState(null, '', location.pathname + location.search);
+  } catch (err) { /* (no session storage: the link is just ignored) */ }
+}
+groupLinkTake();
+async function groupFromLink() {
+  let p = null;
+  try { p = JSON.parse(sessionStorage.getItem(GROUP_LINK_KEY) || 'null'); sessionStorage.removeItem(GROUP_LINK_KEY); } catch (err) { p = null; }
+  if (!p || !p.name) return;
+  const name = p.name, rg = readingGroup();
+  if (!gs || $('#addBtn').hidden) { toast('Sign in to Linden to make the group \u201c' + name + '\u201d.', 8000); return; }
+  if (name.length > 120 || !balanced(name) || (rg && rg.name === name)) { toast('The link\u2019s group name can\u2019t be used.', 6000); return; }
+  if (!groupReady()) return;
+  const inLib = k => { const e = BYKEY.get(k); return e && !e.ib ? e : null; };
+  // (One just added elsewhere: the .bib checked for changes first.)
+  if (p.keys.some(k => !inLib(k))) {
+    toast('Checking your library\u2026', 0, null, true);
+    await rebuildNow();
+    toast('', 1);
+  }
+  const list = p.keys.map(inLib).filter(Boolean), missing = p.keys.filter(k => !inLib(k));
+  const g = (DATA.groups || []).find(x => x.name === name), add = list.filter(e => !g || !g.keys.includes(e.k));
+  const extra = g ? g.keys.filter(k => !p.keys.includes(k)).map(inLib).filter(Boolean) : [];
+  if (!list.length) { toast('None of the link\u2019s publications are in this library.', 6000); return; }
+  if (sheet) closeSheet();
+  if (g && !add.length && !extra.length) { setGroup('s:' + name); toast('\u201c' + name + '\u201d is up to date' + (missing.length ? '; ' + missing.length + ' of the link\u2019s aren\u2019t in this library' : ''), 5000); return; }
+  const line = e => esc(e.f.title || e.k) + ` <span class="fu-who">\u00b7 ${esc([e.authorsShort, e.f.year].filter(Boolean).join(', '))}</span>`;
+  sheet = { mode: 'grplink', name, add, extra, made: !g };
+  showSheet(`<h2>${g ? 'Update' : 'Make'} a group</h2><p class="sheet-note gl-top">A link from another app asks to ${g ? 'update' : 'make'} the static group <b>\u201c${esc(name)}\u201d</b>.</p>` +
+    (add.length ? `<div class="fu-item"><div class="fu-title">${g ? 'To add' : 'In it'}: ${plural(add.length, 'publication', 'publications')}</div>${add.map(e => `<p class="gl-line">${line(e)}</p>`).join('')}</div>` : '') +
+    (extra.length ? `<div class="fu-item"><div class="fu-title">In the group, but not in the link</div><p class="sheet-note">${extra.length === 1 ? 'It stays unless you tick it.' : 'They stay unless you tick them.'} Nothing is deleted from your library.</p>` +
+      extra.map((e, i) => `<label class="check"><input type="checkbox" data-gl="${i}"> Take out: ${line(e)}</label>`).join('') + `</div>` : '') +
+    (missing.length ? `<p class="sheet-note">Not in this library: ${missing.map(esc).join(', ')}.</p>` : ''), g ? 'Update group' : 'Make group');
+}
+async function saveGroupLink() {
+  const s = sheet, name = s.name, out = s.extra.filter((e, i) => { const b = $('#sheetBody').querySelector(`[data-gl="${i}"]`); return b && b.checked; });
+  if (!s.add.length && !out.length) { closeSheet(); setGroup('s:' + name); toast('Nothing changed', 2000); return; }
+  if (!groupReady()) return;
+  sheetBusy(true);
+  let r;
+  try { r = await groupSwap(name, s.add, out); } catch (err) { if (sheet === s) { sheetBusy(false); sheetMsg('Couldn\u2019t save the group: ' + errText(err), true); } else toast('Couldn\u2019t save the group: ' + errText(err), 8000); return; }
+  if (sheet === s) { sheetBusy(false); closeSheet(); }
+  const n = r.added.length, m = r.removed.length;
+  if (!n && !m) { toast('Nothing was changed: the publications have changed elsewhere since Linden read them. Refresh, then try the link again.', 9000); return; }
+  setGroup('s:' + name);
+  toast((s.made ? 'Made \u201c' + name + '\u201d, with ' + plural(n, 'publication', 'publications') : '\u201c' + name + '\u201d: ' + [n && n + ' added', m && m + ' taken out'].filter(Boolean).join(', ')) +
+    (r.skipped ? '; ' + r.skipped + ' left out (changed elsewhere since Linden read them)' : ''), 8000, { label: 'Undo', run: async () => {
+    if (!groupReady()) return;
+    if (s.made) { deleteGroup(name); return; }
+    try { await groupSwap(name, r.removed, r.added); } catch (err) { toast('Couldn\u2019t undo it: ' + errText(err), 8000); return; }
+    toast('Undone', 2000);
+  } });
+}
+// Publications into a static group and others out of it, in one save.
+async function groupSwap(name, add, remove) {
+  const item = (e, a, b) => ({ key: e.k, set: {}, groups: { add: a, remove: b }, expectHash: e.h || null });
+  const res = await inTurn(() => callServer('saveEntries', { items: [...add.map(e => item(e, [name], [])), ...remove.map(e => item(e, [], [name]))], modified: bibdeskTime(), backupName: fileTime() }));
+  if (res.stamp) lastBibStamp = res.stamp;
+  if (res.gh) DATA.gh = res.gh;
+  const ok = e => !!(res.hashes && res.hashes[e.k]), added = add.filter(ok), removed = remove.filter(ok);
+  added.concat(removed).forEach(e => { e.h = res.hashes[e.k]; });
+  added.forEach(e => regroup(DATA, e.k, [name], []));
+  removed.forEach(e => regroup(DATA, e.k, [], [name]));
+  init(DATA, true);
+  afterWrite();
+  // (As they are in the library now: init may have made them afresh.)
+  const now = l => l.map(e => BYKEY.get(e.k) || e);
+  return { added: now(added), removed: now(removed), skipped: (res.skipped || []).length };
 }
 async function addFromLink() {
   let p = null;
@@ -1292,7 +1373,7 @@ function reopenAdd(snap, why) {
 $('#sheetForm').addEventListener('submit', ev => {
   ev.preventDefault();
   if (!sheet || $('#sheetSave').disabled) return;
-  if (sheet.mode === 'pages') spGo('print'); else if (sheet.mode === 'edit') saveEdit(); else if (sheet.mode === 'forth') saveForth(); else if (sheet.mode === 'join') saveJoin(); else if (sheet.mode === 'export') runExport(); else if (sheet.mode === 'export-save') saveExport(); else if (sheet.mode === 'help' || sheet.mode === 'msreport' || sheet.mode === 'newpapers' || sheet.mode === 'qr' || sheet.mode === 'waiting') closeSheet(); else if (sheet.mode === 'npfollow') saveFollow(); else if (sheet.mode === 'mscheck') runMsCheck(); else if (sheet.mode === 'msfix') runMsFix(); else if (sheet.mode === 'smart') saveSmart(); else if (sheet.mode === 'bulk') saveBulk(); else if (sheet.mode === 'kwtidy') saveKwTidy(); else if (sheet.mode === 'linkch') saveLinkChapters(); else if (sheet.mode === 'trash' || sheet.mode === 'trashdel' || sheet.mode === 'trashkey') trSheetSave(); else if (sheet.mode === 'attach') { const a = sheet, mode = ($('#sheetBody').querySelector('[name=attachMode]:checked') || {}).value; closeSheet(); runAttach(a.entry, a.file, mode === 'replace'); } else saveAdd();
+  if (sheet.mode === 'pages') spGo('print'); else if (sheet.mode === 'edit') saveEdit(); else if (sheet.mode === 'forth') saveForth(); else if (sheet.mode === 'join') saveJoin(); else if (sheet.mode === 'grplink') saveGroupLink(); else if (sheet.mode === 'export') runExport(); else if (sheet.mode === 'export-save') saveExport(); else if (sheet.mode === 'help' || sheet.mode === 'msreport' || sheet.mode === 'newpapers' || sheet.mode === 'qr' || sheet.mode === 'waiting') closeSheet(); else if (sheet.mode === 'npfollow') saveFollow(); else if (sheet.mode === 'mscheck') runMsCheck(); else if (sheet.mode === 'msfix') runMsFix(); else if (sheet.mode === 'smart') saveSmart(); else if (sheet.mode === 'bulk') saveBulk(); else if (sheet.mode === 'kwtidy') saveKwTidy(); else if (sheet.mode === 'linkch') saveLinkChapters(); else if (sheet.mode === 'trash' || sheet.mode === 'trashdel' || sheet.mode === 'trashkey') trSheetSave(); else if (sheet.mode === 'attach') { const a = sheet, mode = ($('#sheetBody').querySelector('[name=attachMode]:checked') || {}).value; closeSheet(); runAttach(a.entry, a.file, mode === 'replace'); } else saveAdd();
 });
 $('#sheetCancel').addEventListener('click', closeSheet);
 $('#sheetBody').addEventListener('click', ev => { const x = ev.target.closest('[data-sheet-cancel]'); if (x && !x.disabled) closeSheet(); });
