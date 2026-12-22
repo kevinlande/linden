@@ -1,8 +1,22 @@
 ﻿// Linden: the PDF reader: pages, marks, tools, saving, the sidebar.
 // (One of the app's scripts, which share one scope, loaded in order by
-// index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, abstract, tour, start.)
+// index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, commentsview, abstract, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reader.js'] = '2026-12-22.04';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reader.js'] = '2026-12-22.05';
+// A press in the margin's comments (commentsview.js) isn't on the page: no
+// tool, tap or gesture of the pages' starts from one.
+(() => {
+  const sc = $('#vScroll'), add = sc.addEventListener, del = sc.removeEventListener, as = new WeakMap();
+  sc.addEventListener = function (type, fn, o) {
+    if ((type === 'pointerdown' || type === 'touchstart') && typeof fn === 'function') {
+      const f = fn;
+      if (!as.has(f)) as.set(f, ev => { if (!(ev.target.closest && ev.target.closest('.cm, .cm-col .v-comment'))) f.call(sc, ev); });
+      fn = as.get(f);
+    }
+    return add.call(sc, type, fn, o);
+  };
+  sc.removeEventListener = function (type, fn, o) { return del.call(sc, type, ((type === 'pointerdown' || type === 'touchstart') && as.get(fn)) || fn, o); };
+})();
 /* ------------------------------------------------------------ PDF reader */
 // The reader downloads a paper straight from Google Drive and shows it with
 // PDF.js 5 (the viewer inside Firefox), which draws highlights, pen marks and
@@ -609,7 +623,9 @@ function ensureViewer(lib, VL) {
   });
   link.setViewer(viewer);
   bus.on('pagesinit', () => {
+    cmFit();
     viewer.currentScaleValue = (V.restore && V.restore.scale) || (coarseMQ.matches ? 'page-width' : 'auto');
+    cmNarrow();
     // (A page to open at, with no scroll position: as from another device.)
     const r = V.restore;
     if (r && r.top == null && r.page) viewer.scrollPageIntoView({ pageNumber: Math.min(r.page, viewer.pagesCount) });
@@ -4145,7 +4161,10 @@ const commentManager = {
   destroy() {}, showSidebar() {}, hideSidebar() {},
 };
 function commentText(ed) {
-  try { const c = ed.comment; return c && !c.deleted ? c.text || '' : ''; } catch (err) { return ''; }
+  // (One in the PDF with no pop-up of its own, as some apps leave it:
+  // PDF.js gives none, though the mark has it. Changed or deleted since,
+  // it gives that.)
+  try { const c = ed.comment; return c ? (c.deleted ? '' : c.text || '') : String((ed._initialData && ed._initialData.comment) || ''); } catch (err) { return ''; }
 }
 // A saved comment is shown as text, with buttons for editing and deleting;
 // a tap on the text (or the pencil) edits it. A new one opens for writing.
@@ -4167,18 +4186,28 @@ function commentTrash() {
   commentWhichClose();
 }
 function commentWhichClose() { const m = $('#vCommentWhich'); if (m) m.remove(); }
-// Add to notes: shown for a saved comment being read, on a paper in the library.
+// Add to notes: shown for a saved comment being read, on a paper in the
+// library. On a draft being reviewed, two: Add to report (opened if it
+// isn't), and To my notes, your own on the draft.
+const NOTE_TITLE = $('#vCommentNote').title;
+const commentDraft = () => rpShown() || !!(V.entry && V.entry.review && !V.entry.referee);
 function commentNoteBtn() {
-  const box = $('#vComment');
-  $('#vCommentNote').hidden = !(gs && V.entry && notesEntry() && box.dataset.mode === 'view' && box._ed && commentText(box._ed));
+  const box = $('#vComment'), nb = $('#vCommentNote'), two = commentDraft();
+  const on = !!(gs && V.entry && notesEntry() && box.dataset.mode === 'view' && box._ed && commentText(box._ed));
+  $('#vCommentPut').hidden = nb.hidden = !on;
+  $('#vCommentMine').hidden = !on || !two;
+  $('#vCommentPut').classList.toggle('two', two);
+  nb.querySelector('span').textContent = two ? 'Add to report' : 'Add to notes';
+  nb.title = two ? 'Add to the report: under a quotation of the highlight, with its page' : NOTE_TITLE;
 }
-// The comment into your notes: a highlight's (or underline's) under a
-// quotation of its words; any other's (a note, a drawing's) with its page.
-async function commentToNotes() {
-  const box = $('#vComment'), ed = box._ed, note = ed ? commentText(ed).trim() : '', k = V.entry && V.entry.k;
-  if (!ed || !note || $('#vCommentNote').hidden) return;
+// The comment into your notes, or a draft's report: a highlight's (or
+// underline's) under a quotation of its words; any other's (a note, a
+// drawing's) with its page.
+async function commentToNotes(mine) {
+  const box = $('#vComment'), ed = box._ed, note = ed ? commentText(ed).trim() : '', k = V.entry && V.entry.k, report = !mine && commentDraft();
+  if (!ed || !note || $('#vCommentPut').hidden) return;
   // (Once: a second tap while the words are read does nothing.)
-  $('#vCommentNote').hidden = true;
+  $('#vCommentPut').hidden = true;
   let w = null;
   if (box._what === 'highlight' && ed.id) { try { w = await markWords(ed.id); } catch (err) { w = null; } }
   let pg = w ? w.page : '';
@@ -4190,18 +4219,30 @@ async function commentToNotes() {
   if (box._ed === ed) closeComment(false);
   // (Put down, as Add to notes for a highlight does.)
   if (V.ui) { try { V.ui.unselectAll(); } catch (err) { /* nothing picked up */ } }
-  rnAddPassage(w ? w.text : '', pg, note);
+  if (report && !rpShown()) {
+    rpOpen();
+    for (let i = 0; i < 40 && !(rpShown() && RP.eds.body); i++) await new Promise(r => setTimeout(r, 50));
+    if (!V.entry || V.entry.k !== k) return;
+    // (Never into your notes instead: what's asked for is the report.)
+    if (!rpShown()) { toast('The report couldn\u2019t be opened. Open it, then add the comment again.', 6000); return; }
+  }
+  rnAddPassage(w ? w.text : '', pg, note, mine === true);
 }
-$('#vCommentNote').addEventListener('click', commentToNotes);
+$('#vCommentNote').addEventListener('click', () => commentToNotes());
+$('#vCommentMine').addEventListener('click', () => commentToNotes(true));
 function commentEdit() {
   const box = $('#vComment'), ta = $('#vCommentText');
   box.dataset.mode = 'edit';
   commentNoteBtn();
+  const cite = box.querySelector('[data-ci-cite]');
+  if (cite) cite.hidden = !gs;
   if (box._ed) ta.value = commentText(box._ed);
   setTimeout(() => { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); }, 30);
 }
 function openComment(ed, isNew, anchor) {
   const box = $('#vComment'), ta = $('#vCommentText');
+  // (Another being written: kept first; the tool stays, as this one needs it.)
+  if (!box.hidden && box._ed && box._ed !== ed) { const back = V.toolBack; V.toolBack = null; closeComment(true); V.toolBack = back; }
   box.hidden = false;
   // (The mark's own toolbar would sit over the box.)
   $('#viewer').classList.add('commenting');
@@ -4233,6 +4274,8 @@ function openComment(ed, isNew, anchor) {
   box.style.top = top + 'px';
   if (isNew || !text) commentEdit();
   else commentView(text);
+  // (In the margin, or on a phone at the bottom: see commentsview.js.)
+  cmTake(box, ed);
 }
 // A new mark left without its comment, gone again. (One made while
 // reading, as a sticky on a passage, isn't removed that way: PDF.js's
@@ -4301,7 +4344,7 @@ $('#vCommentCancel').addEventListener('click', () => {
   commentView(text);
 });
 $('#vCommentEdit').addEventListener('click', commentEdit);
-$('#vCommentView').addEventListener('click', () => { if (getSelection().isCollapsed) commentEdit(); });
+$('#vCommentView').addEventListener('click', ev => { if (getSelection().isCollapsed && !ciCommentTap(ev.clientX, ev.clientY)) commentEdit(); });
 $('#vCommentClose').addEventListener('click', () => closeComment(true));
 // A comment being read closes with Escape (not the paper), or a tap
 // anywhere else.
@@ -4314,7 +4357,7 @@ document.addEventListener('keydown', ev => {
 }, true);
 document.addEventListener('pointerdown', ev => {
   const box = $('#vComment');
-  if (box.hidden || box.dataset.mode !== 'view' || (ev.target.closest && ev.target.closest('#vComment, .note-pin, .editToolbar'))) return;
+  if (box.hidden || box.dataset.mode !== 'view' || (ev.target.closest && ev.target.closest('#vComment, .note-pin, .editToolbar, .cc-card, .cm'))) return;
   closeComment(false);
 }, true);
 // Delete the mark itself (and its comment), as a step Undo can take back.
@@ -5017,6 +5060,7 @@ function markQuoteButtons(tb) {
   markWords(div.id).then(w => { words.w = w; }, () => {});
   make('ll-mq-quote', 'Quote: copy the words as a quotation, with the citation', QUOTE_SVG, 'Quote', row.firstElementChild).addEventListener('click', ev => { ev.stopPropagation(); markQuote(div.id, 'copy', words.w); });
   if (gs && V.entry && notesEntry()) make('ll-mq-note', toNotesWord() + ', as a quotation with its page', NOTE_SVG, toNotesWord()).addEventListener('click', ev => { ev.stopPropagation(); markQuote(div.id, 'notes', words.w); });
+  if (gs && V.entry && notesEntry() && rpShown()) make('ll-mq-mine', 'Add to your own notes on this draft, not the report', NOTE_SVG, 'To my notes').addEventListener('click', ev => { ev.stopPropagation(); markQuote(div.id, 'mine', words.w); });
   // (A draft's highlight quoted in its report: to that point.)
   if (V.entry && V.entry.review) markWords(div.id).then(w => {
     if (!w || !tb.isConnected || tb.querySelector('.ll-mq-rp') || !rpPointFor(w.text)) return;
@@ -5135,7 +5179,7 @@ async function markQuote(id, how, ready) {
   if (how === 'copy') {
     const { block, text } = quoteWith(w.text, w.page);
     copy(text, block ? 'Copied the block quotation, with its citation' : 'Copied the quotation, with its citation');
-  } else rnAddPassage(w.text, w.page);
+  } else rnAddPassage(w.text, w.page, '', how === 'mine');
   // Put down, as a tap off it does (back to reading, if it was picked up
   // while reading).
   if (V.ui) { try { V.ui.unselectAll(); } catch (err) { /* nothing picked up */ } }
@@ -5303,6 +5347,13 @@ function tapOnSelection(x, y) {
 // changed in this session come from PDF.js's editors, and take precedence.
 const PIN_TYPES = new Set(['Highlight', 'Underline', 'StrikeOut', 'Squiggly', 'Ink', 'Text', 'Square', 'Circle', 'Line', 'Polygon', 'PolyLine', 'Caret', 'Stamp']);
 const PINS = { annots: new Map(), timer: 0 };
+// (The comments beside the page, commentsview.js: what's in its margin
+// isn't the page, so a press there starts nothing on it; and the pages fit
+// the width it leaves them, which PDF.js takes from vScroll's clientWidth.)
+(() => {
+  const sc = $('#vScroll');
+  Object.defineProperty(sc, 'clientWidth', { configurable: true, get() { return Object.getOwnPropertyDescriptor(Element.prototype, 'clientWidth').get.call(sc) - cmTaken(); } });
+})();
 function pinsReset() { PINS.annots = new Map(); }
 async function pageComments(pv) {
   const n = pv.id;
@@ -5312,6 +5363,13 @@ async function pageComments(pv) {
   }
   return PINS.annots.get(n);
 }
+const pinTop = (vp, a) => Math.min(vp.convertToViewportPoint(a.rect[0], a.rect[1])[1], vp.convertToViewportPoint(a.rect[2], a.rect[3])[1]);
+// (A page's not drawn yet, read from the PDF.)
+async function cmRead(n) {
+  const page = await V.doc.getPage(n), vp = page.getViewport({ scale: 1 });
+  return (await pageComments({ id: n, pdfPage: page })).filter(a => !proofKindOfAnnot(a))
+    .map(a => ({ key: a.id, frac: pinTop(vp, a) / vp.height, text: a.contentsObj.str, annot: a, note: a.subtype === 'Text' })).sort((p, q) => p.frac - q.frac);
+}
 async function refreshPins(n) {
   const v = V.viewer;
   if (!v || !V.doc) return;
@@ -5319,25 +5377,29 @@ async function refreshPins(n) {
   if (!pv || !pv.pdfPage || !pv.div) return;
   const page = pv.div, idx = n - 1;
   let box = page.querySelector(':scope > .note-pins');
-  const pins = [];
+  const pins = [], cards = [];
   const eds = V.ui ? [...V.ui.getEditors(idx)] : [];
   const taken = new Set();
   const h = page.clientHeight || page.getBoundingClientRect().height;
   for (const ed of eds) {
     if (ed.annotationElementId) taken.add(ed.annotationElementId);
     const text = commentText(ed);
-    if (!text || ed.deleted || isNoteEd(ed) || proofKindOfEd(ed)) continue;
-    pins.push({ top: (ed.y || 0) * h, text, ed });
+    if (!text || ed.deleted || proofKindOfEd(ed)) continue;
+    const note = isNoteEd(ed);
+    cards.push({ key: cmKey(ed), frac: ed.y || 0, text, ed, note });
+    if (!note) pins.push({ top: (ed.y || 0) * h, text, ed });
   }
   for (const a of await pageComments(pv)) {
     // (A correction's words are shown over it: see proof.js.)
     if (taken.has(a.id) || proofKindOfAnnot(a)) continue;
     const sec = page.querySelector(`.annotationLayer [data-annotation-id="${CSS.escape(a.id)}"]`);
     if (sec && (sec.hidden || sec.style.display === 'none')) continue;
-    if (sec && a.subtype === 'Text') continue;
-    const vp = pv.viewport, top = Math.min(vp.convertToViewportPoint(a.rect[0], a.rect[1])[1], vp.convertToViewportPoint(a.rect[2], a.rect[3])[1]);
+    const top = pinTop(pv.viewport, a), note = a.subtype === 'Text';
+    cards.push({ key: a.id, frac: top / (pv.viewport.height || h), text: a.contentsObj.str, annot: a, note });
+    if (sec && note) continue;
     pins.push({ top, text: a.contentsObj.str, annot: a });
   }
+  cmFound(n, cards);
   if (!pins.length) { if (box) box.remove(); return; }
   if (!box) { box = document.createElement('div'); box.className = 'note-pins'; page.appendChild(box); }
   // Pins that would overlap are nudged down.
@@ -5353,6 +5415,7 @@ async function refreshPins(n) {
     const top = Math.max(p.top, last + 24);
     last = top;
     b.style.top = Math.max(2, top - 2) + 'px';
+    b.style.setProperty('--c', cmColour(p));
     b._pin = p;
     return b;
   }));
@@ -5369,21 +5432,32 @@ $('#vPages').addEventListener('click', async ev => {
   const b = ev.target.closest('.note-pin');
   if (!b) return;
   ev.stopPropagation();
-  const p = b._pin, anchor = b.getBoundingClientRect();
+  openPin(b._pin, +b.closest('.page').dataset.pageNumber - 1, b.getBoundingClientRect());
+}, true);
+async function openPin(p, idx, anchor) {
   if (p.ed) { openComment(p.ed, false, anchor); return; }
   // A comment in the PDF: PDF.js turns it into an editable mark in an
   // editing mode, so the comment tool is used to find it, and the tool
   // you had is put back when the comment closes.
-  const idx = +b.closest('.page').dataset.pageNumber - 1;
+  if (p.note) {
+    let ed = null;
+    for (let i = 0; i < 30 && !ed; i++) {
+      const pv = V.viewer && V.viewer.getPageView(idx);
+      ed = pv && pv.div && pv.div.querySelector('.canvasWrapper canvas') ? [...V.ui.getEditors(idx)].find(e => e.annotationElementId === p.annot.id) || await takeOverNote(pv.div, p.annot.id) : null;
+      if (!ed) await new Promise(r => setTimeout(r, 100));
+    }
+    if (ed) openComment(ed, false, anchor); else toast('That note can\u2019t be opened here.', 3000);
+    return;
+  }
   if (V.tool !== 'comment') { if (V.toolBack == null) V.toolBack = V.tool; setTool('comment'); }
-  for (let i = 0; i < 20; i++) {
+  for (let i = 0; i < 40; i++) {
     const ed = V.ui && [...V.ui.getEditors(idx)].find(e => e.annotationElementId === p.annot.id);
     if (ed) { openComment(ed, false, anchor); return; }
     await new Promise(r => setTimeout(r, 100));
   }
   if (V.toolBack != null) { const t = V.toolBack; V.toolBack = null; setTool(t); }
   toast('That comment can\u2019t be edited here.', 3000);
-}, true);
+}
 $('#vPages').addEventListener('pointerdown', ev => { if (ev.target.closest('.note-pin')) ev.stopPropagation(); }, true);
 
 // Highlighting text: while dragging, the words show in the highlight
@@ -7918,7 +7992,7 @@ function showBack() {
     from = null;
     if (ev.pointerType !== 'mouse' || ev.target !== sc || !V.doc) return;
     const r = sc.getBoundingClientRect();
-    if (ev.clientX > r.left + sc.clientWidth || ev.clientY > r.top + sc.clientHeight) from = spot();
+    if (ev.clientX > r.left + sc.clientWidth + cmTaken() || ev.clientY > r.top + sc.clientHeight) from = spot();
   }, true);
   window.addEventListener('pointerup', () => {
     const f = from;
@@ -9164,6 +9238,9 @@ async function openSharePages(entry, file, inReader, at) {
   // (What can go with it: a draft's report, the Notes tab's notes.)
   const ne = entry && (BYKEY.get(entry.k) || rvByKey(entry.k)), x = ne && !ne.referee && ne.review && (RV.items[ne.review.id] || ne.review);
   SP.optKey = x ? 'printOptsRv' : 'printOpts';
+  // (With the comments open beside the page: in the margin to begin with,
+  // the choice kept for other times left as it is.)
+  SP.cm = here && cmShown() ? 'margin' : '';
   const my = SP.tok, po = prOpts();
   Object.assign(SP, { entry, file, here, doc: here ? V.doc : null, bytes: null, N: here ? V.doc.numPages : 0, labels: null,
     picks: [], kind: '', pp: new Map(), clean: po.clean, swapped: false, show: 0 });
@@ -9449,8 +9526,18 @@ const PR = { tok: 0, urls: [], root: null, timer: 0 };
 // (The last choices, kept.)
 function prOpts(set) {
   const k = SP.optKey || 'printOpts', o = Object.assign({ clean: false, cm: 'margin', rep: true, notes: false }, store.get(k, {}));
-  if (set) { Object.assign(o, set); store.set(k, o); }
+  if (set) { Object.assign(o, set); store.set(k, o); if (set.cm) SP.cm = ''; }
+  if (SP.cm) o.cm = SP.cm;
   return o;
+}
+// A comment's edge on paper: its mark's colour, a pale one stronger (a
+// highlighter's yellow can hardly be seen as a thin line on white).
+function prEdge(color) {
+  const c = (String(color || '').match(/\d+/g) || []).slice(0, 3).map(Number);
+  if (c.length < 3) return null;
+  if (0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2] < 170) return c;
+  const top = Math.max(...c);
+  return c.map(v => Math.round(Math.max(0, top - (top - v) * 2.2) * 0.88));
 }
 // What will come out, said under the choices.
 function prSum(r, n, pr) {
@@ -9558,7 +9645,7 @@ async function prRun(o) {
       const img = `<div class="pr-img" style="width:${w.toFixed(3)}in"><img src="${pg.url}" alt="" style="aspect-ratio:1/${pg.ratio.toFixed(5)}">${nums}</div>`;
       h += o.cm === 'margin'
         ? `<section class="pr-sheet pr-page pr-margin" data-label="${esc(label(pg.n))}">${img}<aside class="pr-cms" style="width:${(W - w - 0.12).toFixed(3)}in;height:${(w * pg.ratio).toFixed(3)}in">` +
-          pg.on.map(m => `<div class="pr-c" data-top="${m.top.toFixed(2)}"><b>${m.n}</b> ${esc(String(m.note).trim())}</div>`).join('') + `</aside></section>`
+          pg.on.map(m => `<div class="pr-c" data-top="${m.top.toFixed(2)}"${prEdge(m.color) ? ` style="border-left-color:rgb(${prEdge(m.color).join(',')})"` : ''}><b>${m.n}</b> ${esc(String(m.note).trim())}</div>`).join('') + `</aside></section>`
         : `<section class="pr-sheet pr-page">${img}</section>`;
     }
     if (o.cm === 'end' && marks.length) {
@@ -9632,6 +9719,8 @@ async function exMake(o) {
     const P = await loadPdfLib(), doc = await pdfLibOpen(bytes);
     const F = await doc.embedFont(P.StandardFonts.Helvetica), FB = await doc.embedFont(P.StandardFonts.HelveticaBold);
     const ink = P.rgb(0.478, 0.361, 0), black = P.rgb(0, 0, 0);
+    // (Each comment's edge, in its mark's colour.)
+    const edge = m => { const c = prEdge(m.color); return c ? P.rgb(c[0] / 255, c[1] / 255, c[2] / 255) : P.rgb(0.886, 0.761, 0); };
     doc.getPages().forEach((pg, i) => {
       const on = marks.filter(m => m.page === i + 1);
       if (!on.length) return;
@@ -9665,7 +9754,7 @@ async function exMake(o) {
         let top = Math.min(m.rect ? Math.max(m.rect[1], m.rect[3]) : below, below);
         if (top - h < foot) top = Math.min(below, foot + h);
         if (top - h < foot) { listed.push(...on.slice(j)); break; }
-        pg.drawLine({ start: { x: x0 - 6 * k, y: top }, end: { x: x0 - 6 * k, y: top - h + 2 * k }, thickness: 1.5 * k, color: P.rgb(0.886, 0.761, 0) });
+        pg.drawLine({ start: { x: x0 - 6 * k, y: top }, end: { x: x0 - 6 * k, y: top - h + 2 * k }, thickness: 2.2 * k, color: edge(m) });
         pg.drawText(num, { x: x0, y: top - sz, size: sz, font: FB, color: ink });
         lines.forEach((l, li) => pg.drawText(l, { x: x0 + nw, y: top - sz - li * ld, size: sz, font: F, color: black }));
         below = top - h - 5 * k;

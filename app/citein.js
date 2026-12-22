@@ -1,16 +1,39 @@
 ﻿// Linden: citing as you write, in your notes and a report: Cite (the toolbar's, Ctrl-Cmd-C, or typing "((") puts a small field where you're typing, to find a work and cite it there; words selected are looked at (a citation typed by hand, a work's name, a topic), to link or cite; and a citation in the text shows its work's card.
 // (One of the app's scripts, which share one scope, loaded in order by
-// index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, abstract, tour, start.)
+// index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, commentsview, abstract, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/citein.js'] = '2026-12-22.04';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/citein.js'] = '2026-12-22.05';
 // Where you can cite: a report's sections, a publication's notes (in the
 // details, beside the paper, popped out) and your notes on a draft.
 const CI_ED = '.notes-rich[data-rp-sec], .notes-rich[data-notes-key], .rv-nedit';
+// (Read as well as written in: a comment's text, where a citation has its card.)
+const CI_RD = CI_ED + ', #vCommentView, .cm-t';
 const CI = { f: null, chip: null, card: null, lastEd: null, lastRange: null, selT: 0, hoverT: 0, down: false, seq: 0 };
 const ciEditor = n => {
   const el = n && (n.nodeType === 1 ? n : n.parentElement), ed = el && el.closest && el.closest(CI_ED);
   return ed && ed.isContentEditable ? ed : null;
 };
+// A comment's box is plain text (a textarea, as the PDF keeps it), with no
+// ranges of its own: one of these stands for where you are in it.
+const CI_TA = '#vCommentText';
+const ciTaRange = (ta, a = ta.selectionStart, b = ta.selectionEnd) => ({ ta, a, b, collapsed: a === b, toString: () => ta.value.slice(a, b), cloneRange: () => ciTaRange(ta, a, b) });
+const ciTa = () => { const a = document.activeElement; return a && a.matches(CI_TA) ? a : null; };
+const ciVal = ed => (ed.matches(CI_TA) ? ed.value : ed.textContent);
+// (Where its caret is on the screen: its text laid out again in a copy.)
+function ciTaRect(r) {
+  const ta = r.ta, cs = getComputedStyle(ta), box = ta.getBoundingClientRect(), m = document.createElement('div'), at = document.createElement('span');
+  ['fontFamily', 'fontSize', 'fontWeight', 'fontStyle', 'letterSpacing', 'lineHeight', 'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft', 'borderTopWidth', 'borderRightWidth', 'borderBottomWidth', 'borderLeftWidth'].forEach(k => { m.style[k] = cs[k]; });
+  Object.assign(m.style, { position: 'fixed', left: box.left + 'px', top: box.top + 'px', width: (ta.clientWidth + parseFloat(cs.borderLeftWidth) + parseFloat(cs.borderRightWidth)) + 'px', boxSizing: 'border-box', borderStyle: 'solid', visibility: 'hidden', whiteSpace: 'pre-wrap', overflowWrap: 'break-word' });
+  m.textContent = ta.value.slice(0, r.a);
+  at.textContent = '\u200b';
+  m.append(at);
+  document.body.append(m);
+  const q = at.getBoundingClientRect();
+  m.remove();
+  // (Scrolled out of sight in it: at its edge.)
+  const top = Math.max(box.top, Math.min(box.bottom - q.height, q.top - ta.scrollTop));
+  return { left: q.left, right: q.left, top, bottom: top + q.height, height: q.height };
+}
 // (Anything of these, open: the pop-outs leave Esc to them.)
 const ciOpen = () => !!(CI.f || CI.card || CI.chip);
 // The report an editor is in (its style, what it cites), or notes.
@@ -63,6 +86,7 @@ function ciText(list, page, narr, st) {
 const ciNarrHere = (before, after, replacing) => replacing ? !/[(\[;]\s*$/.test(before) : /(^|[.!?]\s+)$/.test(before) || /\b(as|by|following|unlike)\s*$/i.test(before);
 // The text before and after a range, in its editor.
 function ciAround(ed, range) {
+  if (range.ta) return { before: ed.value.slice(0, range.a), after: ed.value.slice(range.b) };
   const a = document.createRange(), b = document.createRange();
   a.selectNodeContents(ed); a.setEnd(range.startContainer, range.startOffset);
   b.selectNodeContents(ed); b.setStart(range.endContainer, range.endOffset);
@@ -81,34 +105,38 @@ const ciUrl = e => (e.f.doi ? 'https://doi.org/' + npDoi(e.f.doi) : safeUrl(Stri
 // online), where the range is: in place of it, or after it.
 function ciPut(ed, range, items, o = {}) {
   if (!range || !items.length) return false;
-  if (!ed || !ed.isConnected) { toast('Not cited: the notes were drawn again as they saved. Try again.', 4000); return false; }
+  if (!ed || !ed.isConnected || (range.ta && !ed.offsetParent)) { toast('Not cited: the notes were drawn again as they saved. Try again.', 4000); return false; }
   const c = ciCtx(ed);
   // (By key: the library may have been built again since the list.)
   items = items.map(it => it.e && BYKEY.get(it.e.k) ? { e: BYKEY.get(it.e.k) } : it);
   const snaps = items.map(it => it.c ? rpSnapFound(it.c) : rpSnap(it.e));
   const list = items.map((it, i) => it.e && BYKEY.get(it.e.k) === it.e ? it.e : rpCited(snaps[i]));
   ed.focus();
-  const s = getSelection();
-  s.removeAllRanges();
-  const r = range.cloneRange();
-  if (o.after) r.collapse(false);
-  s.addRange(r);
+  let r = range.cloneRange();
+  if (range.ta) { if (o.after) r = ciTaRange(ed, range.b, range.b); ed.setSelectionRange(r.a, r.b); }
+  else {
+    const s = getSelection();
+    s.removeAllRanges();
+    if (o.after) r.collapse(false);
+    s.addRange(r);
+  }
   const { before, after } = ciAround(ed, r);
   const narr = o.narr != null ? o.narr : ciNarrHere(before, after, !r.collapsed);
   let text = ciText(list, o.page || '', narr, c.st);
   if ((r.collapsed || o.after) && before && !/[\s(\[]$/.test(before)) text = ' ' + text;
   // (In notes, one of several works by an author in a year: kept as a link
   // to it, so its card knows which.)
-  const url = !c.rp && !o.after && list.length === 1 && ciTwins(list[0]) ? ciUrl(list[0]) : '';
-  const was = ed.textContent;
+  const url = !range.ta && !c.rp && !o.after && list.length === 1 && ciTwins(list[0]) ? ciUrl(list[0]) : '';
+  const was = ciVal(ed);
   if (url) {
     nvExec('insertHTML', esc(text.slice(0, text.length - text.trimStart().length)) + '<a href="' + esc(url) + '">' + esc(text.trim()) + '</a>');
     // (The caret after the link, not in it: what's typed next isn't part of it.)
     const s2 = getSelection(), n = s2.anchorNode, a = n && (n.nodeType === 1 ? n : n.parentElement).closest('a');
     if (a && ed.contains(a)) { const r2 = document.createRange(); r2.setStartAfter(a); r2.collapse(true); s2.removeAllRanges(); s2.addRange(r2); }
   } else nvExec('insertText', text);
+  if (range.ta && ed.value === was) ed.setRangeText(text, r.a, r.b, 'end');
   ed.dispatchEvent(new Event('input'));
-  const done = { ed, was, text: ed.textContent, rp: c.rp, x: c.x, add: {} };
+  const done = { ed, was, text: ciVal(ed), rp: c.rp, x: c.x, add: {} };
   // (A work retracted, or with an expression of concern: said as it's cited.)
   const bad = list.filter(e => rwCiteMsg(e));
   if (bad.length) done.warn = 'Cited. ' + bad.map(e => '\u201c' + shortTitle(e.f.title || e.k) + '\u201d was ' + rwCiteMsg(e) + '.').join(' ');
@@ -129,7 +157,7 @@ function ciCited(done) {
   if (!done) return;
   toast(done.warn || 'Cited.', done.warn ? 9000 : 4000, [{ label: 'Undo', run: () => {
     const ed = done.ed;
-    if (!ed.isConnected || ed.textContent !== done.text) { toast('Written in since: use Edit \u203a Undo.', 3000); return; }
+    if (!ed.isConnected || ciVal(ed) !== done.text) { toast('Written in since: use Edit \u203a Undo.', 3000); return; }
     ed.focus(); nvExec('undo'); ed.dispatchEvent(new Event('input'));
   } }]);
 }
@@ -182,7 +210,8 @@ function ciClose(back) {
   f.el.remove(); f.list.remove();
   if (back && f.ed.isConnected) {
     f.ed.focus({ preventScroll: true });
-    const s = getSelection(); s.removeAllRanges(); s.addRange(f.range);
+    if (f.range.ta) f.ed.setSelectionRange(f.range.a, f.range.b);
+    else { const s = getSelection(); s.removeAllRanges(); s.addRange(f.range); }
     if (f.parens) { nvExec('insertText', '(('); f.ed.dispatchEvent(new Event('input')); }
   }
   // (The details' notes, put off being drawn again while it was open.)
@@ -190,6 +219,7 @@ function ciClose(back) {
 }
 // (At the caret: an empty line has no box of its own, so its block's.)
 function ciRect(range) {
+  if (range.ta) return ciTaRect(range);
   const r = range.cloneRange(); r.collapse(range.collapsed);
   let rect = r.getClientRects()[0];
   // (After an element's last child: the character before it, its right.)
@@ -348,6 +378,8 @@ document.addEventListener('scroll', ev => {
 // The toolbars' Cite: in that toolbar's editor, where you were.
 const CI_BTN = '[data-ci-cite]';
 function ciFrom(btn) {
+  const cb = btn.closest('#vComment');
+  if (cb) { const ta = cb.querySelector(CI_TA); ciField(ta, ciTaRange(ta)); return; }
   let root = btn.parentElement;
   while (root && root !== document.body && !root.querySelector(CI_ED)) root = root.parentElement;
   if (!root || root === document.body) return;
@@ -377,6 +409,8 @@ document.addEventListener('click', ev => {
 const ciMac = /Mac|iP(hone|ad|od)/.test(navigator.platform || '');
 document.addEventListener('keydown', ev => {
   if (ev.code !== 'KeyC' || !ev.ctrlKey || ev.shiftKey || !(ciMac ? ev.metaKey && !ev.altKey : ev.altKey && !ev.metaKey && !(ev.getModifierState && ev.getModifierState('AltGraph')))) return;
+  const ta = ciTa();
+  if (ta) { ev.preventDefault(); ev.stopPropagation(); ciField(ta, ciTaRange(ta)); return; }
   const s = getSelection(), ed = s.rangeCount && ciEditor(s.anchorNode);
   let target = ed;
   if (!target) {
@@ -390,6 +424,20 @@ document.addEventListener('keydown', ev => {
 // Typing "((" opens it there, the brackets taken out.
 document.addEventListener('input', ev => {
   if (ev.inputType !== 'insertText' || ev.data !== '(' || CI.f || CI.opening) return;
+  if (ev.target.matches && ev.target.matches(CI_TA)) {
+    const ta = ev.target, at = ta.selectionStart;
+    if (!gs || at !== ta.selectionEnd || ta.value.slice(at - 2, at) !== '((') return;
+    CI.opening = true;
+    Promise.resolve().then(() => {
+      CI.opening = false;
+      if (ta.value.slice(at - 2, at) !== '((') return;
+      ta.setSelectionRange(at - 2, at);
+      nvExec('delete');
+      if (ta.value.slice(at - 2, at) === '((') ta.setRangeText('', at - 2, at, 'end');
+      ciField(ta, ciTaRange(ta), true);
+    });
+    return;
+  }
   const ed = ciEditor(ev.target);
   if (!ed || ed !== ev.target) return;
   const s = getSelection();
@@ -759,7 +807,7 @@ function ciShow(e) {
 // Resting the pointer on one for half a second (a tap, on a touch
 // screen), in your notes or a report: "(Burge, 2010)", "Burge (2010)".
 function ciCiteAt(x, y) {
-  const el = document.elementFromPoint(x, y), host = el && el.closest && el.closest(CI_ED);
+  const el = document.elementFromPoint(x, y), host = el && el.closest && el.closest(CI_RD);
   if (!host) return null;
   let node, off;
   if (document.caretRangeFromPoint) { const r = document.caretRangeFromPoint(x, y); if (!r) return null; node = r.startContainer; off = r.startOffset; }
@@ -776,7 +824,7 @@ function ciCiteAt(x, y) {
   const rects = [...range.getClientRects()];
   if (!rects.some(r => x >= r.left - 2 && x <= r.right + 2 && y >= r.top - 2 && y <= r.bottom + 2)) return null;
   const a = node.parentElement.closest('a[href]');
-  const ed = host.closest(CI_ED) || host, c = ciCtx(ed), pool = ciPool(c);
+  const ed = host.closest(CI_RD) || host, c = ciCtx(ed), pool = ciPool(c);
   const parts = [];
   t.parts.forEach(pt => matchTyped(pt, pool).forEach(m => parts.push(m)));
   return { key: t.at + '|' + t.text, block, ed, range, text: t.text, parts, href: a ? a.getAttribute('href') : '', rect: rects[rects.length - 1] };
@@ -796,7 +844,7 @@ function ciSpan(block, from, to) {
 }
 document.addEventListener('pointermove', ev => {
   if (ev.pointerType !== 'mouse' || CI.f || (CI.card && CI.cardPinned)) return;
-  if (!ev.target.closest || !ev.target.closest('.notes-rich')) { if (CI.card && !CI.inCard && CI.cardFor && CI.cardFor.cite) ciHideSoon(); clearTimeout(CI.hoverT); CI.hoverKey = ''; return; }
+  if (!ccHoverOn() || !ev.target.closest || !ev.target.closest('.notes-rich, #vCommentView, .cm-t')) { if (CI.card && !CI.inCard && CI.cardFor && CI.cardFor.cite) ciHideSoon(); clearTimeout(CI.hoverT); CI.hoverKey = ''; return; }
   const x = ev.clientX, y = ev.clientY;
   clearTimeout(CI.hoverT);
   CI.hoverT = setTimeout(() => {
@@ -811,9 +859,10 @@ document.addEventListener('pointermove', ev => {
 }, { passive: true });
 // (A tap: the card, the caret left where it went. Not when writing there
 // already: a tap is then to put the caret in it, to change it.)
-document.addEventListener('pointerdown', ev => { CI.wasIn = ev.pointerType !== 'mouse' && document.activeElement && document.activeElement.closest ? document.activeElement.closest(CI_ED) : null; }, true);
+document.addEventListener('pointerdown', ev => { CI.wasIn = (ev.pointerType !== 'mouse' || !ccHoverOn()) && document.activeElement && document.activeElement.closest ? document.activeElement.closest(CI_ED) : null; }, true);
 document.addEventListener('pointerup', ev => {
-  if (ev.pointerType === 'mouse' || CI.f || !ev.target.closest || !ev.target.closest('.notes-rich')) return;
+  // (A mouse's click too, when cards don't come of resting on it.)
+  if (!ccOn() || (ev.pointerType === 'mouse' && (ccHoverOn() || ev.button)) || CI.f || !ev.target.closest || !ev.target.closest('.notes-rich')) return;
   if (CI.wasIn && CI.wasIn.contains(ev.target)) return;
   const x = ev.clientX, y = ev.clientY;
   setTimeout(() => {
@@ -835,7 +884,7 @@ function ciMarkAll() {
   if (!CI_HL) return;
   CI_HL.clear();
   let lib = null;
-  document.querySelectorAll(CI_ED).forEach(ed => {
+  document.querySelectorAll(CI_RD).forEach(ed => {
     if (!ed.isConnected || !ed.offsetParent) return;
     const c = ciCtx(ed);
     const pool = c.rp ? Object.values(c.cites).map(sn => BYKEY.get(sn.k) || rpCited(sn)) : (lib = lib || ciLib());
@@ -856,6 +905,17 @@ let ciMarkT = 0;
 const ciMarkSoon = () => { clearTimeout(ciMarkT); ciMarkT = setTimeout(ciMarkAll, 300); };
 // (As you write; and as editors are drawn, and a report's References change.)
 document.addEventListener('input', ev => { if (ev.target.closest && ev.target.closest('.notes-rich')) ciMarkSoon(); });
+// Cite, in a comment being written.
+document.querySelector('#vComment .v-comment-acts').insertAdjacentHTML('afterbegin', '<button type="button" class="btn v-comment-cite" data-ci-cite title="' + esc('Cite (\u2303\u2318C, or type ((): a work\u2019s citation in the comment') + '">' + RP_CITE_ICON + '<span>Cite</span></button>');
+// (A citation in a comment you're reading, clicked or tapped: its card.
+// Anywhere else in it edits it: see reader.js.)
+function ciCommentTap(x, y) {
+  if (!ccOn()) return false;
+  let t = null;
+  try { t = ciCiteAt(x, y); } catch (err) { t = null; }
+  if (t) ciCiteCard(t, true, true);
+  return !!t;
+}
 // (Cite's word, left out of a toolbar it would make wrap: just its icon.)
 const CI_RO = window.ResizeObserver ? new ResizeObserver(es => es.forEach(e => ciToolsFit(e.target))) : null;
 function ciToolsFit(tb) {
@@ -867,5 +927,5 @@ function ciToolsFit(tb) {
 const ciToolsAll = () => document.querySelectorAll('.nv-cite').forEach(b => { const tb = b.parentElement; if (!tb.ciSeen && CI_RO) { tb.ciSeen = true; CI_RO.observe(tb); } ciToolsFit(tb); });
 new MutationObserver(ms => { if (ms.some(m => [...m.addedNodes].some(n => n.nodeType === 1 && (n.matches('.nv-cite, .rn-tools, .np-tools') || n.querySelector('.nv-cite'))))) requestAnimationFrame(ciToolsAll); })
   .observe(document.body, { childList: true, subtree: true });
-if (CI_HL) new MutationObserver(ms => { if (ms.some(m => m.target.nodeType === 1 && (m.target.closest('.notes-rich, .rp-refs') || [...m.addedNodes].some(n => n.nodeType === 1 && (n.matches('.notes-rich, .rp-refs') || n.querySelector('.notes-rich, .rp-refs')))))) ciMarkSoon(); })
+if (CI_HL) new MutationObserver(ms => { if (ms.some(m => m.target.nodeType === 1 && (m.target.closest('.notes-rich, .rp-refs, #vCommentView, .cm-col') || [...m.addedNodes].some(n => n.nodeType === 1 && (n.matches('.notes-rich, .rp-refs') || n.querySelector('.notes-rich, .rp-refs')))))) ciMarkSoon(); })
   .observe(document.body, { childList: true, subtree: true });

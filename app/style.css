@@ -2848,9 +2848,13 @@ a.ms-ib { text-decoration: none; }
 #vPages .editToolbar .buttons > button.has-icon::before { display: none !important; }
 #vPages .editToolbar .buttons > button.has-icon svg { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
 .note-pins { position: absolute; top: 0; right: 0; bottom: 0; width: 0; z-index: 6; pointer-events: none; }
-.note-pin { position: absolute; right: 4px; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 6px; display: grid; place-items: center; background: #ffd84a; color: #6b5200; box-shadow: 0 1px 3px rgba(0,0,0,.3); pointer-events: auto; cursor: pointer; }
-.note-pin svg { width: 15px; height: 15px; fill: currentColor; }
-@media (hover: hover) { .note-pin:hover { filter: brightness(1.05); transform: scale(1.08); } }
+.note-pin { position: absolute; right: 4px; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 6px; display: grid; place-items: center; background: none; pointer-events: auto; cursor: pointer; }
+/* (A small bubble in its mark's colour, with a darker line round it, so a
+   pale one shows on white and a dark one on a dark page.) */
+.note-pin svg { width: 20px; height: 20px; fill: color-mix(in srgb, var(--c, #ffd84a) 75%, #fff); stroke: color-mix(in srgb, var(--c, #ffd84a) 58%, #000); stroke-width: 1.7; stroke-linejoin: round; }
+.viewer.dark-pages .note-pin svg { stroke: color-mix(in srgb, var(--c, #ffd84a) 45%, #fff); }
+@media (pointer: coarse) { .note-pin::after { content: ""; position: absolute; inset: -1px -4px -1px -14px; } }
+@media (hover: hover) { .note-pin:hover { transform: scale(1.12); } }
 .v-region { position: fixed; z-index: 9; top: 0; left: 0; min-width: 160px; }
 .v-region button { display: flex; align-items: center; gap: 10px; }
 .v-region button .i { color: var(--muted); }
@@ -2890,10 +2894,48 @@ a.ms-ib { text-decoration: none; }
    own viewer, not the part Linden uses, so it's here. */
 #vPages .hidden, #vPeekPages .hidden { display: none !important; }
 .v-comment[data-mode="view"] textarea, .v-comment[data-mode="view"] .v-comment-acts, .v-comment[data-mode="edit"] .v-comment-view, .v-comment[data-mode="edit"] #vCommentEdit { display: none; }
-.v-comment-acts span { flex: 1; }
+.v-comment-acts > span { flex: 1; }
+/* The comments beside the page (commentsview.js): no box, until picked. */
+.viewer.cm-on .v-scroll .pdfViewer { padding-right: var(--cm-w); }
+.viewer.cm-on .note-pins { display: none; }
+.cm-col { display: none; }
+.viewer.cm-on:not(.start) .cm-col { display: block; position: absolute; left: 0; top: 0; width: 0; height: 0; z-index: 7; }
+#vPages:is(.zooming, .tap-zoom) ~ .cm-col { opacity: 0; }
+.cm { position: absolute; width: calc(var(--cm-w) - 22px); padding: 5px 10px 6px 13px; border-radius: 10px; cursor: pointer; color: var(--text); transition: top .18s ease; }
+.cm::before, .cm-col .v-comment::before { content: ""; position: absolute; left: 2px; top: 7px; bottom: 7px; width: 3px; border-radius: 3px; background: var(--c); }
+.cm-t { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; white-space: pre-wrap; overflow-wrap: anywhere; font: 13.5px/1.45 var(--ui); -webkit-user-select: text; user-select: text; }
+@media (hover: hover) { .cm:hover { background: var(--side-hover); } }
+.cm:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.cm-line { position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: visible; pointer-events: none; }
+.cm-line path { fill: none; stroke: color-mix(in srgb, var(--c) 70%, #555); stroke-width: 1.5; }
+.cm-col .v-comment { position: absolute; z-index: 2; width: calc(var(--cm-w) - 14px); padding: 9px 10px 8px 14px; gap: 6px; grid-template-columns: max-content minmax(0, 1fr); -webkit-user-select: text; user-select: text; transition: top .18s ease; }
+.cm-col .v-comment::before { left: -1px; top: 9px; bottom: 9px; }
+.cm-col .v-comment > * { grid-column: 1 / -1; }
+.cm-col .v-comment-view { max-height: 50vh; padding: 0; font-size: 13.5px; }
+.cm-col .v-comment-put { order: 1; grid-column: 1; align-self: center; }
+.cm-col .v-comment-put.two { grid-column: 1 / -1; }
+.cm-col .v-comment-note { padding: 4px 8px; }
+.cm-col .v-comment-note span { flex: none; }
+.cm-col .v-comment-bar :is(button, .v-sep) { flex: none; }
+.cm-col .v-comment-bar button { width: 30px; }
+.cm-col .v-comment-bar { order: 2; grid-column: 2; justify-content: flex-end; margin: 0 -4px 0 0; }
+.cm-col .v-comment-title, .cm-col #vCommentClose, .cm-col .v-comment[data-mode="edit"] .v-comment-bar { display: none; }
+.cm-col .v-comment-which { order: 3; }
+.cm-col.still .cm, .cm-col.still .v-comment { transition: none; }
+@media (prefers-reduced-motion: reduce) { .cm, .cm-col .v-comment { transition: none; } }
+@media (max-width: 639px) { #vCmBtn { display: none; } }
+/* (A phone's bar with the cloud showing too: the page number, which comes up
+   as you scroll, makes room, so nothing drops onto the tabs.) */
+@media (max-width: 429px) { .v-halves { white-space: nowrap; flex: none; } .v-bar:has(#vNetBadge:not([hidden])) .v-page { display: none; } .v-bar:has(#vNetBadge:not([hidden])) .v-tools { margin-left: auto; } }
+@media (pointer: coarse) { .cm { padding-top: 11px; padding-bottom: 11px; } .cm-col .v-comment-bar button { width: 40px; } .cm::before { top: 11px; bottom: 11px; } }
+/* (A phone: along the bottom.) */
+.v-comment.cm-low { left: 8px; right: 8px; }
+.v-comment-cite { gap: 6px; }
+.v-comment-cite .i, .v-comment-cite svg { width: 16px; height: 16px; }
 .v-comment-note { justify-self: start; align-self: start; min-height: 30px; padding: 4px 12px; font-size: 13px; gap: 6px; }
 .v-comment-note .i { width: 16px; height: 16px; }
-.v-comment[data-mode="edit"] .v-comment-note { display: none; }
+.v-comment-put { display: flex; flex-wrap: wrap; gap: 6px; }
+.v-comment-put[hidden], .v-comment[data-mode="edit"] .v-comment-put { display: none; }
 .v-comment-acts .btn { min-height: 30px; padding: 4px 12px; font-size: 13px; }
 /* Underline, strike-through, comment: the page's text takes the pointer
    (marks are found by position), and the preview is a line. */
@@ -3022,7 +3064,9 @@ a.ms-ib { text-decoration: none; }
   .citekey-input, .v-find input, .col-add input { font-size: 16px; }
   /* (Below 16px, Safari zooms in on the box being typed in.) */
   .sheet.compact .setup-card input[type="text"], .sheet.compact .setup-card select, .sheet.compact .setup-card textarea, .sheet.compact .setup-card .kw-edit input { font-size: 16px; }
-  .sheet.compact .setup-card input[type="text"], .sheet.compact .setup-card select, .sheet.compact .doi-row .btn, .sheet.compact .kw-edit { height: 36px; min-height: 36px; }
+  .sheet.compact .setup-card input[type="text"], .sheet.compact .setup-card select, .sheet.compact .doi-row .btn { height: 36px; min-height: 36px; }
+  /* (Taller as its chips wrap onto more lines.) */
+  .sheet.compact .kw-edit { min-height: 36px; }
   .sheet.compact .fld > label, .sheet.compact .fld > .lbl { padding-top: 9px; }
   .kw-sugg button { padding: 10px 12px; font-size: 16px; }
   .seg button { padding: 7px 6px; font-size: 13px; }
@@ -4331,7 +4375,7 @@ button.rel-title, a.rel-title { cursor: pointer; }
 .pr-margin .pr-img { margin: 0; flex: none; }
 .pr-cms { position: relative; flex: none; font: 8.5pt/1.35 -apple-system, system-ui, sans-serif; }
 .pr-cms.tight { font-size: 8pt; line-height: 1.25; }
-.pr-c { position: absolute; left: 0; right: 0; border-left: 1.5pt solid #c99700; padding-left: 5pt; white-space: pre-wrap; overflow-wrap: anywhere; }
+.pr-c { position: absolute; left: 0; right: 0; border-left: 2.2pt solid #c99700; padding-left: 5pt; white-space: pre-wrap; overflow-wrap: anywhere; }
 .pr-c b, .pr-e b { color: #7a5c00; }
 .pr-text h3 { font-size: 16pt; margin: 0 0 10pt; }
 .pr-text h2 { font-size: 13pt; margin: 12pt 0 6pt; }

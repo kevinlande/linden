@@ -1,8 +1,8 @@
 ﻿// Linden: a citation's card, in the reader: the pointer rested on a citation (or on an entry in the reference list), or a tap on one, shows the work cited, from your library or found online.
 // (One of the app's scripts, which share one scope, loaded in order by
-// index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, abstract, tour, start.)
+// index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, commentsview, abstract, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/citecard.js'] = '2026-12-22.04';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/citecard.js'] = '2026-12-22.05';
 /* ------------------------------------------------------------ a citation's card */
 // Rest the pointer on a citation in the text, "Siegel (2010)" or "(Burge,
 // 2010; Siegel, 2010)" (each name and year its own), on a link to the
@@ -30,7 +30,9 @@
 // say), it stays until Esc, a tap elsewhere, or the page scrolled.
 const CC = { el: null, key: '', want: null, pinned: false, inCard: false, showT: 0, hideT: 0, raf: 0, px: 0, py: 0, leave: null,
   list: [], at: 0, t: null, seq: 0, lit: [], found: new Map(), nodes: new WeakMap(), lines: new WeakMap(), absOpen: store.get('ccAbs', false) };
+// (Settings: true, on hover or a click; 'click', only a click or a tap; false, never.)
 const ccOn = () => store.get('citeCards', true) !== false;
+const ccHoverOn = () => store.get('citeCards', true) === true;
 const ccToolOk = () => (V.tool === 'read' || V.tool === 'select') && !V.selected;
 const ccSleep = ms => new Promise(r => setTimeout(r, ms));
 // A name's family name, as compared: lower case, without accents, the last word.
@@ -1248,7 +1250,7 @@ function ccMove() {
   // (Hovering shows it with a markup tool on too; a tap only with none.)
   if (!ccOn() || !V.doc || V.selected || !getSelection().isCollapsed || $('#viewer').hidden) { ccWant(null); return; }
   let t = null;
-  try { t = ccTargetAt(x, y); } catch (err) { t = null; }
+  if (ccHoverOn()) { try { t = ccTargetAt(x, y); } catch (err) { t = null; } }
   ccWant(t, x, y);
 }
 // (Within 40px of the citation, lit.)
@@ -1383,8 +1385,16 @@ async function ccShowLink(dest, where, at) {
   ccShow(t, true);
   return true;
 }
-// The Settings switch.
-if ($('#citeCardsBox')) {
-  $('#citeCardsBox').checked = ccOn();
-  $('#citeCardsBox').addEventListener('change', ev => { store.set('citeCards', ev.target.checked); if (!ev.target.checked) ccClose(); });
-}
+// The setting (Settings, Appearance).
+(() => {
+  const seg = $('#citeCardsSeg');
+  if (!seg) return;
+  const show = () => { const v = !ccOn() ? 'off' : ccHoverOn() ? 'hover' : 'click'; seg.querySelectorAll('button').forEach(b => b.setAttribute('aria-checked', String(b.dataset.cards === v))); };
+  seg.addEventListener('click', ev => {
+    const b = ev.target.closest('[data-cards]');
+    if (!b) return;
+    store.set('citeCards', b.dataset.cards === 'hover' ? true : b.dataset.cards === 'click' ? 'click' : false);
+    show(); ccClose(); ciCardClose();
+  });
+  show();
+})();

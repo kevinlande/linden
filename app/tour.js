@@ -1,8 +1,8 @@
 ﻿// Linden: Features (everything Linden does, in one list) and the tour (played through the app itself).
 // (One of the app's scripts, which share one scope, loaded in order by
-// index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, abstract, tour, start.)
+// index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, commentsview, abstract, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/tour.js'] = '2026-12-22.04';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/tour.js'] = '2026-12-22.05';
 /* -------------------------------------------------------------- features */
 // What Linden does, by area: each feature, what it's for, where to find
 // it, its icon (see featIcon), and other words it's found by (as "tag"
@@ -77,6 +77,7 @@ const FEATURES = [
     ['Proof corrections', 'Mark corrections on proofs or drafts: drag over words to replace or delete them, or tap between words to insert. Red and numbered; listed in Annotations.', 'The Proof button (R)', '[data-tool="proof"]', 'proofread copy-edit copyedit typo caret insert replace delete corrections editor typesetter'],
     ['Underline and strike through', 'Real underlines and strike-throughs, as other apps show them. With a passage selected, the underline button underlines it (strike-through, if that\u2019s the kind it\u2019s on), and you go on reading.', 'The underline button (U); hold it for strike-through', '#vpLines', 'annotate'],
     ['Pen and text boxes', 'Draw or write by hand on the page, each word a drawing to move, recolour or erase; hold still at the end of a stroke to straighten it. Or type in a text box.', 'Pen (P) and Text box (T) in the markup toolbar', '#vPalette [data-tool="pen"]', 'draw ink text box sticky note comment pin handwriting straighten shape line oval arrow star pencil pressure'],
+    ['Comments beside the page', 'All of a paper\u2019s comments open in its margin, each level with its words; click one to read it whole, change it or cite in it. On a phone, arrows go from one comment to the next.', 'Comments, in the reader\u2019s toolbar', '#vCmBtn', 'review margin sidebar google docs word all open next previous'],
     ['Comments', 'A comment on any highlight, shown when you click or tap it; or pinned to a spot on the page. With a passage selected, Comment (N) puts one on those words, highlighted. Add to notes, in a comment, puts it in your notes: under a quotation of its highlight, or with its page.', 'Click or tap a highlight; Comment (N) in the markup toolbar', '#vPalette [data-tool="comment"]', 'annotation'],
     ['Eraser', 'Rub out marks, or just part of a highlight.', 'The eraser (E) in the markup toolbar', '#vPalette [data-tool="eraser"]', 'delete remove'],
     ['Undo and redo', 'Step back and forward through your changes.', 'The arrows in the markup toolbar', '#vpUndo'],
