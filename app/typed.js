@@ -2,9 +2,9 @@
 // (Also loaded on its own by Linden for Word, whose engine.js uses it:
 // pages/word/index.html gives it norm and cmpStr.)
 // (One of the app's scripts, which share one scope, loaded in order by
-// index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, commentsview, abstract, tour, start.)
+// index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, commentsview, abstract, tour, tryit, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/typed.js'] = '2026-12-22.06';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/typed.js'] = '2026-12-22.07';
 // (A work's names: its authors, else its editors.)
 const tyWho = e => (e.a && e.a.length ? e.a : (e.e || []));
 /* ---- citations typed by hand, found in a paragraph's text */

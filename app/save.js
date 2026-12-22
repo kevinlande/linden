@@ -1,8 +1,8 @@
 ﻿// Linden: saving the marks: to Google Drive (checked first), kept on this device between uploads, and auto-save.
 // (One of the app's scripts, which share one scope, loaded in order by
-// index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, commentsview, abstract, tour, start.)
+// index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, commentsview, abstract, tour, tryit, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/save.js'] = '2026-12-22.06';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/save.js'] = '2026-12-22.07';
 /* ---- saving markup */
 // A new mark isn't in the PDF's annotations until PDF.js commits it (on a
 // change of tool), so anything done with a tool counts as possibly
@@ -703,4 +703,4 @@ function flushWriting() {
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden) return; flushWriting(); if (V.dirty || V.bmDirty || V.drawing) { localSave(); autoSave(true); } });
 window.addEventListener('pagehide', () => { flushWriting(); if (V.dirty || V.bmDirty || V.drawing) { localSave(); autoSave(true); } });
-window.addEventListener('beforeunload', ev => { if (V.dirty || V.bmDirty || V.drawing) { ev.preventDefault(); ev.returnValue = ''; } });
+window.addEventListener('beforeunload', ev => { if (window.LIBLANDE_TRY) return; if (V.dirty || V.bmDirty || V.drawing) { ev.preventDefault(); ev.returnValue = ''; } });

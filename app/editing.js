@@ -1,8 +1,8 @@
 ﻿// Linden: adding and editing, BibTeX pasted in, selecting several, updates, cite keys, versions, export, the keyboard.
 // (One of the app's scripts, which share one scope, loaded in order by
-// index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, commentsview, abstract, tour, start.)
+// index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, commentsview, abstract, tour, tryit, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/editing.js'] = '2026-12-22.06';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/editing.js'] = '2026-12-22.07';
 /* ------------------------------------------------------------ add and edit */
 const TYPE_FIELDS = {
   article: ['journal', 'volume', 'number', 'pages'],
@@ -2713,12 +2713,13 @@ function openExport(dest) {
   if (!list.length) { toast('Select some publications first', 2000); return; }
   sheet = { mode: 'export' };
   const withPdf = list.filter(e => (e.files || []).some(f => f.id)).length, n = list.length;
-  const share = dest === 'share' && !!navigator.canShare;
+  const share = dest === 'share' && !!navigator.canShare, tryOut = !!window.LIBLANDE_TRY;
   showSheet(`<h2>Share ${n} publication${n === 1 ? '' : 's'}</h2>` +
     `<p class="exp-what" id="expWhat"></p>` +
     `<fieldset class="fld grp-fieldset"><legend>To</legend><div class="exp-tiles">` +
-    expTile('expDest', 'drive', dbxKind() === 'dropbox' ? EXP_ICON.dropbox : EXP_ICON.drive, STORE_NAME(), 'A new folder in ' + DRIVE_DIR.name + ' \u203a Exports', !share) +
-    expTile('expDest', 'device', ICON.download, 'This device', coarseMQ.matches ? 'Save to Files' : 'One .zip file', false) +
+    // (Trying Linden out: no Drive to put them in.)
+    (tryOut ? '' : expTile('expDest', 'drive', dbxKind() === 'dropbox' ? EXP_ICON.dropbox : EXP_ICON.drive, STORE_NAME(), 'A new folder in ' + DRIVE_DIR.name + ' \u203a Exports', !share)) +
+    expTile('expDest', 'device', ICON.download, 'This device', coarseMQ.matches ? 'Save to Files' : 'One .zip file', tryOut && !share) +
     (navigator.canShare ? expTile('expDest', 'share', ICON.share, 'Another app', 'Mail, Messages, AirDrop\u2026', share) : '') +
     `</div></fieldset>` +
     `<fieldset class="fld grp-fieldset"><legend>PDFs <span class="opt">(${withPdf} of ${n} have one)</span></legend><div class="exp-tiles">` +

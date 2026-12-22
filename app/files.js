@@ -1,8 +1,8 @@
 ﻿// Linden: where the library's files are (Google Drive): every request the app makes for one, and the addresses its copies are kept under on this device.
 // (One of the app's scripts, which share one scope, loaded in order by
-// index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, commentsview, abstract, tour, start.)
+// index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, commentsview, abstract, tour, tryit, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/files.js'] = '2026-12-22.06';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/files.js'] = '2026-12-22.07';
 /* ---- the files, in Google Drive */
 // Everything the app itself asks of the storage the PDFs are in, here in
 // one place (docs/storage-plan.md, stage 1), so that another storage
@@ -84,6 +84,9 @@ async function dbxChanges(tok) {
 }
 // The storage's name, in what Linden says (the Features and the tour
 // aside: they're about Linden, not this device's sign-in).
+// (A PDF or a document picked from Google Drive: not with Dropbox, nor
+// when trying Linden out.)
+const driveHere = () => dbxKind() !== 'dropbox' && !window.LIBLANDE_TRY;
 const STORE_NAME = () => (dbxKind() === 'dropbox' ? 'Dropbox' : 'Google Drive');
 const STORE_SHORT = () => (dbxKind() === 'dropbox' ? 'Dropbox' : 'Drive');
 const STORE_TRASH = () => (dbxKind() === 'dropbox' ? 'Dropbox\u2019s deleted files' : 'Google Drive\u2019s trash');

@@ -1,8 +1,8 @@
 ﻿// Linden: Cite Check: a manuscript's citations against its references and the library.
 // (One of the app's scripts, which share one scope, loaded in order by
-// index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, commentsview, abstract, tour, start.)
+// index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, commentsview, abstract, tour, tryit, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/citecheck.js'] = '2026-12-22.06';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/citecheck.js'] = '2026-12-22.07';
 /* ------------------------------------------------------------ manuscript check */
 // A manuscript's citations checked: a Google Doc, or a Word file from Google
 // Drive or this device, read (never changed). Each APA author-date citation
@@ -382,7 +382,7 @@ function openMsCheck() {
   sheet = { mode: 'mscheck' };
   // (Google Drive's files, and those checked from it: not with Dropbox,
   // whose files are on the device through its app.)
-  const drive = gs && dbxKind() !== 'dropbox', recent = MS.recent.filter(x => x.id);
+  const drive = gs && driveHere(), recent = MS.recent.filter(x => x.id);
   showSheet(`<h2>Cite Check</h2>` +
     `<p class="sheet-note">Linden reads the manuscript, without changing it: every citation should have its reference, and every reference a citation.</p>` +
     (drive && recent.length ? `<div class="ms-group"><div class="ms-gh">${ICON.history}Checked lately</div>` +

@@ -1,8 +1,8 @@
 ﻿// Linden: Features (everything Linden does, in one list) and the tour (played through the app itself).
 // (One of the app's scripts, which share one scope, loaded in order by
-// index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, commentsview, abstract, tour, start.)
+// index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, commentsview, abstract, tour, tryit, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/tour.js'] = '2026-12-22.06';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/tour.js'] = '2026-12-22.07';
 /* -------------------------------------------------------------- features */
 // What Linden does, by area: each feature, what it's for, where to find
 // it, its icon (see featIcon), and other words it's found by (as "tag"
@@ -213,7 +213,7 @@ const TOUR_STEPS = [
   { lib: true, sel: '#selectBtn', title: 'Select several', text: 'Give several publications keywords and groups at once, add them to your reading list, or share them with their PDFs.' },
   { lib: true, sel: '#refreshBtn', title: 'Saving and syncing', text: 'Changes go into your .bib. Check for changes picks up those made in other apps and on your other devices; a cloud shows what\u2019s waiting while you\u2019re offline. A new version of Linden is offered with Reload, once your marks are saved.' },
   { sel: '#vTop', title: 'Reading a paper', text: 'Papers open in tabs; + opens a new one, at a start page of papers closed lately, read on your other devices, or on your reading list. Library goes back and keeps them open; Reader, in the library, returns to them. The count beside Reader lists them.', before: async () => (await toReader()) ? null : 'skip-reader' },
-  { sel: '#vPalette', title: 'Marking up', text: 'Highlight (H), underline (U), draw or write by hand (P), text box (T), comment (N), eraser (E). With a passage selected, the highlighter marks it at once. All saved into the PDF.' },
+  { sel: '#vPalette', title: 'Marking up', text: 'Highlight (H), underline (U), draw or write by hand (P), text box (T), comment (N), eraser (E). Proof (R) marks corrections: words to replace, delete or insert. With a passage selected, the highlighter marks it at once. All saved into the PDF.' },
   { sel: '#vSide', title: 'Annotations', text: 'Every highlight and note in the paper, by colour: go to one. Summary copies them with the citation, For AI as a prompt for Claude, To notes adds them to your notes.', before: () => readerSide('marks') },
   { sel: '#vSide', title: 'Your notes', text: 'Your notes on the paper, beside it (\u2325N), the same as in its details. Add to notes puts a passage or a comment here with its page; Cite (\u2303\u2318C) cites a work where you\u2019re typing.', before: () => readerSide('notes') },
   { sel: '#vSide', title: 'Quote and cite', text: 'Select a passage: Quote (\u2325C) copies it with its page and citation; a colour highlights it; Add to notes quotes it in your notes; Comment opens a comment on it. The Citation tab copies the paper\u2019s citation.', before: () => readerSide('info') },
@@ -317,7 +317,10 @@ function tourPlace() {
     Object.assign(card.style, { left: Math.max(8, (W - cw) / 2) + 'px', top: Math.max(8, (H - ch) / 2) + 'px' });
     return;
   }
-  const b = t.getBoundingClientRect(), pad = 6;
+  let b = t.getBoundingClientRect();
+  const pad = 6, tb = t.querySelector('.try-bar');
+  // (Trying Linden out: its bar, at the foot of the reader's toolbar, not lit.)
+  if (tb) b = { left: b.left, right: b.right, top: b.top, width: b.width, bottom: tb.getBoundingClientRect().top - pad, height: b.height - tb.offsetHeight - pad };
   const r = { left: Math.max(4, b.left - pad), top: Math.max(4, b.top - pad), right: Math.min(W - 4, b.right + pad), bottom: Math.min(H - 4, b.bottom + pad) };
   Object.assign(spot.style, { left: r.left + 'px', top: r.top + 'px', width: (r.right - r.left) + 'px', height: (r.bottom - r.top) + 'px' });
   hole(r.left, r.top, r.right, r.bottom);

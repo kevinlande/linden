@@ -1,8 +1,8 @@
 ﻿// Linden: the comments beside the page. Comments, in the reader's bar, shows a paper's comments all open in its right margin, each level with its words; the one picked opens in full there, to read, change or delete. Without the room (a phone), one at a time at the bottom, with arrows to the next.
 // (One of the app's scripts, which share one scope, loaded in order by
-// index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, commentsview, abstract, tour, start.)
+// index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, commentsview, abstract, tour, tryit, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/commentsview.js'] = '2026-12-22.06';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/commentsview.js'] = '2026-12-22.07';
 // The comments are found a page at a time, as the pages are drawn, by the
 // note icons (refreshPins, in reader.js), whose place these take. The one
 // picked is the comment box itself (#vComment), moved into the margin: so

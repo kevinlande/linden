@@ -2614,6 +2614,11 @@ a.ms-ib { text-decoration: none; }
 .v-cut-grip::after { content: ""; position: absolute; left: 7px; right: 7px; top: 14px; bottom: 14px; border-left: 2px solid var(--accent-ink); border-right: 2px solid var(--accent-ink); opacity: .7; }
 .v-cut-line.moving .v-cut-grip { transform: scale(1.1); }
 @media (max-width: 599px) { .v-zoomgrp, .v-tools .v-sep { display: none; } }
+/* (An iPad upright: no room for - and + with Reviews on; pinch, or tap the
+   percentage to fit.) */
+@media (pointer: coarse) and (max-width: 999px) { .v-zoomgrp .v-zoomctl { display: none; } .v-zoomgrp button.v-zoom { min-width: 48px; border-inline: 0; } }
+/* (An iPad mini upright: the page count too.) */
+@media (pointer: coarse) and (min-width: 600px) and (max-width: 799px) { .viewer.tabs-row .v-bar .v-page { display: none; } .viewer.tabs-row .v-tools { margin-left: auto; } }
 /* (The panel doesn't open on a phone.) */
 @media (max-width: 699px) { #vSplitBtn { display: none; } }
 .v-status { z-index: 6; }
@@ -3611,6 +3616,21 @@ button.rel-title, a.rel-title { cursor: pointer; }
 .rw-note.rw-out { color: var(--warn); background: color-mix(in srgb, var(--warn) 10%, transparent); }
 .rw-note.rw-concern { color: #8a5c00; background: color-mix(in srgb, #c98a12 12%, transparent); }
 :root[data-theme="dark"] .rw-note.rw-concern { color: #e3b34f; }
+/* ---- Trying Linden out (app/tryit.js): one bar under the toolbar, in
+   the library, the reader and Reviews. (Mockup: _test/mock-try-banner.html.) */
+.try-bar { flex: none; display: flex; align-items: center; gap: 10px; padding: 6px 10px 6px 14px; padding-left: calc(14px + env(safe-area-inset-left, 0px)); padding-right: calc(10px + env(safe-area-inset-right, 0px)); background: var(--accent-soft); border-bottom: 1px solid var(--line); color: var(--text); font: 13.5px/1.4 var(--ui); }
+.try-bar > .i { width: 16px; height: 16px; flex: none; color: var(--accent); }
+.try-msg { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.try-msg b { font-weight: 600; }
+.try-bar .btn { flex: none; min-height: 30px; padding: 3px 12px; font-size: 13px; }
+.try-bar .btn.quiet { border-color: transparent; background: none; color: var(--accent); }
+@media (hover: hover) { .try-bar .btn.quiet:hover { background: color-mix(in srgb, var(--accent) 10%, transparent); } }
+@media (pointer: coarse) { .try-bar .btn { min-height: 44px; } }
+@media (max-width: 559px) { .try-msg span, .try-bar .btn.quiet { display: none; } }
+.try-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+/* (What needs a Drive of your own: out of Settings and the menus.) */
+:root[data-try] :is(#keepSec, #signOutSec, .set-sec:has(#libsHere), .set-sec[data-stab="sync"]:not(.try-sec), .set-sec[data-stab="ext"]:not(.try-sec), .set-file:has(#driveBackups, #curOpens), a[role="menuitem"][href*="//drive.google.com"], #vDrive, hr:has(+ #vDrive)) { display: none !important; }
+
 /* ---- The splash: the first sign-in on a device (pages/server.js,
    chooserCard 'where'). Its parts all sp-, so the app's own .row, .list
    and the rest never reach it. (Mockup: _test/mock-splash-3.html.) */
@@ -3628,6 +3648,8 @@ button.rel-title, a.rel-title { cursor: pointer; }
 .splash-wrap .sp-icon { width: 72px; height: 72px; border-radius: 17px; box-shadow: var(--shadow); }
 /* (The title: the serif, larger than the scale, here only.) */
 .splash-wrap h1 { font: 600 34px/1.1 var(--serif); margin: 12px 0 6px; letter-spacing: -.01em; }
+/* (Focused as it opens, for screen readers: Safari would draw a box round it.) */
+.splash-wrap h1:focus { outline: none; }
 .splash-wrap .sp-lede { margin: 0 auto 20px; color: var(--muted); font-size: 15px; max-width: 340px; }
 .splash-wrap ul.sp-feat { list-style: none; margin: 0 0 22px; padding: 0; text-align: left; display: grid; gap: 10px; }
 .splash-wrap ul.sp-feat li { display: grid; grid-template-columns: 36px 1fr; gap: 12px; align-items: start; }
@@ -3647,6 +3669,10 @@ button.rel-title, a.rel-title { cursor: pointer; }
 .splash-wrap .sp-foot a { position: relative; padding: 0 4px; }
 .splash-wrap .sp-foot a::after { content: ""; position: absolute; inset: -12px -4px; }
 .splash-wrap .sp-alt a { color: var(--accent); text-decoration: none; font-weight: 500; }
+.splash-wrap .sp-try { margin: 14px 0 0; font-size: 13.5px; color: var(--muted); }
+.splash-wrap .sp-try a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 10px; color: var(--accent); text-decoration: none; font-weight: 600; }
+@media (hover: hover) { .splash-wrap .sp-try a:hover { text-decoration: underline; } }
+.splash-wrap .sp-try + .sp-alt { margin-top: 0; }
 .splash-wrap .sp-foot { padding-top: 12px; border-top: 1px solid var(--line); font-size: 12.5px; color: var(--muted); text-align: center; }
 .splash-wrap .sp-foot a { color: inherit; }
 
