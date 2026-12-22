@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, commentsview, abstract, tour, tryit, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/library.js'] = '2026-12-22.08';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/library.js'] = '2026-12-22.09';
 const $ = s => document.querySelector(s);
 // The version, as the page gives it (index.html, the loading screen): the
 // one place the app's scripts take it from.
@@ -3344,7 +3344,8 @@ function renderDetail() {
   // menu at the end.
   const more = [];
   if (readable.length) {
-    files.forEach(fl => more.push(`<a role="menuitem" href="${esc(driveUrl(fl))}" target="_blank" rel="noopener" title="${esc(fl.p)}">${ICON.drive}<span>${files.length === 1 ? 'Open in ' + STORE_NAME() : (fl.id ? '' : 'Find: ') + fname(fl)}</span></a>`));
+    // (Not trying Linden out: nothing of it is in Drive.)
+    if (!window.LIBLANDE_TRY) files.forEach(fl => more.push(`<a role="menuitem" href="${esc(driveUrl(fl))}" target="_blank" rel="noopener" title="${esc(fl.p)}">${ICON.drive}<span>${files.length === 1 ? 'Open in ' + STORE_NAME() : (fl.id ? '' : 'Find: ') + fname(fl)}</span></a>`));
   } else {
     // Not openable here (not found in Drive, or the page isn't running in
     // a server): links to Google Drive.

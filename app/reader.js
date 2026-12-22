@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, commentsview, abstract, tour, tryit, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reader.js'] = '2026-12-22.08';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reader.js'] = '2026-12-22.09';
 // A press in the margin's comments (commentsview.js) isn't on the page: no
 // tool, tap or gesture of the pages' starts from one.
 (() => {
@@ -187,6 +187,8 @@ async function startPdfJs() {
 const PDFJS_CORE = /\/vendor\/pdf\.js\/[^/]+\/(pdf\.min\.mjs|pdf\.worker\.min\.mjs|pdf_viewer\.mjs|pdf_viewer\.css)$/;
 async function dropPdfJsCopies() {
   if (!('caches' in window) || isOffline()) return false;
+  // (Trying Linden out, caches is a stand-in: the real ones, by try.js.)
+  if (window.LIBLANDE_TRY) return (await window.LIBLANDE_TRY.dropLibraries(PDFJS_CORE)) > 0;
   let n = 0;
   for (const k of await caches.keys()) {
     if (!k.startsWith('liblande-libs')) continue;
@@ -1058,7 +1060,7 @@ async function openReader(entry, file, pos) {
     // (With Try again: the paper opened afresh; and Google Drive's own
     // viewer, online.)
     const acts = [['Try again', () => openReader(entry, file, pos)]];
-    if (!isOffline()) acts.push(['Open in ' + STORE_NAME(), () => window.open(driveUrl(file), '_blank', 'noopener'), true]);
+    if (!isOffline() && !window.LIBLANDE_TRY) acts.push(['Open in ' + STORE_NAME(), () => window.open(driveUrl(file), '_blank', 'noopener'), true]);
     if (net && isOffline()) {
       vStatus(SAVED.has(file.id) ? 'Not available offline yet. Open it once online.'
         : 'You\u2019re offline, and this paper isn\u2019t on this device. Open it once online.', true, acts);

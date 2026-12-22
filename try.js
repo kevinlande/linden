@@ -49,6 +49,20 @@
     async delete(r) { return this.held.delete(urlOf(r)); }
     async keys() { return Array.from(this.held.keys()).map(u => new Request(u)); }
   }
+  // (The one thing of the browser's own still reached: Linden's copies of
+  // its libraries, which an offline worker from an ordinary visit serves
+  // here too. One gone bad is let go, or no paper would ever open here;
+  // see dropPdfJsCopies in reader.js. Never papers, or anything else.)
+  const realCaches = window.caches;
+  async function dropLibraries(which) {
+    let n = 0;
+    for (const k of await realCaches.keys()) {
+      if (!k.startsWith('liblande-libs')) continue;
+      const c = await realCaches.open(k);
+      for (const req of await c.keys()) if (which.test(new URL(req.url).pathname) && await c.delete(req)) n++;
+    }
+    return n;
+  }
   const cachesHeld = new Map();
   const memoryCaches = {
     async open(n) { if (!cachesHeld.has(n)) cachesHeld.set(n, new MemoryCache()); return cachesHeld.get(n); },
@@ -260,7 +274,7 @@
   }
   let stocked = null;
   const ready = () => stocked || (stocked = (async () => {
-    const r = await realFetch('sample/sample.json?v=2026-12-22.08');
+    const r = await realFetch('sample/sample.json?v=2026-12-22.09');
     if (!r.ok) throw new DriveError(503, 'The sample library couldn\u2019t be loaded (' + r.status + ').');
     stock(await r.json());
   })().catch(e => { stocked = null; throw e instanceof DriveError ? e : new DriveError(503, 'The sample library couldn\u2019t be loaded: ' + e.message); }));
@@ -270,5 +284,5 @@
   // Reviews on from the start (as prefs.json has it), so it isn't announced as new.
   memoryStorage.setItem('landelib.reviewsOn', 'true');
 
-  window.LIBLANDE_TRY = { files: () => Array.from(items.values()).map(record) };
+  window.LIBLANDE_TRY = { files: () => Array.from(items.values()).map(record), dropLibraries };
 })();
