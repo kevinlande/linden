@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/library.js'] = '2026-12-21.08';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/library.js'] = '2026-12-21.09';
 const $ = s => document.querySelector(s);
 // The version, as the page gives it (index.html, the loading screen): the
 // one place the app's scripts take it from.
@@ -1358,7 +1358,7 @@ function groupName(id) {
 // A group's \u22ef, at the end of its row in the sidebar (the library's and
 // Reviews'): rename or delete it. In place of the count, pointed at; on a
 // touch screen, on the open group's row.
-const GM_DOTS = '<span class="gm" role="button" tabindex="0" aria-haspopup="menu" aria-expanded="false" aria-label="Rename or delete the group" title="Rename or delete the group"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><g fill="currentColor" stroke="none"><circle cx="5.5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="18.5" cy="12" r="1.7"/></g></svg></span>';
+const GM_DOTS = '<button type="button" class="gm" aria-haspopup="menu" aria-expanded="false" aria-label="Rename or delete the group" title="Rename or delete the group"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><g fill="currentColor" stroke="none"><circle cx="5.5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="18.5" cy="12" r="1.7"/></g></svg></button>';
 // The \u22ef pressed, by a click or the keyboard: the element, or null.
 const gmHit = ev => {
   // (On the row itself: Shift-F10, or the menu key, opens it.)
@@ -1369,8 +1369,9 @@ const gmHit = ev => {
     ev.stopPropagation();
     return m;
   }
+  // (A button of its own: the keyboard presses it as a click.)
   const b = ev.target.closest && ev.target.closest('.gm');
-  if (!b || (ev.type === 'keydown' && ev.key !== 'Enter' && ev.key !== ' ')) return null;
+  if (!b || ev.type === 'keydown') return null;
   ev.preventDefault();
   ev.stopPropagation();
   return b;
@@ -1426,7 +1427,11 @@ function renameInRow(b, name, done, check) {
 function grpBtn(id, label, count, icon, own) {
   // (Recently viewed's count: click it to choose how many.)
   const ct = id === 'recent' ? ' recent-ct" title="How many to show: click to change' : '';
-  return `<button class="grp${own ? ' grp-own' : ''}${state.group === id ? ' on' : ''}" data-g="${esc(id)}"${own ? ' aria-keyshortcuts="Shift+F10"' : ''}>${icon}<span class="nm">${esc(label)}</span><span class="ct${ct}">${count.toLocaleString()}</span>${own ? GM_DOTS : ''}</button>`;
+  const inner = `${icon}<span class="nm">${esc(label)}</span><span class="ct${ct}">${count.toLocaleString()}</span>`;
+  // (A group of yours: a row holding its button and its \u22ef, side by
+  // side, so each can be reached on its own.)
+  if (own) return `<div class="grp grp-own${state.group === id ? ' on' : ''}" data-g="${esc(id)}"><button type="button" class="grp-go" aria-keyshortcuts="Shift+F10">${inner}</button>${GM_DOTS}</div>`;
+  return `<button class="grp${state.group === id ? ' on' : ''}" data-g="${esc(id)}">${inner}</button>`;
 }
 // Recently viewed's count, made a box to type how many to show in (Enter
 // or leaving it keeps it; Esc doesn't).

@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reader.js'] = '2026-12-21.08';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reader.js'] = '2026-12-21.09';
 /* ------------------------------------------------------------ PDF reader */
 // The reader downloads a paper straight from Google Drive and shows it with
 // PDF.js 5 (the viewer inside Firefox), which draws highlights, pen marks and
@@ -923,6 +923,9 @@ async function openReader(entry, file, pos) {
     // or it stays in memory, with every page's pictures.
     const before = V.doc !== doc ? V.doc : null;
     V.doc = doc;
+    prsHook(doc);
+    PRESS.file = null;
+    prsRead(data).then(map => { if (map.size && V.doc === doc) { PRESS.file = { doc, map }; PRESS.any = true; prsSoon(); } }).catch(err => console.warn(err));
     // (Which file it is: V.file can change before V.doc does.)
     V.docOf = file.id;
     // (PDF.js 6 counts the PDF's own marks as changes when it puts them on
@@ -2059,6 +2062,8 @@ function renderPanel() {
     h += t === 'highlight' ? sw(HL_COLORS, MARK.hlColor) : sw(PEN_COLORS, MARK.lineColor);
   } else if (t === 'pen') {
     h += sw(PEN_COLORS, MARK.penColor) + `<div class="vpp-row">` + PEN_SIZES.map((z, i) => `<button type="button" class="vp-size${z === MARK.penSize ? ' on' : ''}" data-size="${z}" title="${['Fine', 'Medium', 'Thick'][i]}" aria-label="${['Fine', 'Medium', 'Thick'][i]}"><i style="--d:${3 + z * 2}px"></i></button>`).join('') + `</div>`;
+    // (The Pencil's pressure: only where it's used.)
+    if (V.pencil) h += `<div class="vpp-row"><button type="button" class="vp-press" role="switch" aria-checked="${PRESS.on}" data-press><span>Pressure</span><span class="vp-tg" aria-hidden="true"></span></button></div>`;
   } else if (t === 'text') {
     h += sw(PEN_COLORS, MARK.textColor) + `<div class="vpp-row">` + TEXT_SIZES.map((z, i) => `<button type="button" class="vp-size vp-tsize${z === MARK.textSize ? ' on' : ''}" data-tsize="${z}" title="${['Small', 'Medium', 'Large'][i]} text" aria-label="${['Small', 'Medium', 'Large'][i]} text" style="font-size:${10 + i * 4}px">A</button>`).join('') + `</div>`;
   } else if (t === 'comment') {
@@ -2173,6 +2178,8 @@ $('#vpPanel').addEventListener('click', ev => {
   }
   const z = ev.target.closest('[data-size]');
   if (z) { MARK.penSize = +z.dataset.size; store.set('penSize', MARK.penSize); }
+  const pr = ev.target.closest('[data-press]');
+  if (pr) { PRESS.on = !PRESS.on; store.set('penPressure', PRESS.on); pr.setAttribute('aria-checked', String(PRESS.on)); }
   const ts = ev.target.closest('[data-tsize]');
   if (ts) { MARK.textSize = +ts.dataset.tsize; store.set('textSize', MARK.textSize); }
   const em = ev.target.closest('[data-ermode]');
@@ -2506,6 +2513,8 @@ const isInk = ed => !!(ed && ed.div && ed.div.classList.contains('inkEditor') &&
 function endStrokes(snap, shape) {
   clearTimeout(STROKES.timer);
   STROKES.box = STROKES.cur = null;
+  const sess = PRESS.session;
+  PRESS.session = []; PRESS.live = null;
   if (!V.ui || !V.doc) return;
   const made = [];
   for (let i = 0; i < V.doc.numPages; i++) {
@@ -2515,9 +2524,321 @@ function endStrokes(snap, shape) {
     layer.commitOrRemove();
     for (const ed of V.ui.getEditors(i)) if (isInk(ed) && !had.has(ed)) made.push(ed);
   }
+  prsAssign(made, sess);
   // (Held at the end: the last stroke made the shape it looks like.)
   if (snap === true && made.length) { snapInk(made[made.length - 1], shape).catch(err => console.warn(err)); return; }
   made.forEach(ed => { joinInk(ed).catch(err => console.warn(err)); });
+}
+/* ---- the pen's pressure */
+// With the Pencil, the pen's line follows how hard it's pressed: thinner
+// pressed lightly, fuller pressed hard (half to one and a half times the
+// pen's size). PDF.js draws a pen stroke at one width; its line stays as
+// it is (what the eraser, picking and moving go by), and a filled outline
+// is drawn in its place. Each stroke's pressure is kept along its length
+// (samples from start to end), so it holds however the drawing is moved or
+// sized. Saved, the drawing's look in the PDF is that outline, so other
+// readers show it, with its pressures kept (/LLP) for when it's opened
+// again. A mouse or a finger has no pressure: drawn as before.
+const PRS_N = 24;
+const PRESS = { on: store.get('penPressure', true), cur: null, curPage: null, session: [], live: null, file: null, any: false, raf: 0 };
+const prsW = p => 0.5 + Math.max(0, Math.min(1, p));
+// The pressure part way along (f, 0 to 1) a stroke's samples.
+const prsAt = (prof, f) => {
+  const m = prof.length - 1, x = Math.max(0, Math.min(1, f)) * m, i = Math.floor(x), j = Math.min(m, i + 1);
+  return prof[i] + (prof[j] - prof[i]) * (x - i);
+};
+// A stroke's points ([x, y, pressure], in the page's units) as samples
+// along it, smoothed, so a shaky hand doesn't make a lumpy line.
+function prsProfile(pts) {
+  if (!pts || !pts.length) return null;
+  const n = pts.length, at = [0];
+  for (let i = 1; i < n; i++) at.push(at[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+  const len = at[n - 1], raw = [];
+  let j = 0;
+  for (let k = 0; k < PRS_N; k++) {
+    const s = len * k / (PRS_N - 1);
+    while (j < n - 2 && at[j + 1] < s) j++;
+    const b = Math.min(n - 1, j + 1), span = at[b] - at[j], u = span > 0 ? Math.min(1, (s - at[j]) / span) : 0;
+    raw.push(pts[j][2] + (pts[b][2] - pts[j][2]) * u);
+  }
+  return raw.map((v, k) => Math.round((raw[Math.max(0, k - 1)] + 2 * v + raw[Math.min(PRS_N - 1, k + 1)]) * 25) / 100);
+}
+// Part of a stroke's samples, from f0 to f1 of its length (a piece the
+// eraser left).
+const prsSlice = (prof, f0, f1) => Array.from({ length: PRS_N }, (_, k) => Math.round(prsAt(prof, f0 + (f1 - f0) * k / (PRS_N - 1)) * 100) / 100);
+// A line's outline (C: its points, [x, y]), wOf(f) wide part way along:
+// its two sides and round ends, as one shape to fill.
+function prsOutline(C, wOf) {
+  const n = C.length;
+  if (!n) return [];
+  const at = [0];
+  for (let i = 1; i < n; i++) at.push(at[i - 1] + Math.hypot(C[i][0] - C[i - 1][0], C[i][1] - C[i - 1][1]));
+  const len = at[n - 1];
+  if (len < 0.25) {
+    const r = wOf(0) / 2, [x, y] = C[0], dot = [];
+    for (let k = 0; k < 16; k++) { const a = k / 16 * 2 * Math.PI; dot.push([x + r * Math.cos(a), y + r * Math.sin(a)]); }
+    return dot;
+  }
+  const L = [], R = [], ang = [], hw = [];
+  for (let i = 0; i < n; i++) {
+    const a = C[Math.max(0, i - 1)], b = C[Math.min(n - 1, i + 1)];
+    let dx = b[0] - a[0], dy = b[1] - a[1];
+    const d = Math.hypot(dx, dy) || 1;
+    dx /= d; dy /= d;
+    const h = wOf(at[i] / len) / 2;
+    L.push([C[i][0] - dy * h, C[i][1] + dx * h]);
+    R.push([C[i][0] + dy * h, C[i][1] - dx * h]);
+    ang.push(Math.atan2(dy, dx)); hw.push(h);
+  }
+  // (Round ends: round from one side to the other, the way the line goes.)
+  const cap = (c, h, from) => { const o = []; for (let k = 1; k < 8; k++) { const a = from - Math.PI * k / 8; o.push([c[0] + h * Math.cos(a), c[1] + h * Math.sin(a)]); } return o; };
+  return [...L, ...cap(C[n - 1], hw[n - 1], ang[n - 1] + Math.PI / 2), ...R.reverse(), ...cap(C[0], hw[0], ang[0] - Math.PI / 2)];
+}
+// The page point ([x, y, pressure], in the page's units) of a pointer event.
+function prsPt(page, ev) {
+  const pv = page && V.viewer && V.viewer.getPageView(+page.dataset.pageNumber - 1), cw = page && page.querySelector('.canvasWrapper');
+  if (!pv || !cw) return null;
+  const r = cw.getBoundingClientRect(), [x, y] = pv.viewport.convertToPdfPoint(ev.clientX - r.left, ev.clientY - r.top);
+  return [x, y, ev.pressure || 0];
+}
+// The strokes just drawn, given the pressures they were drawn with (each
+// stroke found by where it began).
+function prsAssign(made, sess) {
+  const pool = sess.filter(s => s.pts && s.pts.length);
+  if (!pool.length) return;
+  for (const ed of made) {
+    let data = null;
+    try { data = ed.serialize(true); } catch (err) { data = null; }
+    const lists = data && data.paths && data.paths.points;
+    if (!lists) continue;
+    const tol = (data.thickness || 1) + 4;
+    const profs = Array.from(lists, l => {
+      const i = pool.findIndex(s => s.page === ed.pageIndex && Math.hypot(s.pts[0][0] - l[0], s.pts[0][1] - l[1]) < tol);
+      return i < 0 ? null : prsProfile(pool.splice(i, 1)[0].pts);
+    });
+    if (profs.some(Boolean)) { ed._llP = profs; PRESS.any = true; }
+  }
+  prsSoon();
+}
+// A piece the eraser left of a stroke: its pressures, from where along the
+// stroke it starts and ends.
+function prsCut(lists, profs, left) {
+  const frac = l => { const at = [0]; for (let i = 2; i + 1 < l.length; i += 2) at.push(at[at.length - 1] + Math.hypot(l[i] - l[i - 2], l[i + 1] - l[i - 1])); return at; };
+  const arcs = lists.map(frac);
+  const where = (x, y) => {
+    let best = null, bd = Infinity;
+    lists.forEach((l, j) => { for (let i = 0; i + 1 < l.length; i += 2) { const d = Math.hypot(l[i] - x, l[i + 1] - y); if (d < bd) { bd = d; best = [j, i / 2]; } } });
+    return best;
+  };
+  const out = left.map(p => {
+    const a = where(p[0], p[1]), b = where(p[p.length - 2], p[p.length - 1]);
+    if (!a || !b || a[0] !== b[0] || !profs[a[0]]) return null;
+    const at = arcs[a[0]], len = at[at.length - 1] || 1;
+    return prsSlice(profs[a[0]], at[a[1]] / len, at[b[1]] / len);
+  });
+  return out.some(Boolean) ? out : null;
+}
+// The pressures' outline drawn in a drawing's SVG, over PDF.js's line
+// (hidden), in its colour; or taken away (profs null).
+let PRS_SCRATCH = null;
+function prsScratch() {
+  if (!PRS_SCRATCH || !PRS_SCRATCH.isConnected) {
+    const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    s.setAttribute('aria-hidden', 'true');
+    s.style.cssText = 'position:absolute;left:-10px;top:-10px;width:1px;height:1px;overflow:hidden;pointer-events:none';
+    PRS_SCRATCH = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    s.append(PRS_SCRATCH);
+    document.body.append(s);
+  }
+  return PRS_SCRATCH;
+}
+function prsClear(svg) {
+  const p = svg.querySelector(':scope > path.ll-press');
+  if (p) p.remove();
+  svg.classList.remove('ll-pressed');
+  svg._llKey = '';
+}
+function prsDraw(svg, profs) {
+  const src = svg.firstElementChild && svg.firstElementChild.firstElementChild;
+  if (!src || !profs || !profs.some(Boolean)) { prsClear(svg); return; }
+  const d = src.getAttribute('d') || '', vb = (svg.getAttribute('viewBox') || '0 0 1 1').split(/\s+/).map(Number);
+  const r = svg.getBoundingClientRect(), sw = parseFloat(svg.getAttribute('stroke-width')) || 1;
+  if (!d || !r.width || !r.height || !(vb[2] > 0) || !(vb[3] > 0)) return;
+  const sx = r.width / vb[2], sy = r.height / vb[3];
+  const key = [d.length, d.slice(0, 40), d.slice(-40), sw, vb.join(), (sx / sy).toFixed(3), profs.map(p => (p ? p.join() : '')).join('|')].join(';');
+  let out = svg.querySelector(':scope > path.ll-press');
+  if (out && svg._llKey === key) { prsColour(svg, out); return; }
+  const scr = prsScratch(), subs = d.split(/(?=M)/).filter(s => s.trim());
+  let shape = '';
+  subs.forEach((sub, k) => {
+    scr.setAttribute('d', sub);
+    const len = scr.getTotalLength(), n = Math.max(2, Math.min(400, Math.round(len * Math.max(sx, sy) / 1.5)));
+    const C = [];
+    for (let i = 0; i <= n; i++) { const p = scr.getPointAtLength(len * i / n); C.push([(p.x - vb[0]) * sx, (p.y - vb[1]) * sy]); }
+    const prof = profs[k];
+    const poly = prsOutline(C, f => sw * (prof ? prsW(prsAt(prof, f)) : 1));
+    poly.forEach(([x, y], i) => { shape += (i ? 'L' : 'M') + (x / sx + vb[0]).toFixed(2) + ' ' + (y / sy + vb[1]).toFixed(2); });
+    if (poly.length) shape += 'Z';
+  });
+  if (!out) {
+    out = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    out.setAttribute('class', 'll-press');
+    out.setAttribute('stroke', 'none');
+    svg.append(out);
+  }
+  out.setAttribute('d', shape);
+  for (const a of ['transform', 'transform-origin']) { const v = src.getAttribute(a); if (v) out.setAttribute(a, v); else out.removeAttribute(a); }
+  prsColour(svg, out);
+  svg.classList.add('ll-pressed');
+  svg._llKey = key;
+}
+function prsColour(svg, out) {
+  const c = svg.getAttribute('stroke') || 'currentColor', o = svg.getAttribute('stroke-opacity') || '1';
+  if (out.getAttribute('fill') !== c) out.setAttribute('fill', c);
+  if (out.getAttribute('fill-opacity') !== o) out.setAttribute('fill-opacity', o);
+}
+// Every drawing with pressures drawn so; the one being written too.
+const prsSoon = () => { if (!PRESS.raf) PRESS.raf = requestAnimationFrame(prsSweep); };
+function prsSweep() {
+  PRESS.raf = 0;
+  const seen = new Set();
+  if (V.ui && V.doc && PRESS.any) {
+    for (let i = 0; i < V.doc.numPages; i++) {
+      for (const ed of V.ui.getEditors(i)) {
+        if (!isInk(ed)) continue;
+        // (One from the PDF: its pressures as saved.)
+        if (ed._llP === undefined && ed.annotationElementId && PRESS.file && PRESS.file.doc === V.doc) ed._llP = PRESS.file.map.get(ed.annotationElementId) || null;
+        if (!ed._llP || !ed.div || !ed.div.isConnected) continue;
+        const page = ed.div.closest('.page'), svg = page && drawnSvg(page, ed.div.getBoundingClientRect());
+        if (svg && !seen.has(svg)) { seen.add(svg); prsDraw(svg, ed._llP); }
+      }
+    }
+  }
+  if (PRESS.live && PRESS.live.isConnected && !seen.has(PRESS.live)) {
+    const profs = PRESS.session.map(s => (s.pts && s.pts.length ? prsProfile(s.pts) : null));
+    if (profs.some(Boolean)) { seen.add(PRESS.live); prsDraw(PRESS.live, profs); }
+  }
+  document.querySelectorAll('#vPages svg.draw.ll-pressed').forEach(s => { if (!seen.has(s)) prsClear(s); });
+}
+(() => {
+  const pages = $('#vPages');
+  if (!pages) return;
+  new MutationObserver(list => {
+    if (!PRESS.any && !PRESS.cur) return;
+    let mine = true;
+    for (const m of list) {
+      const t = m.target;
+      if (t.classList && t.classList.contains('ll-press')) continue;
+      if (m.type === 'childList' && [...m.addedNodes].every(x => x.classList && x.classList.contains('ll-press'))) continue;
+      mine = false;
+      // (The drawing being written: the one whose line changes as it is.)
+      if (PRESS.cur && !PRESS.live && m.attributeName === 'd' && t.parentElement && t.parentElement.parentElement) {
+        const s = t.parentElement.parentElement;
+        if (s.matches && s.matches('svg.draw') && s.closest('.page') === PRESS.curPage) PRESS.live = s;
+      }
+    }
+    if (!mine) prsSoon();
+  }).observe(pages, { subtree: true, childList: true, attributes: true, attributeFilter: ['d', 'stroke', 'stroke-width', 'stroke-opacity', 'viewBox', 'transform'] });
+})();
+// Saving: each drawing with pressures, as PDF.js writes it (its lines, in
+// the page's units), to find it in the saved PDF by.
+function prsSaved() {
+  const out = [];
+  if (!V.ui || !V.doc || !PRESS.any) return out;
+  for (let i = 0; i < V.doc.numPages; i++) {
+    for (const ed of V.ui.getEditors(i)) {
+      if (!isInk(ed) || !ed._llP) continue;
+      let d = null;
+      try { d = ed.serialize(true); } catch (err) { d = null; }
+      if (d && d.paths && d.paths.points) out.push({ page: i, lists: Array.from(d.paths.points, l => Array.from(l)), profs: ed._llP, th: d.thickness || 1 });
+    }
+  }
+  return out;
+}
+// A saved PDF's drawings with pressures given their outline as their
+// look, and their pressures (/LLP). Any other PDF comes back as it was.
+async function prsBake(bytes) {
+  const want = prsSaved();
+  if (!want.length) return bytes;
+  const { PDFDocument, PDFName, PDFDict, PDFArray, PDFNumber } = await loadPdfLib();
+  let pdf;
+  try { pdf = await PDFDocument.load(bytes, { updateMetadata: false, throwOnInvalidObject: false }); } catch (err) { return bytes; }
+  const N = PDFName.of, ctx = pdf.context;
+  const nums = a => (a instanceof PDFArray ? a.asArray().map(v => { const x = ctx.lookup(v); return x instanceof PDFNumber ? x.asNumber() : NaN; }) : []);
+  const near = (a, b) => Math.abs(a - b) < 0.1;
+  const same = (l, m) => l.length === m.length && near(l[0], m[0]) && near(l[1], m[1]) && near(l[l.length - 2], m[m.length - 2]) && near(l[l.length - 1], m[m.length - 1]);
+  let n = 0;
+  pdf.getPages().forEach((page, pi) => {
+    const annots = page.node.Annots();
+    if (!annots) return;
+    for (let i = 0; i < annots.size(); i++) {
+      const d = annots.lookupMaybe(i, PDFDict);
+      if (!d || d.get(N('Subtype')) !== N('Ink')) continue;
+      const ink = d.lookupMaybe(N('InkList'), PDFArray);
+      if (!ink) continue;
+      const lists = ink.asArray().map(l => nums(ctx.lookup(l)));
+      const w = want.find(x => x.page === pi && !x.used && x.lists.length === lists.length && x.lists.every((l, k) => same(l, lists[k])));
+      if (!w) continue;
+      w.used = true;
+      const bs = d.lookupMaybe(N('BS'), PDFDict), bw = bs && bs.lookupMaybe(N('W'), PDFNumber);
+      prsWrite(ctx, N, d, lists, w.profs, nums(d.lookupMaybe(N('C'), PDFArray)), bw ? bw.asNumber() : w.th, nums(d.lookupMaybe(N('Rect'), PDFArray)));
+      n++;
+    }
+  });
+  return n ? pdf.save({ useObjectStreams: false }) : bytes;
+}
+function prsWrite(ctx, N, d, lists, profs, color, th, rect0) {
+  const f = v => String(Math.round(v * 100) / 100);
+  let ops = color.length === 3 ? color.map(f).join(' ') + ' rg\n' : color.length === 1 ? f(color[0]) + ' g\n' : '0 g\n';
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  lists.forEach((l, k) => {
+    const C = [];
+    for (let i = 0; i + 1 < l.length; i += 2) C.push([l[i], l[i + 1]]);
+    const prof = profs[k];
+    const poly = prsOutline(C, fr => th * (prof ? prsW(prsAt(prof, fr)) : 1));
+    poly.forEach(([x, y], i) => {
+      ops += f(x) + ' ' + f(y) + (i ? ' l\n' : ' m\n');
+      x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y);
+    });
+    if (poly.length) ops += 'h f\n';
+  });
+  if (!isFinite(x0)) return;
+  if (rect0.length === 4 && rect0.every(isFinite)) { x0 = Math.min(x0, rect0[0], rect0[2]); y0 = Math.min(y0, rect0[1], rect0[3]); x1 = Math.max(x1, rect0[0], rect0[2]); y1 = Math.max(y1, rect0[1], rect0[3]); }
+  const rect = [x0 - 0.5, y0 - 0.5, x1 + 0.5, y1 + 0.5].map(v => Math.round(v * 100) / 100);
+  const ap = ctx.register(ctx.stream(ops, { Type: 'XObject', Subtype: 'Form', BBox: rect, Resources: {} }));
+  d.set(N('AP'), ctx.obj({ N: ap }));
+  d.set(N('Rect'), ctx.obj(rect));
+  d.set(N('LLP'), ctx.obj(profs.map(p => p || [])));
+}
+// Opening: the pressures kept with a PDF's drawings, by mark.
+async function prsRead(bytes) {
+  const map = new Map();
+  if (!bytes || !bytesHave(bytes, '/LLP', /^\/LLP\s*\[/, 8)) return map;
+  const { PDFDocument, PDFName, PDFDict, PDFArray, PDFNumber, PDFRef } = await loadPdfLib();
+  let pdf;
+  try { pdf = await PDFDocument.load(bytes, { updateMetadata: false, throwOnInvalidObject: false }); } catch (err) { return map; }
+  const N = PDFName.of, ctx = pdf.context;
+  for (const page of pdf.getPages()) {
+    const annots = page.node.Annots();
+    if (!annots) continue;
+    for (let i = 0; i < annots.size(); i++) {
+      const ref = annots.get(i), d = ref instanceof PDFRef ? ctx.lookup(ref) : null;
+      const p = d instanceof PDFDict && d.lookupMaybe(N('LLP'), PDFArray);
+      if (!p) continue;
+      const profs = p.asArray().map(l => { const a = ctx.lookup(l); const v = a instanceof PDFArray ? a.asArray().map(x => { const y = ctx.lookup(x); return y instanceof PDFNumber ? y.asNumber() : NaN; }) : []; return v.length > 1 && v.every(isFinite) ? v : null; });
+      if (profs.some(Boolean)) map.set(ref.objectNumber + 'R' + (ref.generationNumber ? ref.generationNumber : ''), profs);
+    }
+  }
+  return map;
+}
+// Every save of a PDF (to Drive, this device, sharing, printing) through
+// prsBake.
+function prsHook(doc) {
+  const P = doc && Object.getPrototypeOf(doc);
+  if (!P || P._llPrs || typeof P.saveDocument !== 'function') return;
+  const orig = P.saveDocument;
+  P.saveDocument = async function (...a) { return prsBake(await orig.apply(this, a)); };
+  P._llPrs = true;
 }
 /* ---- hold to straighten */
 // Draw, and keep the pen still at the end: the shape the stroke looks
@@ -2846,7 +3167,7 @@ async function snapInk(ed, given) {
     });
   };
   const parts = [];
-  if (lists.length > 1) parts.push(await make(lists.slice(0, -1)));
+  if (lists.length > 1) { const rest = await make(lists.slice(0, -1)); if (rest && ed._llP) rest._llP = ed._llP.slice(0, -1); parts.push(rest); }
   const made = await make(shape);
   if (made) made._llShape = true;
   parts.push(made);
@@ -2908,6 +3229,9 @@ async function joinInk(ed) {
   });
   // (Not if any of them went meanwhile: undone, erased, moved on.)
   if (!one || all.some(([o]) => o.deleted || !o.div || !o.div.isConnected)) return;
+  const profs = [];
+  for (const [o, d] of all) for (let k = 0; k < d.paths.points.length; k++) profs.push(o._llP ? o._llP[k] || null : null);
+  if (profs.some(Boolean)) one._llP = profs;
   const old = all.map(([o]) => o);
   const note = old.map(o => commentText(o)).filter(Boolean).join('\n\n');
   // One step for Undo, which takes the stroke away again: PDF.js's own
@@ -2960,6 +3284,13 @@ async function joinInk(ed) {
       if (x < b.l - gap || x > b.r + gap || y < b.t - h / 2 || y > b.b + h / 2) endStrokes();
     }
     STROKES.cur = { id: ev.pointerId, l: x, r: x, t: y, b: y };
+    // (The Pencil's pressure along the stroke, if it's to be followed.)
+    {
+      const pg = ev.target.closest && ev.target.closest('.page'), pt = PRESS.on && ev.pointerType === 'pen' ? prsPt(pg, ev) : null;
+      PRESS.cur = { id: ev.pointerId, page: pg ? +pg.dataset.pageNumber - 1 : -1, pts: pt ? [pt] : null };
+      PRESS.curPage = pg;
+      PRESS.session.push(PRESS.cur);
+    }
     // (Held still: about to straighten, if it's a shape. The page's scale
     // turns screen points into the page's units.)
     clearTimeout(SNAP.timer);
@@ -2977,6 +3308,10 @@ async function joinInk(ed) {
     // between the events too.)
     const co = ev.getCoalescedEvents ? ev.getCoalescedEvents() : [];
     if (co.length > 1) co.forEach(e => SNAP.pts.push([e.clientX, e.clientY, e.timeStamp])); else SNAP.pts.push([ev.clientX, ev.clientY, ev.timeStamp]);
+    if (PRESS.cur && PRESS.cur.pts && PRESS.cur.id === ev.pointerId) {
+      for (const e of co.length > 1 ? co : [ev]) { const p = prsPt(PRESS.curPage, e); if (p) PRESS.cur.pts.push(p); }
+      prsSoon();
+    }
     // Moving again: not held (yet).
     const d = Math.hypot(ev.clientX - SNAP.x, ev.clientY - SNAP.y);
     if (d > (SNAP.on ? 8 : 4)) {
@@ -2990,6 +3325,7 @@ async function joinInk(ed) {
     const c = STROKES.cur;
     if (!c || ev.pointerId !== c.id) return;
     STROKES.cur = null;
+    PRESS.cur = null;
     clearTimeout(SNAP.timer);
     if (SNAP.on) {
       // (Once PDF.js has ended the stroke.)
@@ -3008,6 +3344,8 @@ async function joinInk(ed) {
     const c = STROKES.cur;
     if (!c || ev.pointerId !== c.id) return;
     STROKES.cur = null;
+    // (Its pressures gone with it.)
+    if (PRESS.cur) { PRESS.session = PRESS.session.filter(s => s !== PRESS.cur); PRESS.cur = null; }
     clearTimeout(SNAP.timer);
     SNAP.on = false;
     snapShow(null);
@@ -6262,6 +6600,7 @@ const ERASER_SIZES = [6, 12, 24];
       paths: { points: left.map(l => Float32Array.from(l)) }, boxes: null,
       pageIndex: data.pageIndex, rect: [x0 - m, y0 - m, x1 + m, y1 + m], rotation: data.rotation,
     });
+    if (piece && ed._llP) piece._llP = prsCut(lists, ed._llP, left);
     if (piece) bringIn(layer, piece);
   };
   // Freehand highlights: their stroke cut as a pen stroke's is (from its

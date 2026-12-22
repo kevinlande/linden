@@ -361,18 +361,21 @@ svg.i { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor;
 .recent-edit .ct-in { width: 52px; margin: -3px -2px; padding: 1px 4px; border: 1px solid var(--accent); border-radius: 4px; background: var(--bg); color: var(--text); font: inherit; font-size: 12px; text-align: right; font-variant-numeric: tabular-nums; }
 /* A group's own \22ef  (rename, delete): in place of its count, pointed at;
    on a touch screen, beside it on every group's row. */
-.gm { display: none; place-items: center; flex: none; width: 22px; height: 18px; margin: -1px -4px -1px 0; border-radius: 5px; color: var(--muted); }
+.gm { display: none; place-items: center; flex: none; width: 22px; height: 18px; margin: -1px 4px -1px 0; padding: 0; border: 0; border-radius: 5px; background: none; color: var(--muted); font: inherit; cursor: pointer; }
 .gm .i { width: 15px; height: 15px; }
-.grp-own:focus-visible .gm, .grp-own:has(.gm:focus-visible) .gm, .grp-own .gm[aria-expanded="true"] { display: grid; }
-.grp-own { position: relative; }
+.grp-own:focus-within .gm, .grp-own .gm[aria-expanded="true"] { display: grid; }
+/* The row holds the group's own button (all but its \22ef ), filling it. */
+.grp-own { position: relative; padding: 0; }
+.grp-own > .grp-go { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; min-height: 26px; padding: 4px 8px; border: 0; border-radius: 6px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.grp-own.grp-renaming { padding: 4px 8px; }
 @media (hover: hover) {
-  .grp-own:hover .gm, .grp-own:focus-visible .gm, .grp-own:has(.gm:focus-visible) .gm, .grp-own .gm[aria-expanded="true"] { display: grid; position: absolute; right: 4px; top: 50%; margin: -9px 0 0; }
-  .grp-own:hover > :is(.ct, .n), .grp-own:has(.gm[aria-expanded="true"]) > :is(.ct, .n) { visibility: hidden; }
+  .grp-own:hover .gm, .grp-own:focus-within .gm, .grp-own .gm[aria-expanded="true"] { display: grid; position: absolute; right: 4px; top: 50%; margin: -9px 0 0; }
+  .grp-own:is(:hover, :focus-within) > .grp-go > :is(.ct, .n), .grp-own:has(.gm[aria-expanded="true"]) > .grp-go > :is(.ct, .n) { visibility: hidden; }
   .gm::after { content: ''; position: absolute; inset: -6px -4px; }
   .gm:hover { background: var(--line); }
 }
 @media (pointer: coarse) {
-  .grp-own .gm { display: grid; position: relative; width: 32px; height: 28px; margin: -4px -6px -4px 0; }
+  .grp-own .gm { display: grid; position: relative; width: 32px; height: 28px; margin: -1px 2px -1px 0; }
   .grp-own .gm::after { content: ''; position: absolute; inset: -8px -6px; }
 }
 .grp-renaming { cursor: default; }
@@ -2689,6 +2692,16 @@ a.ms-ib { text-decoration: none; }
 .v-palette .vp-style[aria-expanded="true"] { background: var(--accent-soft); }
 .vp-panel { position: absolute; z-index: 6; display: grid; gap: 4px; padding: 6px; border-radius: 10px; background: var(--panel); border: 1px solid var(--line); box-shadow: var(--shadow); }
 .vpp-row { display: flex; gap: 2px; justify-content: center; }
+/* The pen's Pressure switch (where the Pencil's used). */
+.vp-panel button.vp-press { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 32px; padding: 0 6px; border: 0; border-radius: 8px; background: none; color: var(--text); font: 600 12px/1 inherit; font-family: inherit; cursor: pointer; }
+.vp-tg { position: relative; flex: none; width: 30px; height: 18px; border-radius: 9px; background: var(--line); transition: background .15s; }
+.vp-tg::after { content: ''; position: absolute; left: 2px; top: 2px; width: 14px; height: 14px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, .25); transition: transform .15s; }
+.vp-panel button.vp-press[aria-checked="true"] .vp-tg { background: var(--accent); }
+.vp-press[aria-checked="true"] .vp-tg::after { transform: translateX(12px); }
+@media (prefers-reduced-motion: reduce) { .vp-tg, .vp-tg::after { transition: none; } }
+/* A pen line drawn with the Pencil's pressure: PDF.js's even line hidden,
+   the outline in its place. */
+.canvasWrapper svg.draw.ll-pressed > use { visibility: hidden; }
 .vpp-row + .vpp-row { border-top: 1px solid var(--line); padding-top: 4px; }
 /* (The highlighter's colour named, and where to name them.) */
 .vpp-named { justify-content: space-between; align-items: center; gap: 10px; padding: 4px 4px 0; font: 600 12px var(--ui); color: var(--text); }
@@ -3931,8 +3944,8 @@ button.rel-title, a.rel-title { cursor: pointer; }
 .rv-dot { flex: none; width: 8px; height: 8px; margin: 0 4px; border-radius: 50%; background: var(--muted); }
 .rv-dot.pr { background: var(--accent); }
 .rv-dot.ed { background: var(--editorial); }
-.rv-g > .i { width: 16px; height: 16px; flex: none; color: var(--muted); }
-.rv-g.on > .i { color: var(--accent); }
+.rv-g > .i, .rv-g > .grp-go > .i { width: 16px; height: 16px; flex: none; color: var(--muted); }
+.rv-g.on > .i, .rv-g.on > .grp-go > .i { color: var(--accent); }
 @media (max-width: 699px) { .rv-tab:not([aria-selected="true"]) { display: none; } }
 /* (The report: the notes' toolbar over it, kept in view.) */
 .rp-fmt { position: sticky; top: 0; z-index: 2; }

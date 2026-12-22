@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reviews.js'] = '2026-12-21.08';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reviews.js'] = '2026-12-21.09';
 /* ------------------------------------------------------------ Reviews */
 // See docs/reviews-plan.md. A third side of the switch (Reader | Library
 // | Reviews), there when Settings > Reviews is on. Each draft is kept in
@@ -1408,7 +1408,13 @@ function rvSideAway() {
 function rvRenderSide() {
   const side = $('#rvSide'), live = rvHeads(), open = live.filter(x => !x.done);
   rvSyncSide();
-  const row = (v, name, n, cls, own) => '<button type="button" class="rv-g' + (RV.view === v ? ' on' : '') + (cls ? ' ' + cls : '') + '" data-rv-view="' + esc(v) + '"' + (own ? ' aria-keyshortcuts="Shift+F10"' : '') + (RV.view === v ? ' aria-current="true"' : '') + '>' + rvViewIcon(v) + '<span class="nm">' + esc(name) + '</span><span class="n">' + (n || '') + '</span>' + (own ? GM_DOTS : '') + '</button>';
+  const row = (v, name, n, cls, own) => {
+    const cur = RV.view === v ? ' aria-current="true"' : '', inner = rvViewIcon(v) + '<span class="nm">' + esc(name) + '</span><span class="n">' + (n || '') + '</span>';
+    const k = 'rv-g' + (RV.view === v ? ' on' : '') + (cls ? ' ' + cls : '');
+    // (A group: its button and its \u22ef side by side, as the library's.)
+    if (own) return '<div class="' + k + '" data-rv-view="' + esc(v) + '"><button type="button" class="grp-go" aria-keyshortcuts="Shift+F10"' + cur + '>' + inner + '</button>' + GM_DOTS + '</div>';
+    return '<button type="button" class="' + k + '" data-rv-view="' + esc(v) + '"' + cur + '>' + inner + '</button>';
+  };
   let h = row('all', 'All reviews', open.length);
   h += '<div class="rv-h">Kinds</div>';
   Object.entries(RV_KINDS).forEach(([k, d]) => { h += row(k, d.name, open.filter(x => x.kind === k).length, 'k-' + d.cls); });
