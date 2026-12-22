@@ -1,8 +1,8 @@
 ﻿// Linden: Related, in the reader: a reference selected in a paper looked up, to add it; and the sidebar's list of the works a paper cites, and of works like it, in your library and not.
 // (One of the app's scripts, which share one scope, loaded in order by
-// index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, tour, start.)
+// index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, abstract, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/related.js'] = '2026-12-22.02';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/related.js'] = '2026-12-22.03';
 /* ------------------------------------------------------------ a reference selected */
 // Words selected in a paper that look like a reference (a year, or a DOI,
 // with a name as "Fodor, J." or the like, pages or a journal's volume;
@@ -151,6 +151,9 @@ function relAddFrom(c) {
   openAdd();
   if (!$('#viewer').hidden && !phoneMQ.matches) dockSheet();
   sheet.relBack = true;
+  // (Its abstract, known already: kept if the lookup has none. See absKept.)
+  const abs = String(c.absText || c.abs || '').trim();
+  if (abs) { sheet.absKeep = { text: abs, doi: c.doi || '', title: c.title || '' }; $('#sheetBody [data-field="abstract"]').value = abs; }
   if (c.doi) { $('#doiLookup').value = c.doi; lookupIntoForm(); return; }
   if (c.fields) { tsChoose(c); return; }
   const q = c.search || [c.title, tsFamily(c.people && c.people[0])].filter(Boolean).join(' ');

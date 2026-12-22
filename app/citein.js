@@ -1,8 +1,8 @@
 ﻿// Linden: citing as you write, in your notes and a report: Cite (the toolbar's, Ctrl-Cmd-C, or typing "((") puts a small field where you're typing, to find a work and cite it there; words selected are looked at (a citation typed by hand, a work's name, a topic), to link or cite; and a citation in the text shows its work's card.
 // (One of the app's scripts, which share one scope, loaded in order by
-// index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, tour, start.)
+// index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, abstract, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/citein.js'] = '2026-12-22.02';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/citein.js'] = '2026-12-22.03';
 // Where you can cite: a report's sections, a publication's notes (in the
 // details, beside the paper, popped out) and your notes on a draft.
 const CI_ED = '.notes-rich[data-rp-sec], .notes-rich[data-notes-key], .rv-nedit';

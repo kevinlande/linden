@@ -1,8 +1,8 @@
 ﻿// Linden: a citation's card, in the reader: the pointer rested on a citation (or on an entry in the reference list), or a tap on one, shows the work cited, from your library or found online.
 // (One of the app's scripts, which share one scope, loaded in order by
-// index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, tour, start.)
+// index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, abstract, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/citecard.js'] = '2026-12-22.02';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/citecard.js'] = '2026-12-22.03';
 /* ------------------------------------------------------------ a citation's card */
 // Rest the pointer on a citation in the text, "Siegel (2010)" or "(Burge,
 // 2010; Siegel, 2010)" (each name and year its own), on a link to the
@@ -1182,7 +1182,7 @@ function ccClick(ev) {
   else if (act === 'show' && c && c.e) relOpen(c.e);
   else if (act === 'rl' && c && c.e) rlAdd(c.e.k);
   else if (act === 'copy' && c && c.e) { const r = citeRef(c.e); copy(r.text, 'Copied the ' + citeShort() + ' reference', r.html); }
-  else if (act === 'add' && c) relAddFrom(c.from || c);
+  else if (act === 'add' && c) relAddFrom(Object.assign({}, c.from || c, { absText: c.absText || (c.from || c).absText }));
   else if (act === 'ib' && c) ibAdd(Object.assign({}, c.from || c, { absText: c.absText || (c.from || c).absText }));
   else if (act === 'ibshow' && c) { const x = ibHas(c); if (x) ibShow(x.id); }
   else if (act === 'ibread' && c) { const x = ibHas(c), ie = x && ibByKey(IB_PRE + x.id); if (ie && ie.files) openPaper(ie, ie.files[0]); }

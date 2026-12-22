@@ -1,8 +1,8 @@
 ﻿// Linden: the PDF reader: pages, marks, tools, saving, the sidebar.
 // (One of the app's scripts, which share one scope, loaded in order by
-// index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, tour, start.)
+// index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, abstract, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reader.js'] = '2026-12-22.02';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reader.js'] = '2026-12-22.03';
 /* ------------------------------------------------------------ PDF reader */
 // The reader downloads a paper straight from Google Drive and shows it with
 // PDF.js 5 (the viewer inside Firefox), which draws highlights, pen marks and
@@ -310,29 +310,30 @@ async function driveToken(fresh) {
 // from Drive just the pieces of the file that say so, a part at a time,
 // as PDF.js asks for them (not the whole file).
 async function countPdfPages(fl) {
+  const task = await openPdfLight(fl);
+  try { return (await task.promise).numPages; } finally { task.destroy(); }
+}
+// (The PDF opened so, as PDF.js's loading task; for its abstract too.)
+async function openPdfLight(fl) {
   const lib = await loadPdfJs(), id = fl.id;
   let bytes = recentPdfs.get(id) || null;
   if (!bytes && window.caches) {
     const kept = await caches.match(FILES.key(id)).catch(() => null);
     if (kept) bytes = new Uint8Array(await kept.arrayBuffer());
   }
-  let task;
-  if (bytes) task = openPdf(lib, { data: bytes.slice(0) });
-  else {
-    const meta = await FILES.metaWith(id, 'size', await driveToken());
-    if (!meta.ok) throw new Error(STORE_SHORT() + ' answered ' + meta.status);
-    const size = +(await meta.json()).size;
-    if (!size) throw new Error('no size');
-    const part = async (a, b) => {
-      const r = await FILES.getWith(id, await driveToken(), { headers: { Range: 'bytes=' + a + '-' + (b - 1) } });
-      if (!r.ok) throw new Error(STORE_SHORT() + ' answered ' + r.status);
-      return new Uint8Array(await r.arrayBuffer());
-    };
-    const CHUNK = 65536, tr = new lib.PDFDataRangeTransport(size, await part(0, Math.min(size, CHUNK)));
-    tr.requestDataRange = (a, b) => { part(a, b).then(d => tr.onDataRange(a, d)).catch(() => tr.abort && tr.abort()); };
-    task = openPdf(lib, { range: tr, length: size, rangeChunkSize: CHUNK, disableAutoFetch: true, disableStream: true });
-  }
-  try { return (await task.promise).numPages; } finally { task.destroy(); }
+  if (bytes) return openPdf(lib, { data: bytes.slice(0) });
+  const meta = await FILES.metaWith(id, 'size', await driveToken());
+  if (!meta.ok) throw new Error(STORE_SHORT() + ' answered ' + meta.status);
+  const size = +(await meta.json()).size;
+  if (!size) throw new Error('no size');
+  const part = async (a, b) => {
+    const r = await FILES.getWith(id, await driveToken(), { headers: { Range: 'bytes=' + a + '-' + (b - 1) } });
+    if (!r.ok) throw new Error(STORE_SHORT() + ' answered ' + r.status);
+    return new Uint8Array(await r.arrayBuffer());
+  };
+  const CHUNK = 65536, tr = new lib.PDFDataRangeTransport(size, await part(0, Math.min(size, CHUNK)));
+  tr.requestDataRange = (a, b) => { part(a, b).then(d => tr.onDataRange(a, d)).catch(() => tr.abort && tr.abort()); };
+  return openPdf(lib, { range: tr, length: size, rangeChunkSize: CHUNK, disableAutoFetch: true, disableStream: true });
 }
 
 // The last few papers opened, kept in memory so reopening or sharing is instant.
@@ -6980,7 +6981,7 @@ function showInfo() {
         links.map(([u, l]) => `<a role="menuitem" href="${esc(u)}" target="_blank" rel="noopener" title="${esc(u)}">${esc(l)}</a>`).join('') + `</div></details>` : '') +
     (gs && !e.ib && BYKEY.get(e.k) ? `<button type="button" class="btn" data-iedit title="Edit this publication\u2019s details">${ICON.pencil}<span>Edit</span></button>` : '') + `</div>`;
   if (e.kw && e.kw.length) h += `<div class="vi-kw">${e.kw.map(k => `<span>${esc(k)}</span>`).join('')}</div>`;
-  if (f.abstract) h += `<details class="vi-sec" open><summary>Abstract</summary><p>${esc(f.abstract)}</p></details>`;
+  h += abstractHTML(e, true);
   const skip = new Set(['abstract', 'annote', 'keywords', 'date-added', 'date-modified', 'read', 'rating']);
   const keys = Object.keys(f).filter(k => !skip.has(k) && f[k]).sort((a, b) => {
     const ia = FIELD_ORDER.indexOf(a), ib = FIELD_ORDER.indexOf(b);

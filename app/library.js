@@ -1,8 +1,8 @@
 ﻿// Linden: the library: data, the reading list, groups, search, the list and the details.
 // (One of the app's scripts, which share one scope, loaded in order by
-// index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, tour, start.)
+// index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, abstract, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/library.js'] = '2026-12-22.02';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/library.js'] = '2026-12-22.03';
 const $ = s => document.querySelector(s);
 // The version, as the page gives it (index.html, the loading screen): the
 // one place the app's scripts take it from.
@@ -3258,6 +3258,8 @@ function renderDetail() {
   // (Nor while citing in them: the Cite field has the focus.)
   if (nvBox && (nvBox.contains(document.activeElement) || (CI.f && nvBox.contains(CI.f.ed))) && state.selKey === NOTES.boxFor) { NOTES.redraw = true; return; }
   NOTES.redraw = false;
+  // (Nor its abstract, being typed: see abstract.js.)
+  if (absTyping()) return;
   if (state.picking && state.picked.size && !phoneMQ.matches) {
     detailEl.innerHTML = selectionHTML();
     detailEl.dataset.wide = detailWide() ? '1' : '';
@@ -3451,7 +3453,8 @@ function renderDetail() {
   }
   const vers = versionsHTML(e) + chaptersHTML(e);
   let abs = '', body = '';
-  if (f.abstract) abs = `<section class="d-sec"><h3>Abstract</h3><p class="d-abstract">${esc(f.abstract)}</p></section>`;
+  // (Or a button to find one: see abstract.js.)
+  abs = abstractHTML(e);
   // (Notes: in the Notes view, instead of all this. See notes.js.)
   const notesOn = NOTES.view === 'notes';
   if (notesOn) { abs = ''; body = notesViewHTML(e); }

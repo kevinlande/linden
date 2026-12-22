@@ -1,8 +1,8 @@
 ﻿// Linden: the Inbox: works you're considering, kept apart from your library until you add them (or let them go).
 // (One of the app's scripts, which share one scope, loaded in order by
-// index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, tour, start.)
+// index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, abstract, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/inbox.js'] = '2026-12-22.02';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/inbox.js'] = '2026-12-22.03';
 /* ------------------------------------------------------------ the Inbox */
 // Works you came across (cited in a paper you're reading, say) and want to
 // look at before deciding to keep them: their details, where you found
@@ -302,7 +302,7 @@ function ibDetailHTML(e) {
     (venue ? `<div class="d-venue d-cite">${venue}</div>` : '') +
     (link ? `<p class="ib-link"><a href="${esc(link)}" target="_blank" rel="noopener">${esc(x.doi ? 'doi.org/' + x.doi : link.replace(/^https?:\/\//, ''))}</a></p>` : '') +
     from + `</div>`;
-  const abs = x.abs ? `<section class="d-sec"><h3>Abstract</h3><p class="d-abstract">${esc(x.abs)}</p></section>` : '';
+  const abs = abstractHTML(e);
   // Laid out as a publication's details: wide, two columns (the PDF and
   // the buttons on the right); narrow, one, the buttons before the abstract.
   if (detailWide()) return `<div class="d-two ib-page"><div class="d-inner">${main}${abs}</div><aside class="d-side ib-side">${thumb}${side}</aside></div>`;
@@ -371,7 +371,7 @@ function ibRemove(x, quiet) {
 function ibToLibrary(x) {
   if (!gs || $('#addBtn').hidden) return;
   if (sheet) { toast('Save or cancel ' + (sheet.mode === 'edit' ? 'Edit' : 'what\u2019s open') + ' first.', 4000); return; }
-  relAddFrom(x.doi ? { doi: x.doi } : { title: x.title, people: x.people || [] });
+  relAddFrom(Object.assign({ title: x.title, people: x.people || [], abs: x.abs || '' }, x.doi ? { doi: x.doi } : {}));
   if (!sheet) return;
   sheet.inboxId = x.id;
   if (x.pdf && x.pdf.id) { sheet.inboxPdf = x.pdf; ibAddPdfNote(); }

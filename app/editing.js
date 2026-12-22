@@ -1,8 +1,8 @@
 ﻿// Linden: adding and editing, BibTeX pasted in, selecting several, updates, cite keys, versions, export, the keyboard.
 // (One of the app's scripts, which share one scope, loaded in order by
-// index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, tour, start.)
+// index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, abstract, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/editing.js'] = '2026-12-22.02';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/editing.js'] = '2026-12-22.03';
 /* ------------------------------------------------------------ add and edit */
 const TYPE_FIELDS = {
   article: ['journal', 'volume', 'number', 'pages'],
@@ -113,8 +113,10 @@ function fieldInput(n, value, lead, type) {
     : n === 'origdate' ? ' placeholder="Year of original publication" title="Year of original publication (if this is a reprint, new printing or translation)" inputmode="numeric"'
     : n === 'urldate' ? ' placeholder="YYYY-MM-DD" title="The day you looked at it"' : '';
   const input = AREA_FIELDS.has(n) || n === 'title'
-    ? `<textarea id="${id}" data-field="${n}" rows="${n === 'abstract' ? 4 : 2}">${esc(value)}</textarea>`
+    ? `<textarea id="${id}" data-field="${n}" rows="${n === 'abstract' ? 4 : 2}"${n === 'abstract' ? ' placeholder=" "' : ''}>${esc(value)}</textarea>`
     : `<input id="${id}" data-field="${n}" type="text" value="${esc(value)}" autocomplete="off"${hint}${n === 'doi' || n === 'url' ? ' autocapitalize="off" spellcheck="false"' : ''}>`;
+  // (An empty abstract: Find, beside its name; see abstract.js.)
+  if (n === 'abstract') return `<div class="fld abs-fld"><div class="abs-lab"><label for="${id}">${esc(typeFieldLabel(n, type))}</label><button type="button" class="btn" data-abs-fill title="Look for it in the PDF and online">Find</button></div>${input}</div>`;
   return `<div class="fld${SHORT_FIELDS.has(n) ? ' short' + (lead ? ' lead' : '') : ''}"><label for="${id}">${esc(typeFieldLabel(n, type))}</label>${input}</div>`;
 }
 // The fields, in order; a short field that starts a row (its name lines
@@ -652,7 +654,16 @@ if ($('#webBm')) {
   $('#webExtCopy').addEventListener('click', () => copy(webAddDescription(), 'Copied. In Safari, open the address bar\u2019s menu, choose Describe Extension, and paste it in.'));
   $('#webBmCopy').addEventListener('click', () => copy(decodeURIComponent(webAddBookmark()), 'Copied. Bookmark any page, name it \u201cAdd to Linden\u201d, then edit it and paste this in place of its address.'));
 }
+// (The abstract a work came with, from the Inbox or a card: put back when
+// what's looked up has none, if it's the same work.)
+function absKept(values) {
+  const k = sheet && sheet.absKeep;
+  if (!k || values.abstract) return values;
+  const same = (k.doi && values.doi && k.doi.toLowerCase() === values.doi.toLowerCase()) || (k.title && values.title && norm(k.title.replace(/[{}]/g, '')) === norm(values.title.replace(/[{}]/g, '')));
+  return same ? Object.assign({}, values, { abstract: k.text }) : values;
+}
 function renderAddFields(values) {
+  values = absKept(values);
   const type = $('#addType').value;
   $('#addFields').innerHTML = fieldsHtml(formFieldNames(type, n => values[n]), n => values[n] || '', type);
   kwsSheet();
@@ -1334,6 +1345,7 @@ $('#sheetBody').addEventListener('change', ev => {
   if (ev.target.id === 'kwInput' && KEYWORDS.has(ev.target.value.trim())) addKeyword(ev.target.value);
   if (ev.target.id === 'addType') {
     const vals = sheetValues();
+    sheet.absKeep = null;
     renderAddFields(vals);
   }
   if (ev.target.id === 'editType') editRetype();
