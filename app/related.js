@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/related.js'] = '2026-12-22.01';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/related.js'] = '2026-12-22.02';
 /* ------------------------------------------------------------ a reference selected */
 // Words selected in a paper that look like a reference (a year, or a DOI,
 // with a name as "Fodor, J." or the like, pages or a journal's volume;
@@ -31,6 +31,15 @@ function refLike(text, page) {
 // The reference as asked about: without its number in the list ("[12]",
 // "12."), and with its words joined again where a line broke one.
 const refQuery = t => String(t || '').replace(/-\s*\n\s*/g, '').replace(/\s+/g, ' ').replace(/^\s*(\[\d+\]|\d+\.)\s*/, '').trim();
+// The title in a reference: in quotation marks, or the words after its
+// year ("Smith, J. (2020). The title. Journal"); none if neither's there.
+// (For when the whole reference finds nothing: OpenAlex wants every word
+// asked for, the conference's city and all.)
+function refTitle(text) {
+  const t = String(text || ''), m = /[\u201c"]([^\u201d"]{12,300})[\u201d"]/.exec(t) || /\u2018([^\u2018]{12,300}?)[.,]?\u2019(?=[\s.,]|$)/.exec(t) ||
+    /(?:1[5-9]|20)\d\d[a-z]?\)?[.,:]\s+([^.?!]{12,300})[.?!]/.exec(t);
+  return m ? m[1].replace(/[\s.,]+$/, '').trim() : '';
+}
 // How well a candidate fits the reference: most of its title's words in
 // it, and its first author's surname or its year.
 function refFit(c, text) {
@@ -67,7 +76,16 @@ async function refFind(sel) {
     if (doi && !found.list.length) found = await tsFind(text.replace(/\b10\.\d{4,9}\/\S+/g, ' '));
   } catch (err) { found = { list: [], failed: ['all'] }; }
   if (my !== REF.seq || !REF.el) return;
-  REF.list = found.list.map(c => Object.assign(c, { fit: refFit(c, text) })).filter(c => c.fit > 0 || (c.doi && text.toLowerCase().includes(c.doi.toLowerCase())))
+  const fits = list => list.map(c => Object.assign(c, { fit: refFit(c, text) })).filter(c => c.fit > 0 || (c.doi && text.toLowerCase().includes(c.doi.toLowerCase())));
+  let list = fits(found.list);
+  // (Nothing for the whole of it: its title alone.)
+  const title = !list.length && refTitle(text);
+  if (title) {
+    const more = await tsFind(title).catch(() => null);
+    if (my !== REF.seq || !REF.el) return;
+    if (more) { list = fits(more.list); found = more; }
+  }
+  REF.list = list
     .sort((a, b) => b.fit - a.fit || b.score - a.score).slice(0, 4);
   REF.at = 0;
   refShow(found.failed && found.failed.length === TS_SOURCES.length);

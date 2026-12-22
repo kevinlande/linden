@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/editing.js'] = '2026-12-22.01';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/editing.js'] = '2026-12-22.02';
 /* ------------------------------------------------------------ add and edit */
 const TYPE_FIELDS = {
   article: ['journal', 'volume', 'number', 'pages'],
@@ -133,15 +133,20 @@ function keywordEditor(list) {
    Reviews' Add. names: the groups there are; quiet: ones not suggested. */
 const GRP_BOXES = new WeakMap();
 const grpChip = (name, isNew) => `<span class="kw-chip grp-pick${isNew ? ' new' : ''}" data-grp="${esc(name)}"${isNew ? ' title="A new group, made when you save"' : ''}>${esc(name)}${isNew ? '<i>new</i>' : ''}<button type="button" aria-label="Take it out of ${esc(name)}">\u00d7</button></span>`;
+// (Several publications changed at once, only some of them in it: how many,
+// and a tap on its name puts the rest in; see openBulk.)
+const grpPart = (name, c, n) => `<span class="kw-chip grp-pick part" data-grp="${esc(name)}"><button type="button" class="grp-all" title="In ${c} of the ${n}: put them all in" aria-label="${esc(name)}, in ${c} of the ${n}: put them all in">${esc(name)}<span class="bulk-n">${c}/${n}</span></button><button type="button" aria-label="Take them out of ${esc(name)}">\u00d7</button></span>`;
 // (ids: the box's and its input's, as attributes.)
 const groupEditor = (boxId, inputId) => `<div class="kw-edit grp-edit" ${boxId}><input ${inputId} maxlength="120" placeholder="Add to a group, or name a new one" aria-label="Groups" autocomplete="off" autocapitalize="off" spellcheck="false"></div>`;
-const grpHave = box => [...box.querySelectorAll('.grp-pick')].map(c => c.dataset.grp);
+const grpHave = box => [...box.querySelectorAll('.grp-pick:not(.part)')].map(c => c.dataset.grp);
 function grpAdd(box, v) {
   v = String(v || '').trim();
   const input = box.querySelector('input'), names = GRP_BOXES.get(box).names(), low = v.toLowerCase();
   // (An existing one however its capitals are typed.)
   const name = names.includes(v) ? v : names.find(n => n.toLowerCase() === low) || v;
-  if (name && !grpHave(box).some(n => n === name || (!names.includes(n) && n.toLowerCase() === low))) input.insertAdjacentHTML('beforebegin', grpChip(name, !names.includes(name)));
+  const part = [...box.querySelectorAll('.grp-pick.part')].find(c => c.dataset.grp === name);
+  if (part) part.outerHTML = grpChip(name, false);
+  else if (name && !grpHave(box).some(n => n === name || (!names.includes(n) && n.toLowerCase() === low))) input.insertAdjacentHTML('beforebegin', grpChip(name, !names.includes(name)));
   input.value = '';
   kwSuggHide(input);
 }
@@ -180,7 +185,7 @@ function grpWire(box, list, names, quiet) {
       grpAdd(box, on ? on.dataset.grpAdd : input.value);
       grpSuggest(box);
     } else if (ev.key === 'Backspace' && !input.value) {
-      const chips = box.querySelectorAll('.grp-pick');
+      const chips = box.querySelectorAll('.grp-pick:not(.part)');
       if (chips.length) { chips[chips.length - 1].remove(); grpSuggest(box); }
     }
   });
@@ -188,6 +193,7 @@ function grpWire(box, list, names, quiet) {
   box.addEventListener('mousedown', ev => { if (ev.target.closest('[data-grp-add]')) ev.preventDefault(); });
   box.addEventListener('click', ev => {
     const p = ev.target.closest('[data-grp-add]'), x = ev.target.closest('.grp-pick button');
+    if (x && x.classList.contains('grp-all')) { grpAdd(box, x.parentElement.dataset.grp); return; }
     // (The list stays, to choose several; a click elsewhere or Esc closes it.)
     if (p) { grpAdd(box, p.dataset.grpAdd); input.focus(); grpSuggest(box); } else if (x) x.parentElement.remove(); else if (ev.target === box) input.focus();
   });
@@ -1850,28 +1856,27 @@ function selectionHTML() {
 
 /* ---- many publications changed at once: keywords, groups, reading list */
 // For the publications selected: keywords taken off all of them (a tap on
-// one) or added to all; each static group ticked (all in), unticked (none)
-// or half-ticked (some, left as they are). One save to the .bib, one
-// backup.
+// one) or added to all; a chip for each group they're in, as in Edit, with
+// how many of them if not all (left as they are, unless it's tapped or
+// taken off). One save to the .bib, one backup.
 function openBulk() {
   const list = pickedEntries().filter(e => !e.ib), n = list.length;
   if (!n) { toast('Publications in your inbox can\u2019t be changed together. Move them into your library first.', 4000); return; }
   const kws = new Map();
   list.forEach(e => e.kw.forEach(k => kws.set(k, (kws.get(k) || 0) + 1)));
-  const rg = readingGroup(), groups = GROUPS.filter(g => g !== rg);
-  sheet = { mode: 'bulk', list };
+  const rg = readingGroup(), groups = GROUPS.filter(g => g !== rg).map(g => ({ name: g.name, c: list.filter(e => g.items.includes(e)).length })).filter(g => g.c);
+  sheet = { mode: 'bulk', list, groups: groups.map(g => g.name) };
   showSheet(`<h2>Change ${n} publication${n === 1 ? '' : 's'}</h2>` +
     `<div class="fld"><label>Keywords</label>` +
     (kws.size ? `<p class="sheet-note">Tap a keyword to take it off all of them.</p><div class="bulk-kws">` +
       [...kws].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([k, c]) =>
         `<button type="button" class="chip bulk-kw" data-kw="${esc(k)}" aria-pressed="false">${esc(k)}<span class="bulk-n">${c === n ? 'all' : c + '/' + n}</span></button>`).join('') + `</div>` : '') +
     `<input id="bulkKwAdd" type="text" placeholder="Add keywords to all (comma-separated)" autocomplete="off"></div>` +
-    (groups.length ? `<div class="fld"><label>Static groups</label><div class="bulk-groups">` +
-      groups.map(g => {
-        const c = list.filter(e => g.items.includes(e)).length, was = c === n ? 'all' : c ? 'some' : 'none';
-        return `<label class="check"><input type="checkbox" data-bulk-g="${esc(g.name)}" data-was="${was}"${was === 'all' ? ' checked' : ''}> ${esc(g.name)}${c && c < n ? ` <span class="bulk-n">${c}/${n}</span>` : ''}</label>`;
-      }).join('') + `</div></div>` : ''), 'Save');
-  $('#sheetBody').querySelectorAll('[data-was="some"]').forEach(b => { b.indeterminate = true; });
+    `<div class="fld"><label for="bulkGrpIn">Groups</label>` +
+    (groups.some(g => g.c < n) ? `<p class="sheet-note">A number means only some are in that group. Tap its name to put them all in.</p>` : '') +
+    groupEditor('id="bulkGrp"', 'id="bulkGrpIn"') + `</div>`, 'Save');
+  grpWire($('#bulkGrp'), groups.filter(g => g.c === n).map(g => g.name), libGroupNames, () => (rg ? [rg.name] : []));
+  $('#bulkGrpIn').insertAdjacentHTML('beforebegin', groups.filter(g => g.c < n).map(g => grpPart(g.name, g.c, n)).join(''));
 }
 $('#sheetBody').addEventListener('click', ev => {
   const k = sheet && sheet.mode === 'bulk' && ev.target.closest('.bulk-kw');
@@ -1881,12 +1886,11 @@ async function saveBulk() {
   const s = sheet, body = $('#sheetBody');
   const drop = new Set([...body.querySelectorAll('.bulk-kw.off')].map(b => b.dataset.kw));
   const more = $('#bulkKwAdd').value.split(/[,;]/).map(x => x.trim()).filter(Boolean);
-  const gAdd = [], gRemove = [];
-  body.querySelectorAll('[data-bulk-g]').forEach(b => {
-    if (b.indeterminate) return;
-    if (b.checked && b.dataset.was !== 'all') gAdd.push(b.dataset.bulkG);
-    if (!b.checked && b.dataset.was !== 'none') gRemove.push(b.dataset.bulkG);
-  });
+  // (Chosen: all of them in it. Its chip gone: all out. A number still on
+  // it: left as they are.)
+  const gAdd = grpList($('#bulkGrp')), some = [...body.querySelectorAll('.grp-pick.part')].map(c => c.dataset.grp);
+  const gRemove = s.groups.filter(g => !gAdd.includes(g) && !some.includes(g)), badG = badGroupName(gAdd);
+  if (badG) { sheetMsg(BAD_GROUP(badG), true); return; }
   const inGroup = (name, e) => { const g = GROUPS.find(x => x.name === name); return !!g && g.items.includes(e); };
   const todo = s.list.map(e => {
     const raw = rawOf(e, 'keywords'), have = splitKw(raw), next = have.filter(k => !drop.has(k));
@@ -2374,19 +2378,31 @@ function unjoin(x) {
   const rest = relatedKeys(x).filter(k => k !== mainK).join(',');
   quickSet(x, Object.assign({ versionof: rest }, x.f.relatedtype ? {} : { related: '' }), 'Shown as a separate publication');
 }
-// On a computer: drag a row onto another to join it under that one.
+// On a computer: drag a row onto another to join it under that one (not
+// while selecting several: there, onto a group or library only).
 const rowDrag = () => !!gs && !coarseMQ.matches && state.group !== 'inbox' && state.group !== 'trash';
 const KEY_TYPE = 'application/x-liblande-key';
 let dragKey = null;
 rowsEl.addEventListener('dragstart', ev => {
   const r = ev.target.closest && ev.target.closest('.row[data-i]');
   const e = r && state.view[+r.dataset.i];
-  if (!e || state.picking || e.ib) { ev.preventDefault(); return; }
+  if (!e || e.ib) { ev.preventDefault(); return; }
   dragKey = e.k;
   ev.dataTransfer.setData(KEY_TYPE, e.k);
   ev.dataTransfer.setData('text/plain', e.k);
   // ("move": Safari doesn't drop a "link" drag.)
   ev.dataTransfer.effectAllowed = 'copyMove';
+  // (One of those selected brings them all: how many, under the pointer.
+  // The browser takes its picture of it at once, so it's gone after.)
+  const n = state.picked.has(e.k) ? state.picked.size : 1;
+  if (n > 1 && ev.dataTransfer.setDragImage) {
+    const tag = document.createElement('div');
+    tag.className = 'drag-ghost drag-many';
+    tag.textContent = n + ' publications';
+    document.body.appendChild(tag);
+    ev.dataTransfer.setDragImage(tag, -12, 10);
+    setTimeout(() => tag.remove(), 0);
+  }
 });
 rowsEl.addEventListener('dragend', () => { dragKey = null; markJoin(null); libDropOn(null); });
 // A row dropped on another library in the sidebar: copied to it; on a
@@ -2483,7 +2499,7 @@ const ROW_DRAG = { on: false };
   const rowUnder = (x, y) => {
     const el = document.elementFromPoint(x, y), r = el && el.closest('#rows .row[data-i], #rows .card[data-i]');
     const e = r && state.view[+r.dataset.i];
-    return e && e !== h.e && !e.ib && h.keys.length === 1 ? { r, e } : null;
+    return e && e !== h.e && !e.ib && h.keys.length === 1 && !state.picking ? { r, e } : null;
   };
   const over = (x, y) => {
     h.x = x; h.y = y;
@@ -2566,7 +2582,7 @@ const joinOver = ev => {
   if (!dragKey) return;
   const r = ev.target.closest && ev.target.closest('.row[data-i]');
   const e = r && state.view[+r.dataset.i];
-  if (!e || e.k === dragKey || e.ib) { markJoin(null); return; }
+  if (!e || e.k === dragKey || e.ib || state.picking) { markJoin(null); return; }
   ev.preventDefault();
   ev.dataTransfer.dropEffect = 'move';
   markJoin(r, e, BYKEY.get(dragKey), ev.altKey);
@@ -2579,7 +2595,7 @@ rowsEl.addEventListener('drop', ev => {
   const r = ev.target.closest && ev.target.closest('.row[data-i]'), e = r && state.view[+r.dataset.i], moved = BYKEY.get(dragKey);
   dragKey = null;
   markJoin(null);
-  if (!e || !moved || e === moved) return;
+  if (!e || !moved || e === moved || state.picking) return;
   relateByDrag(e, moved, ev.altKey);
 });
 

@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/citecard.js'] = '2026-12-22.01';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/citecard.js'] = '2026-12-22.02';
 /* ------------------------------------------------------------ a citation's card */
 // Rest the pointer on a citation in the text, "Siegel (2010)" or "(Burge,
 // 2010; Siegel, 2010)" (each name and year its own), on a link to the
@@ -137,6 +137,18 @@ const CC_STOP = new Set(('in see cf the a an as but and also following according
   'nonetheless nevertheless conversely alternatively specifically importantly crucially therefore hence accordingly consequently meanwhile ' +
   'further furthermore additionally famously recall eg ie copyright act volume issue number vols').split(' '));
 const ccStopName = s => CC_STOP.has(norm(String(s).split(/\s+/)[0]).replace(/\W/g, '')) || CC_STOP.has(ccFam(s));
+// The initials before a name cited ("K. Li", "Z. Z. Li"), given where a
+// paper cites two people of one name; or a given name's ("Kenneth J.").
+const CC_INI = /(?:^|[\s(\[;,])((?:\p{Lu}\.[\s-]*){1,3})$/u;
+const ccInitials = s => String(s || '').split(/[\s.\-\u2010\u2011]+/).filter(w => /^\p{Lu}/u.test(w)).map(w => srchFold(w[0])).join('');
+// (How well they fit someone's: 2 the same, 1 as far as they go, 0 not.)
+const ccIniFit = (ini, given) => { const g = ccInitials(given); return !ini || !g ? 1 : g === ini ? 2 : g.startsWith(ini) || ini.startsWith(g) ? 1 : 0; };
+// Those that fit best, of works whose first author has the name.
+function ccByIni(list, ini, given) {
+  if (!ini) return list;
+  const fit = list.map(x => ccIniFit(ini, given(x))), most = Math.max(0, ...fit);
+  return most ? list.filter((x, i) => fit[i] === most) : [];
+}
 function ccCiteAt(win) {
   return ccCiteList(win.text).find(c => win.pos >= c.start && win.pos < c.end) || null;
 }
@@ -156,12 +168,15 @@ function ccCiteList(text) {
       const at = w.index + names[0].index;
       // (Not a running head's journal and volume, "Synthese (2015) 192:", or a notice, "\u00a9 Springer 2015".)
       const after = win.text.slice(yEnd, yEnd + 12), lead = win.text.slice(Math.max(0, base + at - 3), base + at);
-      if (!/^\)?\s*\d+\s*[:(]/.test(after) && !/\u00a9|\(c\)/i.test(lead)) cite = { who: before.slice(at, w.index + w[1].length).replace(/\s+/g, ' '), fam: ccFam(names[0][0]), start: base + at };
-    } else if (!w && prev && /^\s*[a-z]?\s*,\s*$/.test(win.text.slice(prev.end, yAt))) cite = { who: prev.who, fam: prev.fam, start: yAt };
+      if (!/^\)?\s*\d+\s*[:(]/.test(after) && !/\u00a9|\(c\)/i.test(lead)) {
+        const ini = CC_INI.exec(before.slice(0, at)), from = ini ? at - ini[1].length : at;
+        cite = { who: before.slice(from, w.index + w[1].length).replace(/\s+/g, ' '), fam: ccFam(names[0][0]), ini: ini ? ccInitials(ini[1]) : '', start: base + from };
+      }
+    } else if (!w && prev && /^\s*[a-z]?\s*,\s*$/.test(win.text.slice(prev.end, yAt))) cite = { who: prev.who, fam: prev.fam, ini: prev.ini, start: yAt };
     if (!cite) { prev = null; continue; }
     Object.assign(cite, { year: m[2], end: yEnd + (win.text[yEnd] === ')' ? 1 : 0) });
     out.push(cite);
-    prev = { who: cite.who, fam: cite.fam, end: yEnd };
+    prev = { who: cite.who, fam: cite.fam, ini: cite.ini, end: yEnd };
   }
   return out;
 }
@@ -170,8 +185,8 @@ function ccCiteList(text) {
 function ccNoteCites(text, works) {
   if (works && works.length) return [];
   const seen = new Set();
-  return ccCiteList(text).filter(c => { const k = c.fam + '|' + c.year; if (seen.has(k)) return false; seen.add(k); return true; })
-    .map(c => ({ who: c.who, fam: c.fam, year: c.year, as: text.slice(c.start, c.end) }));
+  return ccCiteList(text).filter(c => { const k = (c.ini || '') + '|' + c.fam + '|' + c.year; if (seen.has(k)) return false; seen.add(k); return true; })
+    .map(c => ({ who: c.who, fam: c.fam, ini: c.ini, year: c.year, as: text.slice(c.start, c.end) }));
 }
 // The page a layer is on.
 const ccPageOf = el => { const p = el.closest('.page'); return p ? +p.dataset.pageNumber : 0; };
@@ -635,7 +650,7 @@ function ccTargetAt(x, y) {
   // (Not a running head or a footer: "Analytic Philosophy, 2026".)
   const lr = hit.layer.getBoundingClientRect();
   if (rects.length && (rects[0].bottom < lr.top + lr.height * 0.055 || rects[0].top > lr.bottom - lr.height * 0.055)) return null;
-  return { kind: 'cite', page: ccPageOf(hit.layer), key: 'C:' + ccPageOf(hit.layer) + ':' + cite.who + ':' + cite.year + ':' + Math.round(rects[0] ? rects[0].top : 0), who: cite.who, fam: cite.fam, year: cite.year, rects };
+  return { kind: 'cite', page: ccPageOf(hit.layer), key: 'C:' + ccPageOf(hit.layer) + ':' + cite.who + ':' + cite.year + ':' + Math.round(rects[0] ? rects[0].top : 0), who: cite.who, fam: cite.fam, ini: cite.ini, year: cite.year, rects };
 }
 
 /* ---- the works it could be */
@@ -693,9 +708,11 @@ function ccRefPages() {
 // an initial's (". Smith" but not "J. P. Forgas, W."), or after a DOI or
 // a page number.)
 const CC_NEXT_ENTRY = /(?:(?<![\s.(]\p{Lu})\.|\d|\/\S*)\s+(?=(?:(?:van|von|de|der|den|del|da|di|du|la|le)\s+)*\p{Lu}[\p{L}'\u2019-]+(?:\s+(?:van|von|de|der|den|Van|Von|De|Der)){0,2}(?:\s+\p{Lu}[\p{L}'\u2019-]+)?,\s*\p{Lu}\.)/u;
-async function ccEntryFor(fam, year, near) {
+// (With the initials cited, theirs, of two of one name; else the first.)
+async function ccEntryFor(fam, year, near, ini) {
   if (!V.doc) return null;
   const re = new RegExp('(^|[^a-z])' + ccEsc(fam) + '(?![a-z])', 'g');
+  let first = null;
   const look = (n, text, strict) => {
     const fold = srchFold(text);
     for (const m of fold.matchAll(re)) {
@@ -713,12 +730,17 @@ async function ccEntryFor(fam, year, near) {
       // (Words and DOIs broken at a line's end, joined.)
       const words = after.slice(0, nx ? ye + nx.index + nx[0].length : 320).trim()
         .replace(/-\s+(?=\p{Ll})/gu, '').replace(/(10\.\d{4,9}\/(?:\S*[/.\-(])?)\s+(?=[\w(])/g, '$1');
-      return { page: n, text: words };
+      const f = { page: n, text: words };
+      if (!ini) return f;
+      const given = (/^[^\s,]+\s*,?\s*([^,(&\d]{1,40})/.exec(after) || ['', ''])[1].replace(/\s+and\s.*$/, '');
+      if (ccIniFit(ini, given) === 2) return f;
+      if (!first || (ccIniFit(ini, given) && !first.near)) first = Object.assign(f, { near: !!ccIniFit(ini, given) });
     }
     return null;
   };
   const list = await ccRefPages();
   for (const { n, text } of list) { const f = look(n, text, false); if (f) return f; }
+  if (first) return first;
   // (A collection, each part with its own list, as commentaries are: the
   // citation's page and the next few.)
   if (near) {
@@ -730,7 +752,7 @@ async function ccEntryFor(fam, year, near) {
       if (f) return f;
     }
   }
-  return null;
+  return first;
 }
 // A page's text, read once.
 async function ccPageText(n) {
@@ -766,7 +788,11 @@ async function ccForText(text) {
       // and the entry's words are looked up instead.)
       let found = doi ? await refByDoi(doi).then(c => ({ list: c ? [c] : [] })).catch(() => ({ list: [] })) : null;
       if (!found || !found.list.length) found = await tsFind(q);
-      list = found.list.map(c => Object.assign(c, { fit: refFit(c, q) })).filter(c => c.fit > 0 || (c.doi && q.toLowerCase().includes(c.doi.toLowerCase())));
+      const fits = l => l.map(c => Object.assign(c, { fit: refFit(c, q) })).filter(c => c.fit > 0 || (c.doi && q.toLowerCase().includes(c.doi.toLowerCase())));
+      list = fits(found.list);
+      // (Nothing for the whole of it: its title alone.)
+      const title = !list.length && refTitle(q);
+      if (title) list = fits((await tsFind(title)).list);
     } catch (err) { list = null; }
   }
   if (list) {
@@ -780,15 +806,15 @@ async function ccForText(text) {
 // (Yours at once, if the list isn't here yet: not waited for.)
 const ccRefsNow = () => { const e = infoEntry(); return e ? relState(e).refs || null : null; };
 async function ccForCite(t) {
-  const k = 'C|' + (infoEntry() ? infoEntry().k : '') + '|' + t.fam + '|' + t.year;
+  const k = 'C|' + (infoEntry() ? infoEntry().k : '') + '|' + (t.ini || '') + '|' + t.fam + '|' + t.year;
   if (CC.found.has(k)) return CC.found.get(k);
-  const mine = ccMine(t.fam, t.year);
+  const mine = ccByIni(ccMine(t.fam, t.year), t.ini, x => ((x.a && x.a[0]) || (x.e && x.e[0]) || [])[1]);
   if (!ccRefsNow() && mine.length) return ccDedupe(mine.map(e => ({ e }))).slice(0, 4);
   const refs = await ccRefs();
-  let list = (refs || []).filter(c => c.year === t.year && c.people[0] && ccFam(tsFamily(c.people[0])) === t.fam);
+  let list = ccByIni((refs || []).filter(c => c.year === t.year && c.people[0] && ccFam(tsFamily(c.people[0])) === t.fam), t.ini, c => c.people[0].split(',')[1]);
   if (!list.length) list = mine.map(e => ({ e }));
   if (!list.length) {
-    t.entry = t.entry || await ccEntryFor(t.fam, t.year, t.page);
+    t.entry = t.entry || await ccEntryFor(t.fam, t.year, t.page, t.ini);
     if (t.entry) list = await ccForText(t.entry.text);
   }
   list = ccDedupe(list).slice(0, 4);
@@ -851,7 +877,7 @@ function ccLinkCite(t) {
   if (!r) return null;
   const hit = ccSpanAt(r.left + Math.min(4, r.width / 2), r.top + r.height / 2), win = hit && ccWindow(hit);
   const c = win && ccCiteAt(win);
-  if (c) return { fam: c.fam, year: c.year };
+  if (c) return { fam: c.fam, ini: c.ini, year: c.year };
   const fam = ccLinkFam(t);
   return fam ? { fam, year: null } : null;
 }
@@ -964,7 +990,7 @@ function ccDraw() {
   else if (CC.list.loading) {
     html = `<div class="cc-bd"><p class="cc-wait"><span class="cc-spin"></span>Looking up${t.fam ? ' ' + esc(t.who) + ' (' + esc(t.year) + ')' : ''}\u2026</p></div>`;
   } else if (!c) {
-    const why = isOffline() ? 'Offline, and not in your library.' : t.kind === 'cite' ? 'Not in your library or the paper\u2019s reference list.' : 'Not in your library or online.';
+    const why = isOffline() ? 'Offline, and not in your library.' : t.kind === 'cite' ? (t.entry ? 'In the paper\u2019s reference list, but not found in your library or online.' : 'Not in your library or the paper\u2019s reference list.') : 'Not in your library or online.';
     const text = t.entry ? t.entry.text : t.text;
     html = `<div class="cc-bd"><p class="cc-kind">Not found</p><p class="cc-m">${why}</p></div>` +
       `<div class="cc-acts">${ccGoButtons(t)}${text ? ccBtn('search', 'search', 'Find\u2026') : ''}</div>`;
@@ -1072,7 +1098,7 @@ async function ccShow(t, pinned) {
         if (l[0]) list.push(Object.assign({}, l[0], { citedAs: w }));
       }
       for (const c of (t.note.cites || []).slice(0, 6)) {
-        const l = await ccForCite({ fam: c.fam, year: c.year, who: c.who, page: t.note.page });
+        const l = await ccForCite({ fam: c.fam, ini: c.ini, year: c.year, who: c.who, page: t.note.page });
         if (my !== CC.seq) return;
         if (l[0]) list.push(Object.assign({}, l[0], { citedAs: c.as }));
       }
@@ -1083,7 +1109,7 @@ async function ccShow(t, pinned) {
       // works found, those that fit them, if any do.)
       const c = ccLinkCite(t);
       t.text = await ccDestText(t.dest, t.where, c && c.fam);
-      if (c && c.year && !(t.text && ccHasCite(t.text, c))) { const en = await ccEntryFor(c.fam, c.year, t.a ? ccPageOf(t.a) : 0); if (en) t.text = en.text; }
+      if (c && c.year && !(t.text && ccHasCite(t.text, c))) { const en = await ccEntryFor(c.fam, c.year, t.a ? ccPageOf(t.a) : 0, c.ini); if (en) t.text = en.text; }
       list = t.text ? await ccForText(t.text) : [];
       if (c && c.year) { const fit = list.filter(x => ccFits(x, c)); if (fit.length) list = fit; }
     } else if (t.kind === 'entry') list = await ccForText(t.text);
@@ -1093,7 +1119,7 @@ async function ccShow(t, pinned) {
     }
     else {
       list = await ccForCite(t);
-      if (!t.entry) ccEntryFor(t.fam, t.year, t.page).then(en => { if (en && my === CC.seq && CC.t === t) { t.entry = en; ccDraw(); } }).catch(() => {});
+      if (!t.entry) ccEntryFor(t.fam, t.year, t.page, t.ini).then(en => { if (en && my === CC.seq && CC.t === t) { t.entry = en; ccDraw(); } }).catch(() => {});
     }
   } catch (err) { console.warn('A citation\u2019s card:', err); }
   if (my !== CC.seq || !CC.el) return;

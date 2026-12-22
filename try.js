@@ -244,20 +244,31 @@
     const byId = list => Object.fromEntries(list.map(x => [x.id, x])), at = Date.now(), pl = s.place, tr = s.trashed;
     put('settings.json', { bibId: bib, papersId: papers, readingGroup: '\u2605 Reading List', prefs: {}, libraries: [{ bibId: bib, papersId: papers, name: 'Sample library.bib' }] });
     put('reading-list.json', { items: s.reading.map(([key, list, ago]) => ({ key, list, added: daysAgo(ago) })), done: s.done.map(([key, ago]) => ({ key, at: daysAgo(ago) })), seeded: true, syncedKeys: s.reading.map(x => x[0]) });
-    put('prefs.json', { positions: { [pl.id]: { page: pl.page, at: daysAgo(pl.ago), dev: 'sample', name: 'iPad' } }, progress: { [pl.key]: { p: pl.read, pages: pl.pages, n: pl.of, at: daysAgo(pl.ago) } } });
+    put('prefs.json', { reviews: true, positions: { [pl.id]: { page: pl.page, at: daysAgo(pl.ago), dev: 'sample', name: 'iPad' } }, progress: { [pl.key]: { p: pl.read, pages: pl.pages, n: pl.of, at: daysAgo(pl.ago) } } });
     put('inbox.json', { v: 1, items: byId(s.inbox.map(({ ago, ...x }) => Object.assign(x, { at: daysAgo(ago), added: daysAgo(ago) }))) });
     put('trash.json', { v: 1, items: byId([{ id: 'sample-trash', kind: 'pub', key: tr.key, entry: tr.entry, groups: [], rl: null, files: [], title: tr.title, who: tr.who, year: tr.year, deletedAt: daysAgo(tr.ago), dev: '' }]) });
+    // (Reviews: its drafts' PDFs in their folders; due so many days from now.)
+    const rv = s.reviews, reviews = folder('Reviews', data), rvDirs = {};
+    const day = n => { const d = new Date(); d.setDate(d.getDate() + n); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+    rv.files.forEach(p => {
+      rvDirs[p.folder] = rvDirs[p.folder] || folder(p.folder, reviews);
+      add({ id: p.id, name: p.name, parents: [rvDirs[p.folder]], mimeType: 'application/pdf', from: 'sample/' + p.file, size: p.size });
+    });
+    put('reviews.json', { v: 1, prefs: {}, groups: byId(rv.groups.map((g, i) => Object.assign({ at: daysAgo(90), order: i }, g))),
+      items: byId(rv.items.map(x => Object.assign({ decision: '', groups: [], ms: '', round: '' }, x, { at: daysAgo(x.done || 0) - 60000, added: daysAgo(x.added), done: x.done ? daysAgo(x.done) : null, due: day(x.due) }))) });
     put('marks.json', { v: 1, files: Object.fromEntries(Object.entries(s.marks).map(([id, m]) => [id, { k: m.k, at, h: m.h }])), token: '1' });
   }
   let stocked = null;
   const ready = () => stocked || (stocked = (async () => {
-    const r = await realFetch('sample/sample.json?v=2026-12-22.01');
+    const r = await realFetch('sample/sample.json?v=2026-12-22.02');
     if (!r.ok) throw new DriveError(503, 'The sample library couldn\u2019t be loaded (' + r.status + ').');
     stock(await r.json());
   })().catch(e => { stocked = null; throw e instanceof DriveError ? e : new DriveError(503, 'The sample library couldn\u2019t be loaded: ' + e.message); }));
   // Signed in, as far as server.js can tell, for as long as the page is open.
   [['provider', 'google'], ['access', 'full'], ['token', { value: 'try', at: Date.now(), expiresIn: 1e9, scope: 'https://www.googleapis.com/auth/drive' }]]
     .forEach(([k, v]) => memoryStorage.setItem('liblande.pages.' + k, JSON.stringify(v)));
+  // Reviews on from the start (as prefs.json has it), so it isn't announced as new.
+  memoryStorage.setItem('landelib.reviewsOn', 'true');
 
   window.LIBLANDE_TRY = { files: () => Array.from(items.values()).map(record) };
 })();

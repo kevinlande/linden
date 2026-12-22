@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reader.js'] = '2026-12-22.01';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reader.js'] = '2026-12-22.02';
 /* ------------------------------------------------------------ PDF reader */
 // The reader downloads a paper straight from Google Drive and shows it with
 // PDF.js 5 (the viewer inside Firefox), which draws highlights, pen marks and
@@ -999,7 +999,10 @@ async function openReader(entry, file, pos) {
       };
       V.bus.on('pagesinit', once);
     }
-    closeLinkMenu(); PEEK.token++; $('#vPeek').hidden = true; peekForget();
+    closeLinkMenu(); PEEK.token++;
+    // (A draft's report, shown below its page as it was opened, stays.)
+    if (!(rpAtBottom() && V.entry && V.entry.review && RP.id === V.entry.review.id)) $('#vPeek').hidden = true;
+    peekForget();
     vStatus('');
     if (kept) {
       bmLoaded.then(() => {
@@ -2216,6 +2219,12 @@ $('#vpPanel').addEventListener('click', ev => {
   if (em) { MARK.eraserMode = em.dataset.ermode; store.set('eraserMode', MARK.eraserMode); }
   const es = ev.target.closest('[data-ersize]');
   if (es) { MARK.eraserSize = +es.dataset.ersize; store.set('eraserSize', MARK.eraserSize); }
+  // (A colour chosen, where that's all there is to choose: put away. The
+  // pen's and the text box's stays, for their size.)
+  if (c && (MARKUP_TOOLS.has(t) || t === 'comment')) {
+    hidePanel();
+    if (!ev.detail) $('#vpStyle').focus();
+  }
   paletteOptions();
   renderPanel();
   applyMarkParams();
