@@ -11,7 +11,7 @@
  */
 
 // Bump when the output changes, so existing libraries are rebuilt.
-const BUILD_VERSION = 4;
+const BUILD_VERSION = 5;
 
 const MONTHS_ = {};
 'January February March April May June July August September October November December'
@@ -172,9 +172,13 @@ function latexToUnicode_(s) {
   return s.normalize('NFC');
 }
 
-function clean_(s, keepParagraphs) {
+// keep: 'lines' for your notes, whose every line break counts (a list's
+// items, a quotation's lines, the indent of a list in a list); otherwise,
+// if set, only blank lines, between paragraphs.
+function clean_(s, keep) {
   s = s.trim();
-  if (keepParagraphs) return s.split(/\n\s*\n/).map(p => p.replace(/\s+/g, ' ').trim()).join('\n\n');
+  if (keep === 'lines') return s.replace(/\r\n?/g, '\n').split('\n').map(l => l.replace(/\s+$/, '').replace(/(\S)\s+/g, '$1 ')).join('\n').replace(/\n{3,}/g, '\n\n');
+  if (keep) return s.split(/\n\s*\n/).map(p => p.replace(/\s+/g, ' ').trim()).join('\n\n');
   return s.replace(/\s+/g, ' ');
 }
 
@@ -363,7 +367,7 @@ function buildLibrary_(text, driveIds, opts) {
     let hasRaw = false;
     Object.keys(fields).forEach(name => {
       if (name.indexOf('bdsk-') === 0 || name === 'file' || name === 'local-url') return;
-      const raw = clean_(fields[name], name === 'abstract' || name === 'annote' || name === 'note');
+      const raw = clean_(fields[name], name === 'annote' ? 'lines' : name === 'abstract' || name === 'note');
       const shown = latexToUnicode_(raw);
       disp[name] = shown;
       if (shown !== raw) { rawKept[name] = raw; hasRaw = true; }
@@ -715,4 +719,4 @@ function checkRename_(before, after, oldKey, newKey) {
   return b;
 }
 
-;if (self.document) (self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {}).build = '2026-12-21.09';
+;if (self.document) (self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {}).build = '2026-12-22.01';

@@ -17,7 +17,7 @@
   window.LIBLANDE_PAGES = true;
   // (Which version each part of the app is from: index.html checks they
   // match. build.py fills it in.)
-  (window.LIBLANDE_PARTS = window.LIBLANDE_PARTS || {}).server = '2026-12-21.09';
+  (window.LIBLANDE_PARTS = window.LIBLANDE_PARTS || {}).server = '2026-12-22.01';
   const CLIENT_ID = '789682218462-98mjugngb46ttd01ucp9dcj71ufspjgn.apps.googleusercontent.com';
   // Google Drive, in one of two ways (docs/drive-file-plan.md):
   // full: all of Drive (your .bib, papers and LibLande folder wherever
@@ -555,6 +555,7 @@
     }).catch(e => { pickerReady = null; throw e; }));
   }
   async function pick(opts = {}) {
+    if (window.LIBLANDE_TRY) throw new Error('Sign in to use your own library.');
     if (!PICKER_KEY || PICKER_KEY.indexOf('__') === 0) throw new Error('Google\u2019s picker isn\u2019t set up in this copy of Linden.');
     const what = opts.what || 'files';
     const [t] = await Promise.all([getToken(), loadPicker()]);
@@ -1492,7 +1493,8 @@
   // sw.js keeps the app, PDF.js and recently opened papers on this device,
   // so Linden opens (and opens those papers) with no connection. Storage
   // marked persistent isn't cleared by Safari to make room.
-  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+  // (None when trying it out: try.js.)
+  if (navigator.serviceWorker && (location.protocol === 'https:' || location.hostname === 'localhost')) {
     // A new version: looked for on opening and on coming back to the
     // front; when it has installed whole, the page is told
     // (liblande-update) and decides when to switch (see start.js).

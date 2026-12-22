@@ -20,7 +20,7 @@
  */
 (function (root) {
   'use strict';
-  if (root.document) (root.LIBLANDE_PARTS = root.LIBLANDE_PARTS || {}).builder = '2026-12-21.09';
+  if (root.document) (root.LIBLANDE_PARTS = root.LIBLANDE_PARTS || {}).builder = '2026-12-22.01';
   const FOLDER = 'application/vnd.google-apps.folder';
   // (The folder in Drive: "Linden" for a library made since the rename
   // (2026-11-24), "LibLande" for one made before, which keeps its name;   // keep-name
@@ -564,7 +564,9 @@
       if (limited) job.keep = true;
       const out = await parse(job);
       mark('parsed');
-      if (!out.entries && bibText.indexOf('@') >= 0) throw new Error('Linden couldn\u2019t read any publications in ' + bib.name + '.');
+      // (A .bib with publications in it that none could be read from. One
+      // with only groups left, an @comment, is empty, not garbled.)
+      if (!out.entries && /@(?!(?:comment|string|preamble)\b)\w+\s*[{(]/i.test(bibText)) throw new Error('Linden couldn\u2019t read any publications in ' + bib.name + '.');
       // Linked files the index doesn't have yet: looked up, then the
       // library put together here.
       if (out.data) {

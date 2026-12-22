@@ -1,0 +1,296 @@
+{
+ "bib": "%% This BibTeX bibliography file was created using Linden.\n\n%% Saved with string encoding Unicode (UTF-8) \n\n\n@article{lande2024,\n\tauthor = {Lande, Kevin J.},\n\ttitle = {Compositionality in perception: A framework},\n\tjournal = {WIREs Cognitive Science},\n\tyear = {2024},\n\tvolume = {15},\n\tnumber = {6},\n\tpages = {e1691},\n\tdoi = {10.1002/wcs.1691},\n\tkeywords = {perception, compositionality, representation, shape},\n\tcopyright = {© 2024 The Author. Open access, CC BY-NC-ND. Highlights and comments added for this sample, with the author’s permission.},\n\tannote = {## In short\nPerceptual representations are built from parts, much as sentences are, but not in the same way. Compositionality is a framework for asking *how*, not a hypothesis on its own (p. 3).\n\n## The three Cs\n- **Constituents**: what are the simplest parts?\n- **Combination**: how can they go together?\n- **Content**: what does the whole say, given its parts?\n\n> The question is not just whether perception is compositional, but how. (p. 1)\n\n## To follow up\n- Shape is the test case. If networks only have local shape (Baker et al., 2018), which of the codes on p. 5 could they be using?\n- Ask the group: does this need a language of thought? (Quilty-Dunn et al., 2023)},\n\tabstract = {Perception involves the processing of content or information about the world. In what form is this content represented? I argue that perception is widely compositional. The perceptual system represents many stimulus features (including shape, orientation, and motion) in terms of combinations of other features (such as shape parts, slant and tilt, common and residual motion vectors). But compositionality can take a variety of forms. The ways in which perceptual representations compose are markedly different from the ways in which sentences or thoughts are thought to be composed. I suggest that the thesis that perception is compositional is not itself a concrete hypothesis with specific predictions; rather it affords a productive framework for developing and evaluating specific empirical hypotheses about the form and content of perceptual representations. The question is not just whether perception is compositional, but how. Answering this latter question can provide fundamental insights into perception.},\n\tdate-added = {2026-11-24 09:12:40 -0500},\n\tdate-modified = {2026-11-24 09:12:40 -0500},\n\tbdsk-file-1 = {YnBsaXN0MDDRAQJccmVsYXRpdmVQYXRoXxA2UGFwZXJzL0xhbmRlLzIwMjQgLSBDb21wb3NpdGlvbmFsaXR5IGluIHBlcmNlcHRpb24ucGRmCAsYAAAAAAAAAQEAAAAAAAAAAwAAAAAAAAAAAAAAAAAAAFE=}}\n\n@article{baker2018,\n\tauthor = {Baker, Nicholas and Lu, Hongjing and Erlikhman, Gennady and Kellman, Philip J.},\n\ttitle = {Deep convolutional networks do not classify based on global object shape},\n\tjournal = {PLOS Computational Biology},\n\tyear = {2018},\n\tvolume = {14},\n\tnumber = {12},\n\tpages = {e1006613},\n\tdoi = {10.1371/journal.pcbi.1006613},\n\tkeywords = {shape, neural networks, object recognition},\n\tcopyright = {© 2018 Baker et al. Open access, CC BY. Highlights and comments added for this sample.},\n\tabstract = {Deep convolutional networks (DCNNs) are achieving previously unseen performance in object classification, raising questions about whether DCNNs operate similarly to human vision. In biological vision, shape is arguably the most important cue for recognition. We tested the role of shape information in DCNNs trained to recognize objects. In Experiment 1, we presented a trained DCNN with object silhouettes that preserved overall shape but were filled with surface texture taken from other objects. Shape cues appeared to play some role in the classification of artifacts, but little or none for animals. In Experiments 2–4, DCNNs showed no ability to classify glass figurines or outlines but correctly classified some silhouettes. Aspects of these results led us to hypothesize that DCNNs do not distinguish object’s bounding contours from other edges, and that DCNNs access some local shape features, but not global shape. In Experiment 5, we tested this hypothesis with displays that preserved local features but disrupted global shape, and vice versa. With disrupted global shape, which reduced human accuracy to 28\\%, DCNNs gave the same classification labels as with ordinary shapes. Conversely, local contour changes eliminated accurate DCNN classification but caused no difficulty for human observers. These results provide evidence that DCNNs have access to some local shape information in the form of local edge relations, but they have no access to global object shapes.},\n\tdate-added = {2026-11-20 09:20:05 -0500},\n\tdate-modified = {2026-11-20 09:20:05 -0500},\n\tbdsk-file-1 = {YnBsaXN0MDDRAQJccmVsYXRpdmVQYXRoXxBgUGFwZXJzL0Jha2VyLzIwMTggLSBEZWVwIGNvbnZvbHV0aW9uYWwgbmV0d29ya3MgZG8gbm90IGNsYXNzaWZ5IGJhc2VkIG9uIGdsb2JhbCBvYmplY3Qgc2hhcGUucGRmCAsYAAAAAAAAAQEAAAAAAAAAAwAAAAAAAAAAAAAAAAAAAHs=}}\n\n@article{keshvari2016,\n\tauthor = {Keshvari, Shaiyan and Rosenholtz, Ruth},\n\ttitle = {Pooling of continuous features provides a unifying account of crowding},\n\tjournal = {Journal of Vision},\n\tyear = {2016},\n\tvolume = {16},\n\tnumber = {3},\n\tpages = {39},\n\tdoi = {10.1167/16.3.39},\n\tkeywords = {crowding, peripheral vision, texture},\n\tcopyright = {© 2016 The Authors. Open access, CC BY 4.0. Highlights and comments added for this sample.},\n\tabstract = {Visual crowding refers to phenomena in which the perception of a peripheral target is strongly affected by nearby flankers. Observers often report seeing the stimuli as ‘‘jumbled up,’’ or otherwise confuse the target with the flankers. Theories of visual crowding contend over which aspect of the stimulus gets confused in peripheral vision. Attempts to test these theories have led to seemingly conflicting results, with some experiments suggesting that the mechanism underlying crowding operates on unbound features like color or orientation (Parkes, Lund, Angelucci, Solomon, \\& Morgan, 2001), while others suggest it ‘‘jumbles up’’ more complex features, or even objects like letters (Korte, 1923). Many of these theories operate on discrete features of the display items, such as the orientation of each line or the identity of each item. By contrast, here we examine the predictions of the Texture Tiling Model, which operates on continuous feature measurements (Balas, Nakano, \\& Rosenholtz, 2009). We show that the main effects of three studies from the crowding literature are consistent with the predictions of Texture Tiling Model. This suggests that many of the stimulus-specific curiosities surrounding crowding are the inherent result of the informativeness of a rich set of image statistics for the particular tasks.},\n\tdate-added = {2026-11-16 14:02:11 -0500},\n\tdate-modified = {2026-11-16 14:02:11 -0500},\n\tbdsk-file-1 = {YnBsaXN0MDDRAQJccmVsYXRpdmVQYXRoXxBhUGFwZXJzL0tlc2h2YXJpLzIwMTYgLSBQb29saW5nIG9mIGNvbnRpbnVvdXMgZmVhdHVyZXMgcHJvdmlkZXMgYSB1bmlmeWluZyBhY2NvdW50IG9mIGNyb3dkaW5nLnBkZggLGAAAAAAAAAEBAAAAAAAAAAMAAAAAAAAAAAAAAAAAAAB8}}\n\n@article{andrews2024,\n\tauthor = {Andrews, Kristin and Fitzpatrick, Simon and Westra, Evan},\n\ttitle = {Human and nonhuman norms: A dimensional framework},\n\tjournal = {Philosophical Transactions of the Royal Society B: Biological Sciences},\n\tyear = {2024},\n\tvolume = {379},\n\tnumber = {1897},\n\tpages = {20230026},\n\tdoi = {10.1098/rstb.2023.0026},\n\tkeywords = {social norms, animal cognition},\n\tcopyright = {© 2024 The Authors. Open access, CC BY 4.0. Highlights and comments added for this sample.},\n\tabstract = {Human communities teem with a variety of social norms. In order to change unjust and harmful social norms, it is crucial to identify the psychological processes that give rise to them. Most researchers take it for granted that social norms are uniquely human. By contrast, we approach this matter from a comparative perspective, leveraging recent research on animal social behaviour. While there is currently only suggestive evidence for norms in nonhuman communities, we argue that human social norms are likely produced by a wide range of mechanisms, many of which we share with nonhuman animals. Approaching this variability from a comparative perspective can help norm researchers expand and reframe the range of hypotheses they test when attempting to understand the causes of socially normative behaviours in humans. First, we diagnose some of the theoretical obstacles to developing a comparative science of social norms, and offer a few basic constructs and distinctions to help norm researchers overcome these obstacles. Then we develop a six-dimensional model of the psychological and social factors that contribute to variability in both human and potential nonhuman norms.},\n\tdate-added = {2026-11-10 11:41:30 -0500},\n\tdate-modified = {2026-11-10 11:41:30 -0500},\n\tbdsk-file-1 = {YnBsaXN0MDDRAQJccmVsYXRpdmVQYXRoXxAyUGFwZXJzL0FuZHJld3MvMjAyNCAtIEh1bWFuIGFuZCBub25odW1hbiBub3Jtcy5wZGYICxgAAAAAAAABAQAAAAAAAAADAAAAAAAAAAAAAAAAAAAATQ==}}\n\n@article{schloss2018,\n\tauthor = {Schloss, Karen B. and Lessard, Laurent and Walmsley, Charlotte S. and Foley, Kathleen},\n\ttitle = {Color inference in visual communication: The meaning of colors in recycling},\n\tjournal = {Cognitive Research: Principles and Implications},\n\tyear = {2018},\n\tvolume = {3},\n\tnumber = {1},\n\tpages = {5},\n\tdoi = {10.1186/s41235-018-0090-y},\n\tkeywords = {color, visual communication},\n\tread = {1},\n\tcopyright = {© 2018 The Authors. Open access, CC BY 4.0. Highlights and comments added for this sample.},\n\tabstract = {People interpret abstract meanings from colors, which makes color a useful perceptual feature for visual communication. This process is complicated, however, because there is seldom a one-to-one correspondence between colors and meanings. One color can be associated with many different concepts (one-to-many mapping) and many colors can be associated with the same concept (many-to-one mapping). We propose that to interpret color-coding systems, people perform assignment inference to determine how colors map onto concepts. We studied assignment inference in the domain of recycling. Participants saw images of colored but unlabeled bins and were asked to indicate which bins they would use to discard different kinds of recyclables and trash. In Experiment 1, we tested two hypotheses for how people perform assignment inference. The local assignment hypothesis predicts that people simply match objects with their most strongly associated color. The global assignment hypothesis predicts that people also account for the association strengths between all other objects and colors within the scope of the color-coding system. Participants discarded objects in bins that optimized the color-object associations of the entire set, which is consistent with the global assignment hypothesis. This sometimes resulted in discarding objects in bins whose colors were weakly associated with the object, even when there was a stronger associated option available. In Experiment 2, we tested different methods for encoding color-coding systems and found that people were better at assignment inference when color sets simultaneously maximized the association strength between assigned color-object parings while minimizing associations between unassigned pairings. Our study provides an approach for designing intuitive color-coding systems that facilitate communication through visual media such as graphs, maps, signs, and artifacts.},\n\tdate-added = {2026-11-05 11:48:19 -0500},\n\tdate-modified = {2026-11-05 11:48:19 -0500},\n\tbdsk-file-1 = {YnBsaXN0MDDRAQJccmVsYXRpdmVQYXRoXxBBUGFwZXJzL1NjaGxvc3MvMjAxOCAtIENvbG9yIGluZmVyZW5jZSBpbiB2aXN1YWwgY29tbXVuaWNhdGlvbi5wZGYICxgAAAAAAAABAQAAAAAAAAADAAAAAAAAAAAAAAAAAAAAXA==}}\n\n@article{clarke2023,\n\tauthor = {Clarke, Sam and Beck, Jacob},\n\ttitle = {Border disputes: Recent debates along the perception–cognition border},\n\tjournal = {Philosophy Compass},\n\tyear = {2023},\n\tvolume = {18},\n\tnumber = {8},\n\tpages = {e12936},\n\tdoi = {10.1111/phc3.12936},\n\tkeywords = {perception, cognition, perception-cognition border},\n\tcopyright = {© 2023 The Authors. Open access, CC BY-NC-ND.},\n\tabstract = {The distinction between perception and cognition frames countless debates in philosophy and cognitive science. But what, if anything, does this distinction actually amount to? In this introductory article, we summarize recent work on this question. We first briefly consider the possibility that a perception-cognition border should be eliminated from our scientific ontology, and then introduce and critically examine five positive approaches to marking a perception–cognition border, framed in terms of phenomenology, revisability, modularity, format, and stimulus-dependence.},\n\tdate-added = {2026-11-02 16:30:02 -0500},\n\tdate-modified = {2026-11-02 16:30:02 -0500},\n\tbdsk-file-1 = {YnBsaXN0MDDRAQJccmVsYXRpdmVQYXRoXxAoUGFwZXJzL0NsYXJrZS8yMDIzIC0gQm9yZGVyIERpc3B1dGVzLnBkZggLGAAAAAAAAAEBAAAAAAAAAAMAAAAAAAAAAAAAAAAAAABD}}\n\n@article{treisman1980,\n\tauthor = {Treisman, Anne M. and Gelade, Garry},\n\ttitle = {A feature-integration theory of attention},\n\tjournal = {Cognitive Psychology},\n\tyear = {1980},\n\tvolume = {12},\n\tnumber = {1},\n\tpages = {97--136},\n\tdoi = {10.1016/0010-0285(80)90005-5},\n\tkeywords = {attention, features},\n\tread = {1},\n\tdate-added = {2026-09-08 09:31:00 -0400},\n\tdate-modified = {2026-09-08 09:31:00 -0400}}\n\n@article{palmer1977,\n\tauthor = {Palmer, Stephen E.},\n\ttitle = {Hierarchical structure in perceptual representation},\n\tjournal = {Cognitive Psychology},\n\tyear = {1977},\n\tvolume = {9},\n\tnumber = {4},\n\tpages = {441--474},\n\tdoi = {10.1016/0010-0285(77)90016-0},\n\tkeywords = {perception, representation, shape},\n\tdate-added = {2026-09-08 09:33:12 -0400},\n\tdate-modified = {2026-09-08 09:33:12 -0400}}\n\n@article{biederman1987,\n\tauthor = {Biederman, Irving},\n\ttitle = {Recognition-by-components: A theory of human image understanding},\n\tjournal = {Psychological Review},\n\tyear = {1987},\n\tvolume = {94},\n\tnumber = {2},\n\tpages = {115--147},\n\tdoi = {10.1037/0033-295X.94.2.115},\n\tkeywords = {shape, object recognition},\n\tannote = {Objects are recognized from a small set of simple volumes (geons) and how they’re joined. That’s a compositional code for shape in the sense of Lande (2024): parts, ways of joining them, and what the whole then stands for.\n\n**Chapter 2:** set this against the networks, which seem to lack the joining (Baker et al., 2018).},\n\tdate-added = {2026-09-08 09:36:47 -0400},\n\tdate-modified = {2026-09-08 09:36:47 -0400}}\n\n@book{marr2010,\n\tauthor = {Marr, David},\n\ttitle = {Vision: A Computational Investigation into the Human Representation and Processing of Visual Information},\n\tpublisher = {MIT Press},\n\taddress = {Cambridge, MA},\n\tyear = {2010},\n\tdoi = {10.7551/mitpress/9780262514620.001.0001},\n\tkeywords = {perception, representation},\n\tnote = {Original work published 1982},\n\tdate-added = {2026-09-10 08:05:55 -0400},\n\tdate-modified = {2026-09-10 08:05:55 -0400}}\n\n@book{block2023,\n\tauthor = {Block, Ned},\n\ttitle = {The Border Between Seeing and Thinking},\n\tpublisher = {Oxford University Press},\n\taddress = {New York},\n\tyear = {2023},\n\tdoi = {10.1093/oso/9780197622223.001.0001},\n\tkeywords = {perception, cognition, perception-cognition border},\n\tdate-added = {2026-10-20 16:34:40 -0400},\n\tdate-modified = {2026-10-20 16:34:40 -0400}}\n\n@article{quiltydunn2023,\n\tauthor = {Quilty-Dunn, Jake and Porot, Nicolas and Mandelbaum, Eric},\n\ttitle = {The best game in town: The reemergence of the language-of-thought hypothesis across the cognitive sciences},\n\tjournal = {Behavioral and Brain Sciences},\n\tyear = {2023},\n\tvolume = {46},\n\tpages = {e261},\n\tdoi = {10.1017/S0140525X22002849},\n\tkeywords = {compositionality, representation, language of thought},\n\tdate-added = {2026-10-21 10:15:26 -0400},\n\tdate-modified = {2026-10-21 10:15:26 -0400}}\n\n@book{gendler2006,\n\teditor = {Gendler, Tamar Szabó and Hawthorne, John},\n\ttitle = {Perceptual Experience},\n\tpublisher = {Oxford University Press},\n\taddress = {Oxford},\n\tyear = {2006},\n\tdoi = {10.1093/acprof:oso/9780199289769.001.0001},\n\tkeywords = {perception, experience},\n\tdate-added = {2026-09-08 13:22:08 -0400},\n\tdate-modified = {2026-09-08 13:22:08 -0400}}\n\n@incollection{siegel2006,\n\tauthor = {Siegel, Susanna},\n\ttitle = {Which properties are represented in perception?},\n\tbooktitle = {Perceptual Experience},\n\teditor = {Gendler, Tamar Szabó and Hawthorne, John},\n\tpublisher = {Oxford University Press},\n\taddress = {Oxford},\n\tyear = {2006},\n\tpages = {481--503},\n\tdoi = {10.1093/acprof:oso/9780199289769.003.0015},\n\tcrossref = {gendler2006},\n\tkeywords = {perception, experience},\n\tdate-added = {2026-09-08 13:24:51 -0400},\n\tdate-modified = {2026-09-08 13:24:51 -0400}}\n\n@incollection{crane2006,\n\tauthor = {Crane, Tim},\n\ttitle = {Is there a perceptual relation?},\n\tbooktitle = {Perceptual Experience},\n\teditor = {Gendler, Tamar Szabó and Hawthorne, John},\n\tpublisher = {Oxford University Press},\n\taddress = {Oxford},\n\tyear = {2006},\n\tpages = {126--146},\n\tdoi = {10.1093/acprof:oso/9780199289769.003.0004},\n\tcrossref = {gendler2006},\n\tkeywords = {perception, experience},\n\tdate-added = {2026-09-08 13:26:17 -0400},\n\tdate-modified = {2026-09-08 13:26:17 -0400}}\n\n@comment{BibDesk Static Groups{\n<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n<plist version=\"1.0\">\n<array>\n\t<dict>\n\t\t<key>group name</key>\n\t\t<string>Reading group</string>\n\t\t<key>keys</key>\n\t\t<string>lande2024,clarke2023,block2023,siegel2006,quiltydunn2023</string>\n\t</dict>\n\t<dict>\n\t\t<key>group name</key>\n\t\t<string>Thesis chapter 2</string>\n\t\t<key>keys</key>\n\t\t<string>baker2018,biederman1987,palmer1977,marr2010,lande2024,keshvari2016</string>\n\t</dict>\n\t<dict>\n\t\t<key>group name</key>\n\t\t<string>★ Reading List</string>\n\t\t<key>keys</key>\n\t\t<string>lande2024,keshvari2016,clarke2023,block2023</string>\n\t</dict>\n</array>\n</plist>\n}}\n",
+ "papers": [
+  {
+   "id": "sample-lande2024-0000000000000",
+   "file": "lande-2024.pdf",
+   "folder": "Lande",
+   "name": "2024 - Compositionality in perception.pdf",
+   "size": 2296724
+  },
+  {
+   "id": "sample-baker2018-0000000000000",
+   "file": "baker-2018.pdf",
+   "folder": "Baker",
+   "name": "2018 - Deep convolutional networks do not classify based on global object shape.pdf",
+   "size": 3260838
+  },
+  {
+   "id": "sample-keshvari2016-0000000000",
+   "file": "keshvari-rosenholtz-2016.pdf",
+   "folder": "Keshvari",
+   "name": "2016 - Pooling of continuous features provides a unifying account of crowding.pdf",
+   "size": 715319
+  },
+  {
+   "id": "sample-andrews2024-00000000000",
+   "file": "andrews-2024.pdf",
+   "folder": "Andrews",
+   "name": "2024 - Human and nonhuman norms.pdf",
+   "size": 676443
+  },
+  {
+   "id": "sample-schloss2018-00000000000",
+   "file": "schloss-2018.pdf",
+   "folder": "Schloss",
+   "name": "2018 - Color inference in visual communication.pdf",
+   "size": 1399313
+  },
+  {
+   "id": "sample-clarke2023-000000000000",
+   "file": "clarke-beck-2023.pdf",
+   "folder": "Clarke",
+   "name": "2023 - Border Disputes.pdf",
+   "size": 290353
+  }
+ ],
+ "marks": {
+  "sample-lande2024-0000000000000": {
+   "k": "lande2024",
+   "h": [
+    [
+     1,
+     "Are the reconstructive capacities of perception also powered by compositionality?",
+     ""
+    ],
+    [
+     1,
+     "The question is not just whether perception is compositional, but how.",
+     "The main claim. The conclusion comes back to it (p. 11)."
+    ],
+    [
+     2,
+     "A representation is compositional if and only if its content depends wholly on the contents of its constituent parts and the way those constituents are structurally combined.",
+     ""
+    ],
+    [
+     2,
+     "Semantic compositionality is first and foremost a property of representations, not of processes.",
+     "So it doesn’t say how a percept is computed. Good question for the group."
+    ],
+    [
+     3,
+     "What are the elementary, or primitive, constituents of the representation?",
+     "The three Cs: constituents, combination, content."
+    ],
+    [
+     3,
+     "That a system is compositional is not a concrete hypothesis that makes specific empirical predictions. It is a theoretical framework for formulating such hypotheses.",
+     ""
+    ],
+    [
+     4,
+     "A representation of a surface’s orientation in depth is composed from representations of its slant and tilt",
+     ""
+    ],
+    [
+     6,
+     "This combination rule reflects the traditional Gestalt principle of “good continuation”",
+     ""
+    ],
+    [
+     11,
+     "Compositionality provides a productive framework for understanding perceptual representation.",
+     ""
+    ]
+   ]
+  },
+  "sample-baker2018-0000000000000": {
+   "k": "baker2018",
+   "h": [
+    [
+     1,
+     "With disrupted global shape, which reduced human accuracy to 28%, DCNNs gave the same classification labels as with ordinary shapes.",
+     "The striking result (Experiment 5)."
+    ],
+    [
+     1,
+     "DCNNs have access to some local shape information in the form of local edge relations, but they have no access to global object shapes.",
+     ""
+    ],
+    [
+     2,
+     "we may ask whether or in what ways their architecture and processing mirror that of human vision",
+     ""
+    ],
+    [
+     2,
+     "",
+     "Compare Biederman (1987): we recognize objects by their parts and how the parts are arranged. Do the networks pick up the arrangement?"
+    ],
+    [
+     40,
+     "Unlike humans, surface texture appears to be an equally strong cue for recognition as shape.",
+     ""
+    ]
+   ]
+  },
+  "sample-keshvari2016-0000000000": {
+   "k": "keshvari2016",
+   "h": [
+    [
+     1,
+     "The crucial limit to peripheral processing is not lack of acuity, but rather visual crowding.",
+     ""
+    ],
+    [
+     1,
+     "Crowding refers to the empirical phenomena in which observers have difficulty performing a peripheral task",
+     ""
+    ],
+    [
+     2,
+     "In other words, what things are averaged? What things are detected before the loss of position information?",
+     ""
+    ],
+    [
+     2,
+     "the primitives of crowding are not atoms at all, but rather stuff",
+     "Things or stuff: the choice the whole paper turns on."
+    ]
+   ]
+  },
+  "sample-andrews2024-00000000000": {
+   "k": "andrews2024",
+   "h": [
+    [
+     1,
+     "human social norms are likely produced by a wide range of mechanisms, many of which we share with nonhuman animals",
+     ""
+    ],
+    [
+     2,
+     "the basic goal of the cognitive science of social norms is to explain normative regularities by developing models of norm psychology",
+     ""
+    ],
+    [
+     3,
+     "‘conformity’ simply refers to patterns of similar behaviours that are statistically common in a population",
+     "So conformity alone isn’t yet a norm."
+    ]
+   ]
+  },
+  "sample-schloss2018-00000000000": {
+   "k": "schloss2018",
+   "h": [
+    [
+     1,
+     "people perform assignment inference to determine how colors map onto concepts",
+     ""
+    ],
+    [
+     1,
+     "This sometimes resulted in discarding objects in bins whose colors were weakly associated with the object, even when there was a stronger associated option available.",
+     "So the whole set of bins matters, not each colour on its own."
+    ],
+    [
+     2,
+     "what determines people’s predicted mappings for color-coding systems?",
+     ""
+    ],
+    [
+     15,
+     "people perform an assignment color inference process when they interpret color-coding systems",
+     ""
+    ]
+   ]
+  },
+  "sample-clarke2023-000000000000": {
+   "k": "clarke2023",
+   "h": []
+  }
+ },
+ "reading": [
+  [
+   "lande2024",
+   "next",
+   2
+  ],
+  [
+   "keshvari2016",
+   "next",
+   6
+  ],
+  [
+   "clarke2023",
+   "later",
+   9
+  ],
+  [
+   "block2023",
+   "later",
+   24
+  ]
+ ],
+ "done": [
+  [
+   "schloss2018",
+   12
+  ],
+  [
+   "treisman1980",
+   30
+  ]
+ ],
+ "inbox": [
+  {
+   "id": "doi:10.1146/annurev-vision-091517-034110",
+   "ago": 2,
+   "title": "Shape from Contour: Computation and Representation",
+   "people": [
+    "Elder, James H."
+   ],
+   "year": "2018",
+   "venue": "Annual Review of Vision Science",
+   "doi": "10.1146/annurev-vision-091517-034110",
+   "type": "article",
+   "f": {
+    "volume": "4",
+    "number": "1",
+    "pages": "423--450"
+   },
+   "from": {
+    "k": "lande2024",
+    "title": "Compositionality in perception: A framework",
+    "page": 6
+   }
+  },
+  {
+   "id": "doi:10.1146/annurev-vision-082114-035733",
+   "ago": 5,
+   "title": "Capabilities and Limitations of Peripheral Vision",
+   "people": [
+    "Rosenholtz, Ruth"
+   ],
+   "year": "2016",
+   "venue": "Annual Review of Vision Science",
+   "doi": "10.1146/annurev-vision-082114-035733",
+   "type": "article",
+   "f": {
+    "volume": "2",
+    "number": "1",
+    "pages": "437--457"
+   },
+   "from": {
+    "src": "Related"
+   }
+  }
+ ],
+ "place": {
+  "key": "keshvari2016",
+  "page": 3,
+  "pages": "1-2",
+  "of": 13,
+  "read": 17,
+  "ago": 1,
+  "id": "sample-keshvari2016-0000000000"
+ },
+ "trashed": {
+  "entry": "@article{blum1978,\n\tauthor = {Blum, Harry and Nagel, Roger N.},\n\ttitle = {Shape description using weighted symmetric axis features},\n\tjournal = {Pattern Recognition},\n\tyear = {1978},\n\tvolume = {10},\n\tnumber = {3},\n\tpages = {167--180},\n\tdoi = {10.1016/0031-3203(78)90025-0},\n\tkeywords = {shape},\n\tdate-added = {2026-09-10 08:20:31 -0400},\n\tdate-modified = {2026-09-10 08:20:31 -0400}}",
+  "key": "blum1978",
+  "title": "Shape description using weighted symmetric axis features",
+  "who": "Blum & Nagel",
+  "year": "1978",
+  "ago": 3
+ }
+}

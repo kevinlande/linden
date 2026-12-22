@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/library.js'] = '2026-12-21.09';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/library.js'] = '2026-12-22.01';
 const $ = s => document.querySelector(s);
 // The version, as the page gives it (index.html, the loading screen): the
 // one place the app's scripts take it from.
@@ -187,12 +187,13 @@ function onThemeSet(ev) {
   if (!b) return;
   store.set('theme', b.dataset.themeSet);
   applyTheme(b.dataset.themeSet);
-  if (window.LIBLANDE_PAGES && !$('#setup').hidden) { store.set('themeToSave', b.dataset.themeSet); themeReload = true; sendPrefs({ theme: b.dataset.themeSet }); return; }
+  // (Trying it out, never opened again: that would start over.)
+  if (window.LIBLANDE_PAGES && !window.LIBLANDE_TRY && !$('#setup').hidden) { store.set('themeToSave', b.dataset.themeSet); themeReload = true; sendPrefs({ theme: b.dataset.themeSet }); return; }
   // On GitHub Pages, Safari colours the strip behind the status bar only as
   // the page opens: the page opens again at once (unless marks are
   // unsaved), and the theme is saved with your account as it does
   // (themeToSave), the account's older one not winning meanwhile.
-  if (window.LIBLANDE_PAGES && !(V.dirty || V.bmDirty || V.drawing || V.saving)) {
+  if (window.LIBLANDE_PAGES && !window.LIBLANDE_TRY && !(V.dirty || V.bmDirty || V.drawing || V.saving)) {
     store.set('themeToSave', b.dataset.themeSet);
     location.reload();
     return;
@@ -421,6 +422,13 @@ function notePosition(page) {
   // (Another paper now: the last one was left, so its place goes.)
   if (notePosition.t && notePosition.file && notePosition.file !== V.file.id) savePositions();
   notePosition.file = V.file.id;
+  // (Another device's place, still offered: left as it is till you get
+  // there, or have read here.)
+  if (FAR && FAR.file === V.file.id) {
+    if (!POS[V.file.id] || page !== POS[V.file.id].page) return;
+    FAR = null;
+    if (AWAY) { AWAY = null; showBack(); }
+  }
   POS[V.file.id] = { page, at: Date.now(), dev: DEVICE, name: DEVICE_NAME };
   store.set('positions', POS);
   notePosition.t = 1;
@@ -441,6 +449,18 @@ function positionsMerge(prefs) {
 }
 // The latest place in a paper, if it was on another device (offered on
 // opening it: see AWAY in reader.js).
+// While it's offered, it isn't replaced by this device's ({file, page: the
+// page opened at here, done: no longer offered}): not till you go there,
+// turn the offer down, or read a page here other than the one it opened at
+// (as long as a page takes to count as read: see dwellTick).
+let FAR = null;
+function farOver() {
+  if (!FAR) return;
+  FAR = null;
+  if (V.doc && V.viewer) notePosition(V.viewer.currentPageNumber);
+}
+// Where a paper with no place in a tab opens: the latest, on any device.
+const latestPlace = fileId => { const x = POS[fileId]; return x && x.page > 1 && (SYNC.position || x.dev === DEVICE) ? { page: x.page, latest: true } : null; };
 const elsewhere = fileId => { const x = SYNC.position && POS[fileId]; return x && x.dev !== DEVICE && x.page > 1 ? x : null; };
 // A paper ends where its references start: reaching that page is 100%
 // (the pages before it count towards it), so a paper read through doesn't
@@ -492,7 +512,10 @@ function dwellTick() {
   dwellFlush();
   const pg = DWELL.page;
   // (Tests can make the times shorter.)
-  if ((DWELL.acc.get(pg) || 0) >= (DWELL.need.get(pg) || 10000) * (window.LIBLANDE_DWELL_SCALE || 1)) countPage(V.entry, pg);
+  if ((DWELL.acc.get(pg) || 0) >= (DWELL.need.get(pg) || 10000) * (window.LIBLANDE_DWELL_SCALE || 1)) {
+    countPage(V.entry, pg);
+    if (FAR && FAR.page && V.file && FAR.file === V.file.id && pg !== FAR.page) farOver();
+  }
 }
 // How long a page needs: by its words (looked at once).
 async function dwellNeed(page) {
@@ -827,17 +850,7 @@ $('#rlBar').addEventListener('click', ev => {
   if (!card) return;
   const e = BYKEY.get(card.dataset.key), f = e && (e.files || []).find(x => x.id === card.dataset.file), page = +card.dataset.page;
   if (!e || !f) return;
-  openPaper(e, f);
-  // (Once it's open, at the page: unless it's already further on.)
-  const t0 = Date.now();
-  const go = () => {
-    if (V.file && V.file.id === f.id && V.viewer && V.viewer.pagesCount) {
-      setTimeout(() => { if (V.file && V.file.id === f.id && V.viewer.currentPageNumber < page) V.viewer.currentPageNumber = Math.min(page, V.viewer.pagesCount); }, 120);
-      return;
-    }
-    if (Date.now() - t0 < 20000) setTimeout(go, 150);
-  };
-  go();
+  openPaper(e, f, page);
 });
 
 // Reader toolbar: the bookmark (filled while the paper's on your reading

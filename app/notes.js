@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/notes.js'] = '2026-12-21.09';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/notes.js'] = '2026-12-22.01';
 /* ------------------------------------------------------------ notes */
 // The details pane shows Details or Notes (a switch at its top, or Alt-N;
 // the choice kept). Notes has your notes, in a box you type in, formatted
@@ -617,10 +617,7 @@ function nvMarksCopy(r) {
 function nvOpenAt(e, page) {
   const fl = readablePdfs(e)[0];
   if (!fl) return;
-  if (V.doc && V.file && V.file.id === fl.id) { openPaper(e, fl); setTimeout(() => { if (V.viewer) V.viewer.currentPageNumber = page; }, 200); return; }
-  POS[fl.id] = { page, at: Date.now(), dev: DEVICE };
-  store.set('positions', POS);
-  openPaper(e, fl);
+  openPaper(e, fl, page);
 }
 
 // The reader, open at a page as printed (a page tag in your notes).
@@ -630,7 +627,8 @@ function nvOpenAtLabel(e, label) {
   openPaper(e, fl);
   const t0 = Date.now();
   const wait = () => {
-    if (V.doc && V.file && V.file.id === fl.id && V.viewer && V.viewer.pagesCount) { rnGo(label); return; }
+    // (After the place it opens at, or that would come last.)
+    if (V.doc && V.file && V.file.id === fl.id && V.viewer && V.viewer.pdfDocument === V.doc && V.viewer.pagesCount && !V.restore) { rnGo(label); return; }
     if (Date.now() - t0 < 15000) setTimeout(wait, 150);
   };
   setTimeout(wait, 150);

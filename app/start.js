@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/start.js'] = '2026-12-21.09';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/start.js'] = '2026-12-22.01';
 // On GitHub Pages, every part of the app must be from the same version: a
 // part kept from an older one (the offline copy, served when the network
 // was slow) lacks what this page needs. Then the kept copies go, and the
@@ -794,7 +794,8 @@ async function waitForBuild(progress) {
     const secs = Math.round((Date.now() - start) / 1000);
     if (secs > 10 * 60) throw new Error('Still building. Check again in a few minutes.');
     if (progress) progress(secs);
-    await new Promise(r => setTimeout(r, 4000));
+    // (Trying it out, a small library in memory: built in a moment.)
+    await new Promise(r => setTimeout(r, window.LIBLANDE_TRY ? 100 : 4000));
     status = await callServer('getStatus');
   }
   if (status && status.error) throw new Error('Linden couldn\u2019t build your library: ' + status.error);

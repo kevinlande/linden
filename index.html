@@ -8,6 +8,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon.png">
 <link rel="icon" href="icon.png">
+<script src="try.js"></script>
 <script src="build.js"></script>
 <script src="builder.js"></script>
 <script src="edits.js"></script>
@@ -15,7 +16,7 @@
 <script src="dropbox-files.js"></script>
 <script src="lookup.js"></script>
 <script src="server.js"></script>
-<script src="https://accounts.google.com/gsi/client" async id="gis"></script>
+<script>if (!window.LIBLANDE_TRY) { var gis = document.createElement("script"); gis.src = "https://accounts.google.com/gsi/client"; gis.async = true; gis.id = "gis"; document.head.appendChild(gis); }</script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#f7f9f8">
 <title>Linden</title>
@@ -518,7 +519,7 @@ try {
     </div>
   </form>
 </div>
-<div class="loading" id="loading"><b>Linden</b><span>Starting up&#x2026;</span><small id="version">Version 2026-12-21.09</small></div>
+<div class="loading" id="loading"><b>Linden</b><span>Starting up&#x2026;</span><small id="version">Version 2026-12-22.01</small></div>
 <script>
 // Show any error that stops the page on the loading screen, including
 // syntax errors in the main script below; once the library is showing, in
@@ -533,7 +534,7 @@ try {
     if (l && !l.hidden) {
       l.innerHTML = '<b>The page hit an error</b><span></span><small></small>';
       l.querySelector('span').textContent = msg;
-      l.querySelector('small').textContent = 'Version 2026-12-21.09';
+      l.querySelector('small').textContent = 'Version 2026-12-22.01';
       return;
     }
     var bar = document.getElementById('errBar');
@@ -546,7 +547,7 @@ try {
       bar.addEventListener('click', function () { bar.remove(); });
       document.body.appendChild(bar);
     }
-    bar.firstChild.textContent = 'Linden hit an error (version 2026-12-21.09): ' + msg;
+    bar.firstChild.textContent = 'Linden hit an error (version 2026-12-22.01): ' + msg;
   }
   window.addEventListener('error', function (e) { report((e.message || 'Unknown error') + (e.lineno ? ' [line ' + e.lineno + ':' + (e.colno || 0) + ']' : '')); });
   window.addEventListener('unhandledrejection', function (e) { report((e.reason && e.reason.message) || String(e.reason)); });

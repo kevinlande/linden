@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reader.js'] = '2026-12-21.09';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reader.js'] = '2026-12-22.01';
 /* ------------------------------------------------------------ PDF reader */
 // The reader downloads a paper straight from Google Drive and shows it with
 // PDF.js 5 (the viewer inside Firefox), which draws highlights, pen marks and
@@ -260,7 +260,8 @@ function fetchAhead() {
   return aheadRun;
 }
 async function fetchAheadNow() {
-  if (!window.LIBLANDE_PAGES || !window.caches || isOffline() || !ENTRIES.length) return;
+  // (Trying it out: nothing's kept, so nothing's fetched till it's opened.)
+  if (!window.LIBLANDE_PAGES || window.LIBLANDE_TRY || !window.caches || isOffline() || !ENTRIES.length) return;
   const next = readingOrder().filter(x => x.list === 'next').map(x => BYKEY.get(x.key));
   const newest = ENTRIES.slice().sort((a, b) => cmpStr(b.added || '', a.added || '')).filter(e => readablePdfs(e).length).slice(0, AHEAD);
   const list = [...new Set(next.concat(newest))].filter(e => e && readablePdfs(e).length).slice(0, AHEAD_MOST);
@@ -608,12 +609,18 @@ function ensureViewer(lib, VL) {
   link.setViewer(viewer);
   bus.on('pagesinit', () => {
     viewer.currentScaleValue = (V.restore && V.restore.scale) || (coarseMQ.matches ? 'page-width' : 'auto');
+    // (A page to open at, with no scroll position: as from another device.)
+    const r = V.restore;
+    if (r && r.top == null && r.page) viewer.scrollPageIntoView({ pageNumber: Math.min(r.page, viewer.pagesCount) });
   });
   // A tab's paper comes back where it was.
   bus.on('pagesloaded', () => {
     const r = V.restore;
     V.restore = null;
     if (r && r.top != null) { const sc = $('#vScroll'); sc.scrollTop = r.top; sc.scrollLeft = r.left || 0; }
+    // (Pages of other sizes than the first have moved it: there again,
+    // unless you've scrolled or gone elsewhere since: see below.)
+    else if (r && r.page && !viewer.hasEqualPageSizes && !r.moved) viewer.scrollPageIntoView({ pageNumber: Math.min(r.page, viewer.pagesCount) });
   });
   bus.on('scalechanging', e => {
     $('#vZoomLevel').textContent = Math.round(e.scale * 100) + '%';
@@ -643,7 +650,7 @@ function ensureViewer(lib, VL) {
     RAIL.lastPage = e.pageNumber;
     noteProgress(e.pageNumber, viewer.pagesCount);
     notePosition(e.pageNumber);
-    if (AWAY && ++AWAY.turns >= 3) { AWAY = null; showBack(); }
+    if (AWAY && ++AWAY.turns >= 3) { AWAY = null; if (FAR) FAR.done = true; showBack(); }
   });
   bus.on('pagerendered', e => { if (SPLIT.n === e.pageNumber) splitLine(); });
   bus.on('pagesloaded', e => {
@@ -823,6 +830,8 @@ async function softNext() {
   if (V.doc === doc) softSoon(30);
 }
 
+// (Something pressed or scrolled while a paper's pages are still loading.)
+['pointerdown', 'wheel', 'keydown', 'touchstart'].forEach(k => window.addEventListener(k, () => { if (V.restore) V.restore.moved = true; }, { capture: true, passive: true }));
 async function openReader(entry, file, pos) {
   const my = ++V.token;
   $('#viewer').classList.remove('start');
@@ -830,9 +839,10 @@ async function openReader(entry, file, pos) {
   $('#vStart').hidden = true;
   TAKEN.clear();
   $('#viewer').classList.remove('bars-hidden');
-  V.restore = pos && pos.top != null ? pos : null;
+  V.restore = pos && (pos.top != null || pos.page) ? { page: pos.page, scale: pos.scale, top: pos.top, left: pos.left } : null;
   if (SPLIT.n && !SPLIT.busy) splitEnd();
   const samePaper = !!(V.file && file && V.file.id === file.id);
+  if (!samePaper) FAR = null;
   Object.assign(V, { entry, file, bytes: null, md5: null, stale: null, scan: false, dirty: false, drawing: false, selected: false, canUndo: false, canRedo: false, pageLabels: undefined, quotePages: null, quoteFonts: null });
   hideQuote();
   $('#vTitle').textContent = entry.f.title || file.n;
@@ -951,19 +961,38 @@ async function openReader(entry, file, pos) {
     pinsReset();
     proofReset();
     const bmLoaded = loadBookmarks(doc);
+    // (Where you left it on another device, more lately: offered, once its
+    // pages are laid out at this device's own place for it, and kept till
+    // then (see FAR). A paper with no place here opened at the latest one:
+    // the way back to page 1 offered instead.)
+    const latest = !!(pos && pos.latest), far = latest ? null : elsewhere(file.id);
+    if (!far) FAR = null;
+    else if (!FAR) {
+      FAR = { file: file.id };
+      // (Time on its pages from before doesn't count as reading here now.)
+      if (DWELL.key === entry.k) DWELL.acc = new Map();
+    }
     V.viewer.setDocument(doc);
     V.link.setDocument(doc);
     if (before) closePdf(before);
-    // (Where you left it on another device, more lately: offered, once its
-    // pages are laid out at this device's own place for it.)
-    const far = elsewhere(file.id);
-    if (far) {
+    if (far || (latest && !samePaper)) {
       const once = () => {
         V.bus.off('pagesinit', once);
         setTimeout(() => {
           if (V.doc !== doc) return;
+          const here = (V.restore && V.restore.page) || V.viewer.currentPageNumber;
+          if (latest) {
+            if (here === 1) return;
+            AWAY = { page: 1, start: true, turns: 0 };
+            showBack();
+            return;
+          }
+          // (Got there already.)
+          if (!FAR) return;
           const page = Math.min(far.page, doc.numPages);
-          if (page === V.viewer.currentPageNumber) return;
+          if (page === here) { farOver(); return; }
+          FAR.page = here;
+          if (FAR.done) return;
           AWAY = { page, name: far.name, turns: 0 };
           showBack();
         }, 400);
@@ -1345,7 +1374,8 @@ function loadActiveTab() {
   const x = t && tabEntry(t);
   if (!x) { if (t) PTABS.list.splice(PTABS.active, 1); renderPaperTabs(); if (!PTABS.list.length) $('#viewer').hidden = true; else loadActiveTab(); return; }
   renderPaperTabs();
-  openReader(x.e, x.f, t);
+  // (No place in the tab: a paper just opened.)
+  openReader(x.e, x.f, t.top != null || t.page ? t : latestPlace(t.fileId));
 }
 async function switchPaperTab(i) {
   // (An empty tab in front, left for another: it goes.)
@@ -1414,8 +1444,9 @@ async function replacePaperTab(entry, file, at) {
   PTABS.list[PTABS.active] = { key: entry.k, fileId: file.id };
   loadActiveTab();
 }
-// Open a paper: in its tab if it has one, otherwise in a new tab.
-function openPaper(entry, file) {
+// Open a paper: in its tab if it has one, otherwise in a new tab. At a page,
+// if one's given; or else where you were.
+function openPaper(entry, file, page) {
   noteSeen(entry.k);
   let i = PTABS.list.findIndex(t => t.fileId === file.id);
   // (A new tab in front: the paper goes in it.)
@@ -1425,6 +1456,10 @@ function openPaper(entry, file) {
     i = PTABS.active >= 0 ? PTABS.active + 1 : PTABS.list.length;
     PTABS.list.splice(i, 0, { key: entry.k, fileId: file.id });
   }
+  if (page && V.doc && V.file && V.file.id === file.id && V.stale !== file.id) {
+    // (Loaded already: there once it's in sight.)
+    setTimeout(() => { if (V.doc && V.file && V.file.id === file.id) V.viewer.currentPageNumber = Math.min(page, V.viewer.pagesCount); }, 200);
+  } else if (page) Object.assign(PTABS.list[i], { page, top: null, left: null });
   switchPaperTab(i);
 }
 function showViewer() {
@@ -1518,12 +1553,7 @@ $('#vStart').addEventListener('click', async ev => {
   const e = BYKEY.get(c.dataset.vsK) || ibByKey(c.dataset.vsK), f = e && (e.files || []).find(x => x.id === c.dataset.vsF);
   if (!e || !f) return;
   // (From another device: opened at the page you got to there.)
-  if (c.dataset.vsP) {
-    const i = PTABS.list.findIndex(t => t.fileId === f.id), front = PTABS.list[PTABS.active];
-    if (i < 0 && !(front && front.blank)) PTABS.list.splice(PTABS.active >= 0 ? PTABS.active + 1 : PTABS.list.length, 0, { key: e.k, fileId: f.id, page: +c.dataset.vsP });
-    else if (i < 0) PTABS.list[PTABS.active] = { key: e.k, fileId: f.id, page: +c.dataset.vsP };
-  }
-  openPaper(e, f);
+  openPaper(e, f, +c.dataset.vsP || 0);
 });
 // + : a new tab, at the start page; the paper in front kept as it was.
 $('#vNewTab').addEventListener('click', async () => {
@@ -2295,8 +2325,10 @@ function placePalette() {
     const h = el.offsetHeight || 44;
     const inset = $('#viewer').classList.contains('side-open') ? $('#vSide').offsetWidth : 0;
     const rinset = $('#viewer').classList.contains('fside-open') ? $('#vFSide').offsetWidth : 0;
-    const left = dock === 'left' ? inset + 8 : dock === 'right' ? W - rinset - w - 8 : pos.x * W;
-    el.style.left = Math.max(inset + 8, Math.min(W - rinset - w - 8, left)) + 'px';
+    // (Clear of the page rail, the scroll bar, 22px wide at the right.)
+    const most = W - w - (rinset ? rinset + 34 : 26);
+    const left = dock === 'left' ? inset + 8 : dock === 'right' ? most : pos.x * W;
+    el.style.left = Math.max(inset + 8, Math.min(most, left)) + 'px';
     const top = $('#vTop').offsetHeight + 8;
     el.style.top = Math.max(top, Math.min(H - h - 8, pos.y * H)) + 'px';
   });
@@ -5151,8 +5183,17 @@ function fitMarkBar(tb) {
   if (!b.width) return;
   const r = div.getBoundingClientRect(), k = r.width / (div.offsetWidth || r.width) || 1;
   const at = tb.llTap || (tb.llTap = { x: null, y: null, nx: 0 });
-  const W = window.innerWidth;
-  const dx = b.left < 8 || b.width > W - 16 ? 8 - b.left : b.right > W - 8 ? W - 8 - b.right : 0;
+  // (Beside the sidebars, which would cover it, and beside the markup
+  // toolbar, docked at a side, where they're level; as far as there's room.)
+  let lo = 8, hi = window.innerWidth - 8;
+  const v = $('#viewer'), keep = (l, h) => { if (h - l >= b.width) { lo = l; hi = h; } };
+  if (v.classList.contains('side-open')) keep(Math.max(lo, $('#vSide').getBoundingClientRect().right + 8), hi);
+  if (v.classList.contains('fside-open')) keep(lo, Math.min(hi, $('#vFSide').getBoundingClientRect().left - 8));
+  const pal = $('#vPalette'), p = pal.getBoundingClientRect();
+  if (!pal.hidden && pal.dataset.dock && p.top < b.bottom && p.bottom > b.top) {
+    if (pal.dataset.dock === 'left') keep(Math.max(lo, p.right + 8), hi); else keep(lo, Math.min(hi, p.left - 8));
+  }
+  const dx = b.left < lo || b.width > hi - lo ? lo - b.left : b.right > hi ? hi - b.right : 0;
   if (Math.abs(dx) >= 1) {
     at.nx += dx / k;
     tb.style.translate = 'calc(' + (at.x != null ? '-50%' : '0px') + ' + ' + at.nx + 'px) 0';
@@ -7581,8 +7622,8 @@ function spot() {
 // After going back, the button offers a return to where you'd jumped to.
 let FWD = null;
 // The place in this paper on another device, offered by the same pill
-// ({page, name, turns}): gone with its x, once taken, or after three
-// pages turned.
+// ({page, name, turns}; or start: page 1, of a paper opened further on):
+// gone with its x, once taken, or after three pages turned.
 let AWAY = null;
 function pushBack(from) {
   BACK.push(from || spot());
@@ -7838,8 +7879,9 @@ function showBack() {
   const last = BACK[BACK.length - 1];
   el.hidden = !(last || FWD || AWAY) || $('#viewer').hidden;
   if (el.hidden) return;
-  el.classList.toggle('fwd', !last);
+  el.classList.toggle('fwd', !last && !(!FWD && AWAY.start));
   el.querySelector('span').textContent = last ? 'Back to page ' + last.page : FWD ? 'Return to page ' + FWD.page
+    : AWAY.start ? 'Back to page 1'
     : 'Go to page ' + AWAY.page + ', where you were on your ' + (AWAY.name || 'other device');
   // Stay clear of the markup toolbar and its button.
   el.style.bottom = '';
@@ -8284,11 +8326,13 @@ $('#vBackGo').addEventListener('click', () => {
     const here = spot(), page = AWAY.page;
     AWAY = null;
     V.viewer.currentPageNumber = page;
+    farOver();
     BACK.push(here);
   }
   showBack();
 });
-$('#vBackX').addEventListener('click', clearBack);
+// (Turned down: this device's place is the one kept from now on.)
+$('#vBackX').addEventListener('click', () => { const off = AWAY && !AWAY.start; clearBack(); if (off) farOver(); });
 
 /* ---- zoom, page, share */
 const zoomBy = (factor, x, y) => {

@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/ocr.js'] = '2026-12-21.09';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/ocr.js'] = '2026-12-22.01';
 /* ------------------------------------------------------------------ OCR */
 // A scan's pages are pictures, with no text to search, select or mark.
 // Make searchable reads each page without text with Tesseract (in this
@@ -56,6 +56,8 @@ async function ocrWorker() {
   OCR.worker = T.createWorker('eng', T.OEM ? T.OEM.LSTM_ONLY : 1, {
     workerPath: abs(TESS + 'worker.min.js'), corePath: abs(TESS_CORE), langPath: abs(TESS_LANG),
     workerBlobURL: !same, gzip: true,
+    // (Trying it out, its English data isn't kept on the device: see pages/try.js.)
+    cacheMethod: window.LIBLANDE_TRY ? 'none' : 'write',
     logger: m => {
       if (OCR.phase !== 'load' || !m || typeof m.progress !== 'number') return;
       if (/^loading/.test(m.status || '')) { OCR.load = m.progress; ocrBar(); }
