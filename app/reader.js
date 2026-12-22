@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reader.js'] = '2026-12-21.07';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reader.js'] = '2026-12-21.08';
 /* ------------------------------------------------------------ PDF reader */
 // The reader downloads a paper straight from Google Drive and shows it with
 // PDF.js 5 (the viewer inside Firefox), which draws highlights, pen marks and
@@ -725,7 +725,9 @@ function hlGroup(svg) {
   if (!g) {
     g = document.createElement('div');
     g.className = 'll-hls';
-    const canvas = wrap.querySelector(':scope > canvas');
+    // (After the last canvas: PDF.js's sharper one for a close zoom goes
+    // in after the page's own, and would hide them.)
+    const canvas = [...wrap.querySelectorAll(':scope > canvas')].pop();
     if (canvas) canvas.after(g); else wrap.prepend(g);
   }
   g.append(svg);
@@ -4519,6 +4521,7 @@ function hlNameHover(g, hex, sw) {
 }
 // (Never left behind: gone with a press anywhere, or the paper scrolled.)
 document.addEventListener('pointerdown', () => hlSwTip(null), true);
+document.addEventListener('keydown', () => { if ($('#hlSwTip') && !$('#hlSwTip').hidden) hlSwTip(null); }, true);
 document.addEventListener('scroll', () => { if ($('#hlSwTip') && !$('#hlSwTip').hidden) hlSwTip(null); }, true);
 function colourList(tb) {
   if (tb.querySelector('.ll-sws')) return;
@@ -8526,7 +8529,7 @@ $('#vShare').addEventListener('click', async ev => {
   if (V.drawing) { await commitDrawing(); V.drawing = false; if (V.tool !== 'read') setTool(V.tool); }
   try {
     openIn((V.dirty || V.bmDirty) && V.doc ? await realLines(await withBookmarks(await V.doc.saveDocument()), V.file.id) : V.bytes, V.file.n, null, null, mail);
-  } catch (err) { toast(errText(err), 5000); }
+  } catch (err) { toast(errText(err), 5000, null, false, 'problem'); }
 });
 window.addEventListener('resize', () => {
   if ($('#viewer').hidden || !V.doc) return;

@@ -5,7 +5,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/titlesearch.js'] = '2026-12-21.07';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/titlesearch.js'] = '2026-12-21.08';
 /* ------------------------------------------------------------ title search */
 // A title (with an author or a year, if you like) typed in Add's lookup
 // box, instead of a DOI: candidates from Crossref (articles, chapters, and
@@ -175,12 +175,18 @@ function tsMerge(q, found) {
 // Already in the library: the same DOI, or the same title (and year, if
 // both have one).
 function tsHave(c) {
-  const d = (c.doi || '').toLowerCase(), t = plainTitle(c.title);
+  const d = (c.doi || '').toLowerCase(), t = plainTitle(c.title), who = tsFirstFam((c.people || [])[0]);
   return ENTRIES.find(e => (d && String(e.f.doi || '').toLowerCase().replace(/^https?:\/\/(dx\.)?doi\.org\//, '') === d) ||
-    (t && plainTitle(e.f.title) === t && (!c.year || !/^\d{4}$/.test(e.f.year || '') || Math.abs(+e.f.year - +c.year) <= 1))) || null;
+    (t && plainTitle(e.f.title) === t && (!c.year || !/^\d{4}$/.test(e.f.year || '') || +e.f.year === +c.year ||
+      (Math.abs(+e.f.year - +c.year) <= 1 && (!who || tsFirstFam(e.f.author || e.f.editor) === who))))) || null;
 }
-// (The same title a year apart is the same work: published online one
-// year, in an issue the next.)
+// (The same title a year apart is the same work -- published online one
+// year, in an issue the next -- if its first author's the same: a review
+// titled after the book, a year on, isn't the book.)
+const tsFirstFam = s => {
+  s = String(s || '').split(/\s+and\s+/i)[0].trim();
+  return plainTitle(s.includes(',') ? s.split(',')[0] : s.split(/\s+/).pop() || '');
+};
 
 // One source asked, given 12 seconds to answer.
 const tsAsk = (get, q, signal) => Promise.race([get(q, signal), new Promise((ok, no) => setTimeout(() => no(new Error('no answer')), 12000))]);

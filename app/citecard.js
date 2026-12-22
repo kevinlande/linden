@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/citecard.js'] = '2026-12-21.07';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/citecard.js'] = '2026-12-21.08';
 /* ------------------------------------------------------------ a citation's card */
 // Rest the pointer on a citation in the text, "Siegel (2010)" or "(Burge,
 // 2010; Siegel, 2010)" (each name and year its own), on a link to the
@@ -512,6 +512,7 @@ function ccNoteNumAt(hit) {
   const lh = line ? line.b - line.t : box.height;
   const alone = !d.slice(0, a).trim() && !d.slice(b).trim();
   const glued = a > 0 && /[\p{L}.,;:!?)\u201d\u2019'"]/u.test(d[a - 1]) && !/\d/.test(d[b] || '');
+  const lettered = glued && /\p{L}/u.test(d[a - 1]) && box.height >= lh * 0.85;
   if (!(alone && box.height < lh * 0.85) && !glued && !(alone && line && box.bottom < line.b - lh * 0.15)) return null;
   // (A footnote on this page, or an endnote further on.)
   // (Endnotes: after a "Notes" heading, or a later page of notes with none
@@ -519,6 +520,7 @@ function ccNoteNumAt(hit) {
   const endish = x => x.end || (x.page > page && !ni.notes.some(y => y.page === page) && ni.notes.filter(y => y.page === x.page).length >= 3);
   const note = ni.notes.find(x => x.n === num && x.page === page && !x.end) || ni.notes.find(x => x.n === num && x.page >= page && endish(x));
   if (!note) return null;
+  if (lettered && !ccNoteCount(ccNoteOf(note))) return null;
   const works = note.works.map(w => w.text);
   return { kind: 'note', n: num, notePage: note.page, works, text: works[0] || '', key: 'F:' + page + ':' + num, page, rects: [box], note: ccNoteOf(note) };
 }
@@ -540,6 +542,11 @@ function ccLinkNum(t) {
   while (a > 0 && /\d/.test(d[a - 1])) a--;
   while (b < d.length && /\d/.test(d[b])) b++;
   if (b - a > 3) return 0;
+  // (Not "Figure 3", "Section 4", "eq. (5)", "p. 12", nor an index's
+  // "perception, 45".)
+  let before = d.slice(0, a);
+  if (!before.trim()) { const sp = hit.node.parentNode && hit.node.parentNode.previousElementSibling; before = sp ? sp.textContent : ''; }
+  if (/(?:^|[^\p{L}])(fig(ure)?s?|tab(le)?s?|sec(tion)?s?|eqs?|equations?|ch(ap(ter)?)?s?|pp?|pages?|parts?|vols?|nos?|appendix|theorem|lemma|def(inition)?|prop(osition)?|examples?|ex)\.?\s*\(?\s*$/iu.test(before) || /\u00a7\s*$|,\s+$|[\u2013\u2014-]\s*$/.test(before)) return 0;
   const rg = document.createRange();
   rg.setStart(hit.node, a); rg.setEnd(hit.node, b);
   const w = rg.getBoundingClientRect().width;
@@ -556,7 +563,11 @@ async function ccLinkNote(t) {
   if (note) return ccNoteOf(note);
   let text = '';
   try { text = await ccDestText(t.dest, w); } catch (err) { text = ''; }
-  text = text.replace(new RegExp('^\\s*' + n + '(?!\\d)\\.?\\s*'), '').trim();
+  // (Not found among the paper's notes: a note only if the words where
+  // it goes start with its number.)
+  const lead = new RegExp('^\\s*' + n + '(?!\\d)\\.?\\s*');
+  if (!lead.test(text)) return null;
+  text = text.replace(lead, '').trim();
   // (Up to the next note's number, after a sentence's end.)
   const next = new RegExp('[.!?\\u201d"\')\\]]\\s+' + (n + 1) + '\\.?\\s+(?=[\\p{Lu}\\u201c"(])', 'u').exec(text);
   if (next) text = text.slice(0, next.index + 1);
@@ -1055,11 +1066,15 @@ async function ccShow(t, pinned) {
   let list = [];
   try {
     if (t.note) {
-      for (const w of t.note.works.slice(0, 6)) { const l = await ccForText(w); if (l[0]) { l[0].citedAs = w; list.push(l[0]); } }
+      for (const w of t.note.works.slice(0, 6)) {
+        const l = await ccForText(w);
+        if (my !== CC.seq) return;
+        if (l[0]) list.push(Object.assign({}, l[0], { citedAs: w }));
+      }
       for (const c of (t.note.cites || []).slice(0, 6)) {
         const l = await ccForCite({ fam: c.fam, year: c.year, who: c.who, page: t.note.page });
         if (my !== CC.seq) return;
-        if (l[0]) { l[0].citedAs = c.as; list.push(l[0]); }
+        if (l[0]) list.push(Object.assign({}, l[0], { citedAs: c.as }));
       }
       list = ccDedupe(list);
     } else if (t.kind === 'link') {

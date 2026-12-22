@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reviews.js'] = '2026-12-21.07';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reviews.js'] = '2026-12-21.08';
 /* ------------------------------------------------------------ Reviews */
 // See docs/reviews-plan.md. A third side of the switch (Reader | Library
 // | Reviews), there when Settings > Reviews is on. Each draft is kept in
@@ -1408,7 +1408,7 @@ function rvSideAway() {
 function rvRenderSide() {
   const side = $('#rvSide'), live = rvHeads(), open = live.filter(x => !x.done);
   rvSyncSide();
-  const row = (v, name, n, cls, own) => '<button type="button" class="rv-g' + (RV.view === v ? ' on' : '') + (cls ? ' ' + cls : '') + '" data-rv-view="' + esc(v) + '"' + (RV.view === v ? ' aria-current="true"' : '') + '>' + rvViewIcon(v) + '<span class="nm">' + esc(name) + '</span><span class="n">' + (n || '') + '</span>' + (own ? GM_DOTS : '') + '</button>';
+  const row = (v, name, n, cls, own) => '<button type="button" class="rv-g' + (RV.view === v ? ' on' : '') + (cls ? ' ' + cls : '') + '" data-rv-view="' + esc(v) + '"' + (own ? ' aria-keyshortcuts="Shift+F10"' : '') + (RV.view === v ? ' aria-current="true"' : '') + '>' + rvViewIcon(v) + '<span class="nm">' + esc(name) + '</span><span class="n">' + (n || '') + '</span>' + (own ? GM_DOTS : '') + '</button>';
   let h = row('all', 'All reviews', open.length);
   h += '<div class="rv-h">Kinds</div>';
   Object.entries(RV_KINDS).forEach(([k, d]) => { h += row(k, d.name, open.filter(x => x.kind === k).length, 'k-' + d.cls); });
@@ -1787,7 +1787,7 @@ async function rvAttach(x, file) {
 // (where it is stays as it was).
 async function rvFromDrive() {
   let res;
-  try { res = await callServer('pickFiles', { what: 'pdfs', title: 'Choose a draft' }); } catch (err) { toast(errText(err), 5000); return; }
+  try { res = await callServer('pickFiles', { what: 'pdfs', title: 'Choose a draft' }); } catch (err) { toast(errText(err), 5000, null, false, 'problem'); return; }
   const d = res && res.docs && res.docs[0];
   if (!d) return;
   try {
@@ -2476,7 +2476,7 @@ function rvRefPick(x, r, from) {
       if (!d) return;
       const b = await getPdfBytes({ id: d.id, n: d.name });
       rvRefUpload(RV.items[x.id] || x, r, new File([b], d.name || 'Referee report.pdf', { type: 'application/pdf' }));
-    }).catch(err => toast(errText(err), 5000));
+    }).catch(err => toast(errText(err), 5000, null, false, 'problem'));
     return;
   }
   const inp = document.createElement('input');

@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/inbox.js'] = '2026-12-21.07';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/inbox.js'] = '2026-12-21.08';
 /* ------------------------------------------------------------ the Inbox */
 // Works you came across (cited in a paper you're reading, say) and want to
 // look at before deciding to keep them: their details, where you found
@@ -446,7 +446,7 @@ function ibBar(fold) {
   bar.hidden = false;
   const adding = live && INBOX.adding && INBOX.adding.id === x.id;
   bar.innerHTML = adding
-    ? `${ICON.inbox}<span class="ib-bar-t">In your <b>Inbox</b>, not your library</span><span class="sp"></span><span class="btn busy ib-adding">${esc(INBOX.adding.what)}</span>`
+    ? `${ICON.inbox}<span class="ib-bar-t">In your <b>Inbox</b>, not your library</span><span class="sp"></span><button type="button" class="btn busy ib-adding" disabled aria-live="polite">${esc(INBOX.adding.what)}</button>`
     : live
     ? `${ICON.inbox}<span class="ib-bar-t">In your <b>Inbox</b>, not your library</span><span class="sp"></span>` +
       `<button type="button" class="btn primary" data-ibbar="add">${ICON.plus}<span>Add to library</span></button><button type="button" class="btn quiet" data-ibbar="remove">Remove</button>`

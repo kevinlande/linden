@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/editing.js'] = '2026-12-21.07';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/editing.js'] = '2026-12-21.08';
 /* ------------------------------------------------------------ add and edit */
 const TYPE_FIELDS = {
   article: ['journal', 'volume', 'number', 'pages'],
@@ -2173,7 +2173,7 @@ function keyProblem(k, e) {
 }
 async function renameEntry(e, newKey) {
   const old = e.k, why = keyProblem(newKey, e);
-  if (why) { toast(why, 5000); renderDetail(); return; }
+  if (why) { toast(why, 5000, null, false, 'problem'); renderDetail(); return; }
   toast('Changing the cite key\u2026', 0);
   try {
     renameSaid(old, newKey, await renameCore(e, newKey));

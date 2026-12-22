@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/start.js'] = '2026-12-21.07';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/start.js'] = '2026-12-21.08';
 // On GitHub Pages, every part of the app must be from the same version: a
 // part kept from an older one (the offline copy, served when the network
 // was slow) lacks what this page needs. Then the kept copies go, and the
@@ -80,9 +80,11 @@ function toastHide() {
   const t = $('#toast');
   clearTimeout(toastTimer);
   t.classList.remove('show');
+  t.inert = true;
 }
 function toast(msg, ms = 1800, action, busy, kind) {
   const t = $('#toast');
+  t.inert = false;
   const acts = [].concat(action || []);
   kind = busy ? 'busy' : kind || (TOAST_PROBLEM.test(String(msg)) ? 'problem' : TOAST_DONE.test(String(msg)) ? 'ok' : 'info');
   const problem = kind === 'problem';
@@ -123,6 +125,7 @@ function toast(msg, ms = 1800, action, busy, kind) {
   placeToast.t = setInterval(() => { if (t.classList.contains('show')) placeToast(); else clearInterval(placeToast.t); }, 400);
 }
 // (Pointed at, it waits: the time left kept, and started again after.)
+$('#toast').addEventListener('pointerdown', () => { $('#toast').pressedAt = Date.now(); }, true);
 $('#toast').addEventListener('pointerenter', ev => {
   const t = $('#toast');
   if (ev.pointerType === 'touch' || !t.toastLeft || !t.classList.contains('show')) return;
@@ -1470,7 +1473,7 @@ if (RELOADING) {
   $('#addPapersBtn').addEventListener('click', () => { closeSettings(); addPapers(); });
   $('#accessFull').addEventListener('click', async () => {
     try { await callServer('setAccess', 'full'); location.reload(); }
-    catch (e) { toast(errText(e), 4000); }
+    catch (e) { toast(errText(e), 4000, null, false, 'problem'); }
   });
   // Limited access: the LibLande folder used before (with full access),
   // with your settings, reading list and preferences, given in Google's

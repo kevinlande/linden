@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, tour, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/library.js'] = '2026-12-21.07';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/library.js'] = '2026-12-21.08';
 const $ = s => document.querySelector(s);
 // The version, as the page gives it (index.html, the loading screen): the
 // one place the app's scripts take it from.
@@ -1361,6 +1361,14 @@ function groupName(id) {
 const GM_DOTS = '<span class="gm" role="button" tabindex="0" aria-haspopup="menu" aria-expanded="false" aria-label="Rename or delete the group" title="Rename or delete the group"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><g fill="currentColor" stroke="none"><circle cx="5.5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="18.5" cy="12" r="1.7"/></g></svg></span>';
 // The \u22ef pressed, by a click or the keyboard: the element, or null.
 const gmHit = ev => {
+  // (On the row itself: Shift-F10, or the menu key, opens it.)
+  if (ev.type === 'keydown' && (ev.key === 'ContextMenu' || (ev.key === 'F10' && ev.shiftKey))) {
+    const row = ev.target.closest && ev.target.closest('.grp-own'), m = row && row.querySelector('.gm');
+    if (!m) return null;
+    ev.preventDefault();
+    ev.stopPropagation();
+    return m;
+  }
   const b = ev.target.closest && ev.target.closest('.gm');
   if (!b || (ev.type === 'keydown' && ev.key !== 'Enter' && ev.key !== ' ')) return null;
   ev.preventDefault();
@@ -1402,14 +1410,23 @@ function renameInRow(b, name, done, check) {
     if (ev.key === 'Enter') { ev.preventDefault(); ev.stopPropagation(); finish(true); }
     else if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); finish(false); }
   });
-  inp.addEventListener('blur', () => setTimeout(() => { if (document.activeElement !== inp) finish(true, true); }, 0));
+  inp.addEventListener('blur', () => setTimeout(() => {
+    if (document.activeElement === inp) return;
+    // (To the message, to close it: the box stays, and has the keys back.)
+    const tt = $('#toast');
+    if (tt && (tt.contains(document.activeElement) || Date.now() - (tt.pressedAt || 0) < 800)) {
+      document.addEventListener('click', () => { if (row.isConnected && !over) inp.focus(); }, { once: true });
+      return;
+    }
+    finish(true, true);
+  }, 0));
   inp.focus();
   inp.select();
 }
 function grpBtn(id, label, count, icon, own) {
   // (Recently viewed's count: click it to choose how many.)
   const ct = id === 'recent' ? ' recent-ct" title="How many to show: click to change' : '';
-  return `<button class="grp${own ? ' grp-own' : ''}${state.group === id ? ' on' : ''}" data-g="${esc(id)}">${icon}<span class="nm">${esc(label)}</span><span class="ct${ct}">${count.toLocaleString()}</span>${own ? GM_DOTS : ''}</button>`;
+  return `<button class="grp${own ? ' grp-own' : ''}${state.group === id ? ' on' : ''}" data-g="${esc(id)}"${own ? ' aria-keyshortcuts="Shift+F10"' : ''}>${icon}<span class="nm">${esc(label)}</span><span class="ct${ct}">${count.toLocaleString()}</span>${own ? GM_DOTS : ''}</button>`;
 }
 // Recently viewed's count, made a box to type how many to show in (Enter
 // or leaving it keeps it; Esc doesn't).
@@ -3117,7 +3134,7 @@ document.addEventListener('pointerdown', ev => { if ($('#citeMenu') && !ev.targe
 async function fillFromDoi(e) {
   toast('Looking up the DOI\u2026', 0);
   let r;
-  try { r = await callServer('lookupDoi', e.f.doi); } catch (err) { toast(errText(err), 5000); return; }
+  try { r = await callServer('lookupDoi', e.f.doi); } catch (err) { toast(errText(err), 5000, null, false, 'problem'); return; }
   const now = BYKEY.get(e.k) || e, set = {};
   Object.keys(r.fields).forEach(n => {
     if (n === 'doi' || n === 'title' || n === 'author' || rawOf(now, n).trim()) return;
