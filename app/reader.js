@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, commentsview, abstract, tour, tryit, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reader.js'] = '2026-12-22.07';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reader.js'] = '2026-12-22.08';
 // A press in the margin's comments (commentsview.js) isn't on the page: no
 // tool, tap or gesture of the pages' starts from one.
 (() => {
@@ -9586,6 +9586,21 @@ function prClear() {
   PR.urls = [];
   document.body.classList.remove('pr-printing');
 }
+// A drawn page's own side margins, left out where comments go beside it
+// (its words then print nearly as big as on the other pages): where what's
+// on it begins and ends across, 0 to 1. Looked for in a small copy.
+function prSides(c) {
+  const s = document.createElement('canvas');
+  s.width = 300; s.height = Math.max(1, Math.round(300 * c.height / c.width));
+  const ctx = s.getContext('2d', { willReadFrequently: true });
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(c, 0, 0, s.width, s.height);
+  const d = ctx.getImageData(0, 0, s.width, s.height).data;
+  let a = s.width, b = -1;
+  for (let i = 0; i < d.length; i += 4) if (Math.min(d[i], d[i + 1], d[i + 2]) < 235) { const x = (i / 4) % s.width; if (x < a) a = x; if (x > b) b = x; }
+  s.width = s.height = 0;
+  return b - a < 60 ? [0, 1] : [Math.max(0, a / 300 - 0.02), Math.min(1, (b + 1) / 300 + 0.02)];
+}
 // Each page at about 144 dpi, as a JPEG; the comments numbered in page
 // order, each placed by its mark's top right corner.
 async function prRun(o) {
@@ -9619,7 +9634,18 @@ async function prRun(o) {
       ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
       // (Clean: no marks drawn; else the marks as saved.)
       await page.render({ canvasContext: ctx, viewport: vp, annotationMode: o.clean ? 0 : 1 }).promise;
-      const blob = await new Promise(res => c.toBlob(res, 'image/jpeg', 0.88));
+      // (With comments beside it: without its own side margins.)
+      const beside = o.cm === 'margin' && marks.some(m => m.page === n);
+      const [x0, x1] = beside ? prSides(c) : [0, 1];
+      let pic = c;
+      if (x1 - x0 < 1) {
+        pic = document.createElement('canvas');
+        pic.width = Math.round((x1 - x0) * c.width); pic.height = c.height;
+        pic.getContext('2d').drawImage(c, -Math.round(x0 * c.width), 0);
+      }
+      const blob = await new Promise(res => pic.toBlob(res, 'image/jpeg', 0.88));
+      const ratio = pic.height / pic.width;
+      if (pic !== c) pic.width = pic.height = 0;
       page.cleanup();
       if (my !== PR.tok) return;
       const url = URL.createObjectURL(blob);
@@ -9628,9 +9654,9 @@ async function prRun(o) {
       const on = marks.filter(m => m.page === n).map(m => {
         if (!m.rect) return Object.assign({}, m, { left: -1, top: 0 });
         const rc = m.rect, a = vp.convertToViewportPoint(rc[0], rc[1]), b = vp.convertToViewportPoint(rc[2], rc[3]);
-        return Object.assign({}, m, { left: Math.min(97, Math.max(a[0], b[0]) / vp.width * 100), top: Math.max(0, Math.min(a[1], b[1]) / vp.height * 100) });
+        return Object.assign({}, m, { left: Math.min(97, (Math.max(a[0], b[0]) / vp.width - x0) / (x1 - x0) * 100), top: Math.max(0, Math.min(a[1], b[1]) / vp.height * 100) });
       });
-      pages.push({ url, on, ratio: vp.height / vp.width, n });
+      pages.push({ url, on, ratio, beside, part: x1 - x0, n });
     }
     c.width = c.height = 0;
     closePdf(doc).catch(() => {});
@@ -9640,10 +9666,12 @@ async function prRun(o) {
     const W = 7.0, H = 9.4;
     let h = o.rep ? `<section class="pr-sheet pr-text">${rpDoc(o.rep, false).html}</section>` : '';
     for (const pg of pages) {
-      const w = o.cm === 'margin' ? Math.min(4.65, H / pg.ratio) : Math.min(W, H / pg.ratio);
+      // (Beside comments, no bigger than the page would be alone. A page
+      // with none is its full size, with nothing beside it.)
+      const alone = Math.min(W, H / (pg.ratio * pg.part)), w = pg.beside ? Math.min(5.2, alone * pg.part) : alone;
       const nums = o.cm === 'no' ? '' : pg.on.filter(m => m.left >= 0).map(m => `<span class="pr-n" style="left:${m.left.toFixed(2)}%;top:${m.top.toFixed(2)}%">${m.n}</span>`).join('');
       const img = `<div class="pr-img" style="width:${w.toFixed(3)}in"><img src="${pg.url}" alt="" style="aspect-ratio:1/${pg.ratio.toFixed(5)}">${nums}</div>`;
-      h += o.cm === 'margin'
+      h += pg.beside
         ? `<section class="pr-sheet pr-page pr-margin" data-label="${esc(label(pg.n))}">${img}<aside class="pr-cms" style="width:${(W - w - 0.12).toFixed(3)}in;height:${(w * pg.ratio).toFixed(3)}in">` +
           pg.on.map(m => `<div class="pr-c" data-top="${m.top.toFixed(2)}"${prEdge(m.color) ? ` style="border-left-color:rgb(${prEdge(m.color).join(',')})"` : ''}><b>${m.n}</b> ${esc(String(m.note).trim())}</div>`).join('') + `</aside></section>`
         : `<section class="pr-sheet pr-page">${img}</section>`;

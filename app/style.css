@@ -4395,10 +4395,12 @@ button.rel-title, a.rel-title { cursor: pointer; }
 .pr-sheet:last-child { break-after: auto; page-break-after: auto; }
 .pr-page { break-inside: avoid; page-break-inside: avoid; }
 .pr-img { position: relative; margin: 0 auto; }
-.pr-img img { display: block; width: 100%; height: auto; box-shadow: 0 0 0 0.5pt #bbb; }
+.pr-img img { display: block; width: 100%; height: auto; }
 .pr-n { position: absolute; transform: translate(-30%, -60%); min-width: 11pt; padding: 0 2pt; border-radius: 3pt; background: #fff3c4; color: #000; border: 0.5pt solid #7a5c00; font: 700 8pt/11pt -apple-system, system-ui, sans-serif; text-align: center; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 .pr-margin { display: flex; gap: 0.12in; align-items: flex-start; }
 .pr-margin .pr-img { margin: 0; flex: none; }
+/* (Its edge, beside comments: inside it, or the next sheet's shows at this one's foot.) */
+.pr-margin .pr-img::after { content: ''; position: absolute; inset: 0; border: 0.5pt solid #ccc; pointer-events: none; }
 .pr-cms { position: relative; flex: none; font: 8.5pt/1.35 -apple-system, system-ui, sans-serif; }
 .pr-cms.tight { font-size: 8pt; line-height: 1.25; }
 .pr-c { position: absolute; left: 0; right: 0; border-left: 2.2pt solid #c99700; padding-left: 5pt; white-space: pre-wrap; overflow-wrap: anywhere; }
