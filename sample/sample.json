@@ -207,35 +207,35 @@
     "file": "reviews/crowding-1.pdf",
     "folder": "Peer reviews",
     "name": "PMR-26-0147.pdf",
-    "size": 93611
+    "size": 92870
    },
    {
     "id": "sample-draft-crowding2-0000000",
     "file": "reviews/crowding-2.pdf",
     "folder": "Peer reviews",
     "name": "PMR-26-0147 revised.pdf",
-    "size": 93494
+    "size": 92937
    },
    {
     "id": "sample-draft-pictures-00000000",
     "file": "reviews/pictures.pdf",
     "folder": "Editorial",
     "name": "PMR-26-0163.pdf",
-    "size": 90540
+    "size": 87973
    },
    {
     "id": "sample-draft-referee1-00000000",
     "file": "reviews/referee-1.pdf",
     "folder": "Editorial",
     "name": "PMR-26-0163 referee 1.pdf",
-    "size": 57884
+    "size": 56145
    },
    {
     "id": "sample-draft-chapter-000000000",
     "file": "reviews/chapter.pdf",
     "folder": "Drafts",
     "name": "Chapter 2 draft.pdf",
-    "size": 90579
+    "size": 89265
    }
   ],
   "groups": [
@@ -248,7 +248,7 @@
    {
     "id": "crowding1",
     "kind": "peer",
-    "title": "Crowding Without Atoms",
+    "title": "Lorem Ipsum Dolor Sit Amet",
     "name": "Perception and Mind Review",
     "ms": "PMR-26-0147",
     "round": "1",
@@ -259,11 +259,11 @@
     "due": -70,
     "decision": "major",
     "addressed": [
-     "The paper moves from “no constituent stands for a part of the shape” to “no constituents” (p. 2). These are different cl"
+     "The key term in the argument is never defined (p. 2). The author should say what it means, and then state the conclusion"
     ],
-    "abstract": "A shape seen in the corner of the eye looks jumbled when other things are near it. The author argues that peripheral vision represents shape by pooled statistics, and so without representing the parts of a shape.",
+    "abstract": "Sed ut perspiciatis, unde omnis iste natus error sit voluptatem accusantium doloremque laudantium. Totam rem aperiam eaque ipsa, quae ab illo inventore veritatis explicabo.",
     "report": {
-     "body": "## Summary\n\nThe paper argues that peripheral vision differs from central vision in format, and not only in resolution. If crowding is the pooling of texture statistics, then a crowded shape is represented without its parts being represented. This is an original and interesting claim, and the paper is a pleasure to read. I don’t think that the argument yet supports the conclusion as it is stated.\n\n## Major comments\n\n1. The paper moves from “no constituent stands for a part of the shape” to “no constituents” (p. 2). These are different claims. Pooled statistics could be composed from responses to orientation and scale, and so be compositional in the sense of Lande (2024), without being composed from shape parts. The author needs to say what a part is, and to state the conclusion in terms of parts.\n2. Crowding is weaker when the neighbours form a group of their own and the target stands apart. That suggests that the periphery has some structure for the pooling to respect. The author should say how the view allows for this.\n\n## Minor comments\n\n1. The abstract says that peripheral vision is not compositional (p. 1). Even if the argument succeeds, it is about shape only.\n2. The paragraph on how a smooth change in size brings about an abrupt change in format (p. 2) is the best in the paper. It could come earlier.",
+     "body": "## Summary\n\nThe paper makes an original claim and defends it clearly. I enjoyed reading it. I don’t think that the argument yet supports the conclusion as it is stated.\n\n## Major comments\n\n1. The key term in the argument is never defined (p. 2). The author should say what it means, and then state the conclusion in the same terms.\n2. There is a second objection that the paper doesn’t consider. The author should say how the view allows for it.\n\n## Minor comments\n\n1. The abstract claims more than the paper argues for (p. 1).\n2. The paragraph that answers the objection (p. 2) is the best in the paper. It could come earlier.",
      "editor": "I would be glad to see this again. The main claim can be saved, but the conclusion needs to be narrower, so I recommend major revisions and not minor ones."
     },
     "fileId": "sample-draft-crowding1-0000000",
@@ -272,7 +272,7 @@
    {
     "id": "crowding2",
     "kind": "peer",
-    "title": "Crowding Without Atoms",
+    "title": "Lorem Ipsum Dolor Sit Amet",
     "name": "Perception and Mind Review",
     "ms": "PMR-26-0147",
     "round": "2",
@@ -280,10 +280,10 @@
     "lineAt": 2,
     "added": 5,
     "due": 9,
-    "notes": "Read against round 1. The definition of a part is new (p. 2), and so is the reply on grouping (p. 3).\n\nStill to check: does the reply on grouping work for the strokes *within* a letter?",
-    "abstract": "A shape seen in the corner of the eye looks jumbled when other things are near it. The author argues that peripheral vision represents shape by pooled statistics, and so without representing the parts of a shape.",
+    "notes": "Read against round 1. The definition is new (p. 2), and so is the reply to the second objection (p. 2).\n\nStill to check: does the *conclusion* use the term as it’s now defined?",
+    "abstract": "Sed ut perspiciatis, unde omnis iste natus error sit voluptatem accusantium doloremque laudantium. Totam rem aperiam eaque ipsa, quae ab illo inventore veritatis explicabo.",
     "report": {
-     "body": "## Summary\n\nThe revised paper is clearer about its main claim, which is now about shape parts and not about compositionality in general. That answers my first comment.\n\n## Major comments\n\n1. “It need not supply a division of any shape into its parts” (p. 3): is that so when the strokes of one letter group with its neighbour’s?\n\n## Minor comments"
+     "body": "## Summary\n\nThe revised paper is clearer about its main claim, and it now defines its key term. That answers my first comment.\n\n## Major comments\n\n1. “Hoc tamen argumentum nihil de partibus ipsis ostendit” (p. 2): does this answer the second objection, or set it aside?\n\n## Minor comments"
     },
     "fileId": "sample-draft-crowding2-0000000",
     "fileName": "PMR-26-0147 revised.pdf"
@@ -291,13 +291,13 @@
    {
     "id": "pictures",
     "kind": "editorial",
-    "title": "Pictures Have Parts, Not Grammar",
+    "title": "Ut Enim ad Minim Veniam",
     "name": "Perception and Mind Review",
     "ms": "PMR-26-0163",
     "round": "1",
     "added": 48,
     "due": 4,
-    "abstract": "It is often said that any part of a picture is itself a picture of part of the scene. The author argues that this is true but explains little: the parts that matter are supplied by perception, and not by a grammar of pictures.",
+    "abstract": "Ut enim ad minima veniam, quis nostrum exercitationem ullam corporis suscipit laboriosam, nisi ut aliquid ex ea commodi consequatur.",
     "referees": [
      {
       "id": "ref1",
@@ -310,11 +310,11 @@
       "id": "ref2",
       "label": "Referee 2",
       "decision": "major",
-      "text": "The question is a good one and the paper is well written. I agree that the parts principle explains very little by itself.\n\nMy main concern is with Section 3. The author says that being to the left of something is not a grammatical relation, but gives no account of what makes a relation grammatical. A defender of picture grammar will say that any systematic way of combining parts will do. Without an answer, the dispute looks verbal.\n\nI would also like to hear more about cases where perception and convention pull apart, such as cutaway drawings.\n\nI recommend major revisions, though I expect that they can be made."
+      "text": "The question is a good one and the paper is well written.\n\nMy main concern is with Section 3. The reply there depends on a distinction that the author states but doesn’t argue for. Someone who rejects the distinction has been given no reason to change their mind.\n\nI would also like to hear more about the cases that the proposal doesn’t cover.\n\nI recommend major revisions, though I expect that they can be made."
      }
     ],
     "report": {
-     "body": "Dear author,\n\nThank you for sending “Pictures Have Parts, Not Grammar” to *Perception and Mind Review*. Two referees have now read it. Both think well of it, and both ask for changes. I would like to invite you to revise it.\n\nThe most important point is Referee 2’s, about Section 3. Please say what would make a way of combining parts a grammatical one. Referee 1’s third comment asks for something similar."
+     "body": "Dear author,\n\nThank you for sending “Ut Enim ad Minim Veniam” to *Perception and Mind Review*. Two referees have now read it. Both think well of it, and both ask for changes. I would like to invite you to revise it.\n\nThe most important point is Referee 2’s, about Section 3. Please give an argument for the distinction that your reply depends on. Referee 1’s third comment asks for something similar."
     },
     "fileId": "sample-draft-pictures-00000000",
     "fileName": "PMR-26-0163.pdf"
@@ -322,16 +322,16 @@
    {
     "id": "chapter",
     "kind": "student",
-    "title": "Chapter 2: What Would It Take for a Network to See Shape?",
+    "title": "Chapter 2: Duis Aute Irure Dolor",
     "name": "Maya",
     "added": 6,
     "due": 1,
     "groups": [
      "grads"
     ],
-    "notes": "For our next meeting: ask which networks Chapter 3 will be about.",
+    "notes": "For our next meeting: ask how Chapter 3 will follow on from this.",
     "report": {
-     "body": "## Overall\n\nThis is a real step forward. The chapter has one clear idea, that global shape is a matter of how parts are arranged, and the three abilities (p. 2) set it out well. The main thing to do now is to match the strength of your claims to the evidence.\n\n## Main comments\n\n1. “This proves that neural networks cannot represent shape” (p. 1) goes further than Baker et al. do. They tested some networks, trained in one way. Your last paragraph asks whether other networks could do better, so you need to leave room for that here.\n2. Give an example of each of the three abilities (p. 2). The mug and the bucket could do for all of them.\n\n## Smaller points\n\n1. Say what you mean by “global shape” in the introduction, and not only in Section 3."
+     "body": "## Overall\n\nThis is a real step forward. The chapter has one clear idea, and the three kinds you distinguish (p. 2) set it out well. The main thing to do now is to match the strength of your claims to the evidence.\n\n## Main comments\n\n1. “Hoc sine ulla dubitatione semper et ubique verum est” (p. 1) goes further than your evidence does. Say what the evidence shows, and what it leaves open.\n2. Give an example of each of the three kinds (p. 2).\n\n## Smaller points\n\n1. Say what your key term means in the introduction, and not only in Section 3."
     },
     "fileId": "sample-draft-chapter-000000000",
     "fileName": "Chapter 2 draft.pdf"
