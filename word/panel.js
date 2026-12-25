@@ -59,7 +59,7 @@
     async putIn(store, k, v) { try { const db = await this.open(); db.transaction(store, 'readwrite').objectStore(store).put(v, k); } catch (e) { /* kept in memory only */ } },
     async get() { try { const db = await this.open(); return await new Promise(ok => { const q = db.transaction('lib').objectStore('lib').get('current'); q.onsuccess = () => ok(q.result || null); q.onerror = () => ok(null); }); } catch (e) { return null; } },
     async put(v) { try { const db = await this.open(); db.transaction('lib', 'readwrite').objectStore('lib').put(v, 'current'); } catch (e) { /* kept in memory only */ } },
-    async clear() { try { const db = await this.open(); db.transaction('lib', 'readwrite').objectStore('lib').delete('current'); } catch (e) { /* none */ } },
+    async clear() { try { const db = await this.open(); const t = db.transaction(['lib', 'marks'], 'readwrite'); t.objectStore('lib').clear(); t.objectStore('marks').clear(); } catch (e) { /* none */ } },
   };
 
   /* ---- signing in (Google's own sign-in, from the panel) */
@@ -1003,7 +1003,8 @@
   // The Cite tab shows it at the top with the works it could be (engine.js
   // findTyped and matchTyped, as Link citations does); Link makes it a
   // Linden citation. Not in the library: Add to Linden. Text that isn't
-  // a citation: searched for, to cite a work in its place.
+  // a citation: searched for in the library, to cite a work in its place
+  // (online only if Search online is pressed: selecting sends nothing).
   const SEL = { card: null };
   function noticeSelection(w) {
     if (S.editing || S.chosen.length || !S.entries.length) { hideSelCard(); return; }
@@ -1038,7 +1039,6 @@
       const text = w.text.trim();
       if (SEL.card && SEL.card.kind === 'text' && SEL.card.text === text) return;
       SEL.card = { kind: 'text', text, hits: byRelevance(matches(text), text).slice(0, 5), before: w.para.slice(0, s0) };
-      if (!SEL.card.hits.length) findOnline(text, () => { if (SEL.card && SEL.card.kind === 'text' && SEL.card.text === ONLINE.q) paintSelCard(); });
     } else { hideSelCard(); return; }
     paintSelCard();
   }
@@ -1092,8 +1092,8 @@
           (D && D.after ? '<button type="button" class="lk" data-k="' + esc(e.k) + '" data-how="' + other + '" title="' + (other === 'replace' ? 'The words replaced by its citation' : 'Its citation after the words, which stay') + '">' + (other === 'replace' ? 'Replace' : 'Cite after it') + '</button>' : '') + '</div>';
       };
       body = c.hits.length ? '<p class="note">Not a citation. In your library:</p>' + c.hits.map(row).join('')
-        : '<p class="note">Not a citation, and not in your library.</p>' + (ONLINE.q === c.text ? onlineHtml() : '');
-      body += '<div class="alt"><button type="button" class="go" data-addtext>' + (c.hits.length ? 'Add to Linden\u2026' : 'More in Linden\u2026') + '</button></div>';
+        : '<p class="note">Not a citation, and not in your library.</p>';
+      body += onlineHtml(c.text, '<button type="button" class="go" data-addtext>' + (c.hits.length ? 'Add to Linden\u2026' : 'More in Linden\u2026') + '</button>', c.hits.length);
     }
     $('selLabel').textContent = label;
     $('selText').textContent = shown;
@@ -1134,6 +1134,7 @@
     if (b.id === 'selX') { hideSelCard(); return; }
     if (b.hasAttribute('data-linkall')) { linkSelected(); return; }
     if (b.hasAttribute('data-addtext')) { addInLibLande(c.text); return; }
+    if (b.hasAttribute('data-goonline')) { findOnline(c.text); return; }
     if (b.dataset.online != null) { addOnline(+b.dataset.online, c.text, b); return; }
     if (b.hasAttribute('data-editlib')) { openLibLande('#open=' + encodeURIComponent(c.e.k) + '&view=edit'); return; }
     if (b.hasAttribute('data-undoadd')) { undoAdd(b); return; }
@@ -1747,30 +1748,38 @@
   function alertNotes(msg) { const p = document.createElement('div'); p.className = 'err'; p.textContent = msg; $('nWork').prepend(p); }
 
   /* ---- works found online, to add to the library and cite */
-  // What's selected or typed that nothing in the library matches: looked
-  // for as Linden's Add looks (Crossref, OpenAlex and Open Library:
-  // app/titlesearch.js), the best three not in the library shown, each to
-  // add to the .bib (edits.js, with its checks and a backup copy first)
-  // and cite in one go.
-  const ONLINE = { q: '', list: null, failed: false, t: 0, seq: 0, adding: false };
-  // paint: shows the answer, when it comes, where it was asked for.
-  function findOnline(q, paint) {
+  // What's selected or typed, looked for online when Search online is
+  // pressed, and only then (what's in a document is the writer's; the
+  // privacy page says so), as Linden's Add looks (Crossref, OpenAlex and
+  // Open Library: app/titlesearch.js): the best three not in the library
+  // shown, each to add to the .bib (edits.js, with its checks and a backup
+  // copy first) and cite in one go.
+  const ONLINE = { q: '', list: null, failed: false, seq: 0, adding: false };
+  async function findOnline(q) {
     q = q.trim();
-    if (ONLINE.q === q) return;
-    clearTimeout(ONLINE.t);
+    if (ONLINE.q === q && !ONLINE.failed) return;
     const seq = ++ONLINE.seq;
     Object.assign(ONLINE, { q, list: null, failed: false });
-    if (!tsIsQuery(q) || !navigator.onLine) { Object.assign(ONLINE, { list: [], failed: !navigator.onLine }); paint(); return; }
-    // (Asked once typing pauses.)
-    ONLINE.t = setTimeout(async () => {
-      let r;
-      try { r = await tsFind(q); } catch (e) { r = { list: [], failed: TS_SOURCES.map(x => x[0]) }; }
-      if (seq !== ONLINE.seq) return;
-      ONLINE.list = r.list.filter(c => !c.have).slice(0, 3);
-      ONLINE.failed = !r.list.length && r.failed.length === TS_SOURCES.length;
-      paint();
-    }, 600);
-    paint();
+    if (!navigator.onLine) Object.assign(ONLINE, { list: [], failed: true });
+    paintOnline();
+    if (ONLINE.list) return;
+    let r;
+    try { r = await tsFind(q); } catch (e) { r = { list: [], failed: TS_SOURCES.map(x => x[0]) }; }
+    if (seq !== ONLINE.seq) return;
+    ONLINE.list = r.list.filter(c => !c.have).slice(0, 3);
+    ONLINE.failed = !r.list.length && r.failed.length === TS_SOURCES.length;
+    paintOnline();
+  }
+  // Shown where it was asked for, if that's still there: the selection's
+  // card, or the search. (The button pressed goes as it's painted: the
+  // keyboard's place moves to what came in its stead.)
+  function paintOnline() {
+    const at = document.activeElement, lost = !at || at === document.body || at.hasAttribute('data-goonline');
+    let el = null;
+    if (SEL.card && SEL.card.kind === 'text' && SEL.card.text === ONLINE.q) { paintSelCard(); el = $('selBody'); }
+    if ($('q').value.trim() === ONLINE.q && !S.results.length) { paintResults(); el = el || $('res'); }
+    const b = lost && el && el.querySelector('[data-online], [data-goonline]');
+    if (b) b.focus({ preventScroll: true });
   }
   // ("Kuhn, T. S. & Hacking, I. . 2012 . Chicago", as metaOf has a work.)
   function onlineMeta(c) {
@@ -1779,9 +1788,17 @@
     const who = !ps.length ? '' : ps.length === 1 ? ini(ps[0]) : ps.length === 2 ? ini(ps[0]) + ' & ' + ini(ps[1]) : ini(ps[0]) + ' et al.';
     return [who + (who && c.eds ? (ps.length > 1 ? ' (Eds.)' : ' (Ed.)') : ''), c.year, c.venue && c.venue !== c.title ? c.venue : ''].filter(Boolean).join(' · ');
   }
-  function onlineHtml() {
-    if (!ONLINE.list) return '<p class="note busy">Searching online</p>';
-    if (!ONLINE.list.length) return '<p class="note">' + (ONLINE.failed ? 'Couldn’t search online just now.' : 'Nothing found online either. Try fewer words, or an author’s name.') + '</p>';
+  // What's below a selection or a search: the button, or what it found;
+  // then more, the card's own button. some: the library had matches.
+  function onlineHtml(text, more, some) {
+    text = text.trim();
+    const row = go => '<div class="alt">' + (go && tsIsQuery(text) ? '<button type="button" class="' + (some ? 'go' : 'primary') + '" data-goonline title="Looks these words up in Crossref, OpenAlex and Open Library">Search online</button>' : '') + more + '</div>';
+    if (ONLINE.q !== text) return row(true) + (some || !tsIsQuery(text) ? '' : '<p class="note">Looks these words up in Crossref, OpenAlex and Open Library.</p>');
+    return onlineFound(some) + row(ONLINE.failed);
+  }
+  function onlineFound(some) {
+    if (!ONLINE.list) return '<p class="note busy" role="status">Searching online</p>';
+    if (!ONLINE.list.length) return '<p class="note" role="status">' + (ONLINE.failed ? 'Couldn’t search online just now.' : some ? 'Nothing else found online.' : 'Nothing found online either. Try fewer words, or an author’s name.') + '</p>';
     return '<p class="note">Found online:</p>' + ONLINE.list.map((c, i) => '<div class="cand"><div class="tx"><div class="t">' + esc(c.title) + '</div>' +
       '<div class="m"><span class="kind">' + esc(c.review ? 'Book review' : TS_KINDS[c.type] || 'Other') + '</span>' + esc(onlineMeta(c)) + '</div></div>' +
       '<button type="button" class="lk" data-online="' + i + '">Add and cite</button></div>').join('');
@@ -1906,8 +1923,6 @@
     paintLists();
     $('sort').value = S.sort[sortKey()];
     paintResults();
-    // (Nothing in the library: what's found online, under it.)
-    if (text && !S.results.length && !S.more) findOnline(text, () => { if ($('q').value.trim() === ONLINE.q && !S.results.length) paintResults(); });
     if (!$('pNotes').hidden) { if (NOTE.open) closeNotes(); else paintNotesList(); }
   }
   function metaOf(e) {
@@ -1922,8 +1937,8 @@
     const text = $('q').value.trim();
     let html = '';
     if (!S.results.length) {
-      html = text && !S.more ? '<div class="empty">No matches in your library.</div><div class="sbd online">' + (ONLINE.q === text ? onlineHtml() : '') +
-          '<div class="alt"><button type="button" class="go" id="addLib">More in Linden\u2026</button></div></div>'
+      html = text && !S.more ? '<div class="empty">No matches in your library.</div><div class="sbd online">' +
+          onlineHtml(text, '<button type="button" class="go" id="addLib">More in Linden\u2026</button>') + '</div>'
         : !text && S.list === 'doc' ? '<div class="empty">Nothing cited yet.</div>' : '';
     }
     // (A long list a hundred at a time, more as it's scrolled.)
@@ -1941,6 +1956,8 @@
     if (kb) kb.scrollIntoView({ block: 'nearest' });
     const add = $('addLib');
     if (add) add.addEventListener('click', () => addInLibLande($('q').value));
+    const go = $('res').querySelector('[data-goonline]');
+    if (go) go.addEventListener('click', () => findOnline($('q').value));
     $('res').querySelectorAll('[data-online]').forEach(b => b.addEventListener('click', () => addOnline(+b.dataset.online, '', b)));
   }
   function chooseList(which) {
@@ -2476,7 +2493,7 @@
       if (dbx.access) { try { await fetch(DBX_API + 'auth/token/revoke', { method: 'POST', headers: { Authorization: 'Bearer ' + dbx.access } }); } catch (e) { /* gone anyway */ } }
       ['access', 'exp', 'refresh', 'root'].forEach(k => { dbx[k] = null; store.set('dbx.' + k, null); });
       provider = null; store.set('provider', null);
-      token = null; store.set('token', null); store.set('email', null); store.set('libStamp', null);
+      token = null; store.set('token', null); store.set('email', null); store.set('libStamp', null); store.set('added', null);
       // (Whoever signs in next chooses full or limited access again.)
       access = null; store.set('access', null);
       await idb.clear();

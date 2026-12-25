@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, commentsview, abstract, tour, tryit, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/tryit.js'] = '2026-12-23.02';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/tryit.js'] = '2026-12-25.03';
 /* ------------------------------------------------------------ trying it out */
 // With a sample library, in this page's memory (docs/try-it-plan.md): one
 // bar under the toolbar in the library, the reader and Reviews, always
