@@ -30,8 +30,8 @@ if (/[?&]host=gdocs\b/.test(location.search)) document.documentElement.classList
   .acct { margin-left: auto; width: 26px; height: 26px; border-radius: 50%; border: none; background: var(--soft); color: var(--accent); font-weight: 600; font-size: 12px; cursor: pointer; }
   .pill:not([hidden]) + .hbtn, .hbtn + .acct { margin-left: 4px; }
   .menu { position: absolute; right: 10px; top: 42px; min-width: 210px; background: var(--bg); border: 1px solid var(--line); border-radius: 9px; box-shadow: 0 8px 24px #0004; padding: 6px 0; z-index: 5; }
-  .menu button { display: block; width: 100%; text-align: left; background: none; border: none; padding: 6px 12px; cursor: pointer; }
-  .menu button:hover { background: var(--row); }
+  .menu button, .menu a { display: block; box-sizing: border-box; color: inherit; text-decoration: none; width: 100%; text-align: left; background: none; border: none; padding: 6px 12px; cursor: pointer; }
+  .menu button:hover, .menu a:hover { background: var(--row); }
   .menu .who { color: var(--muted); font-size: 12px; border-bottom: 1px solid var(--line); padding: 2px 12px 8px; margin-bottom: 4px; }
   .tabs { display: flex; gap: 4px; padding: 8px 12px 0; border-bottom: 1px solid var(--line); flex: none; }
   .tabs button { background: none; border: none; padding: 6px 10px; color: var(--muted); cursor: pointer; border-bottom: 2px solid transparent; }
@@ -227,12 +227,13 @@ if (/[?&]host=gdocs\b/.test(location.search)) document.documentElement.classList
     <div class="who" id="menuKeys" hidden></div>
     <button type="button" role="menuitem" id="mReload">Reload library</button>
     <button type="button" role="menuitem" id="mOpen">Open Linden</button>
+    <a href="https://www.kevinlande.com/linden/privacy.html" target="_blank" rel="noopener" role="menuitem" data-privacy>Privacy Policy</a>
     <button type="button" role="menuitem" id="mOut">Sign out</button>
   </div>
 </header>
 
 <div class="view" id="vSignin" hidden>
-  <div class="body"><div class="empty"><span id="signinLead">Sign in to Google to use your library.</span><br><span id="signinWhere" hidden><button class="btn primary" data-where="google" type="button">Google Drive</button> <button class="btn" data-where="dropbox" type="button">Dropbox</button></span><button class="btn primary" id="signin" type="button">Sign in</button><span id="signinPick" hidden><br>With the access you chose in Linden:<br><button class="btn primary" data-access="limited" type="button">Limited access</button> <button class="btn" data-access="full" type="button">Full access</button></span><div class="note" id="signinNote" style="margin-top:10px"></div></div></div>
+  <div class="body"><div class="empty"><span id="signinLead">Sign in to Google to use your library.</span><br><span id="signinWhere" hidden><button class="btn primary" data-where="google" type="button">Google Drive</button> <button class="btn" data-where="dropbox" type="button">Dropbox</button></span><button class="btn primary" id="signin" type="button">Sign in</button><span id="signinPick" hidden><br>With the access you chose in Linden:<br><button class="btn primary" data-access="limited" type="button">Limited access</button> <button class="btn" data-access="full" type="button">Full access</button></span><div class="note" id="signinNote" style="margin-top:10px"></div><div class="note" style="margin-top:10px"><a href="https://www.kevinlande.com/linden/privacy.html" target="_blank" rel="noopener" data-privacy>Privacy Policy</a></div></div></div>
 </div>
 
 <div class="view" id="vMain" hidden>
@@ -350,11 +351,11 @@ const NP_OA = 'https://api.openalex.org';
 const npFetch = (u, o) => fetch(u, o);
 const npDoi = d => String(d || '').trim().replace(/^https?:\/\/(dx\.)?doi\.org\//i, '').replace(/^doi:\s*/i, '').toLowerCase();
 </script>
-<script src="../app/apa.js?v=2026-12-25.03"></script>
-<script src="../app/csl.js?v=2026-12-25.03"></script>
-<script src="../app/marks.js?v=2026-12-25.03"></script>
-<script src="../app/titlesearch.js?v=2026-12-25.03"></script>
-<script src="../app/typed.js?v=2026-12-25.03"></script>
-<script src="../lookup.js?v=2026-12-25.03"></script>
-<script src="engine.js?v=2026-12-25.03"></script>
-<script src="panel.js?v=2026-12-25.03"></script>
+<script src="../app/apa.js?v=2026-12-26.01"></script>
+<script src="../app/csl.js?v=2026-12-26.01"></script>
+<script src="../app/marks.js?v=2026-12-26.01"></script>
+<script src="../app/titlesearch.js?v=2026-12-26.01"></script>
+<script src="../app/typed.js?v=2026-12-26.01"></script>
+<script src="../lookup.js?v=2026-12-26.01"></script>
+<script src="engine.js?v=2026-12-26.01"></script>
+<script src="panel.js?v=2026-12-26.01"></script>

@@ -2486,6 +2486,11 @@
       b.classList.remove('busy');
     });
     $('mOpen').addEventListener('click', () => { $('menu').hidden = true; openLibLande(); });
+    // (The Privacy Policy, in the browser: Word's own way there, as Open Linden.)
+    document.querySelectorAll('[data-privacy]').forEach(a => a.addEventListener('click', ev => {
+      try { Office.context.ui.openBrowserWindow(a.href); ev.preventDefault(); } catch (e) { /* the link itself */ }
+      $('menu').hidden = true; $('acct').setAttribute('aria-expanded', 'false');
+    }));
     $('mOut').addEventListener('click', async () => {
       $('menu').hidden = true;
       try { if (token && window.google && google.accounts) google.accounts.oauth2.revoke(token.value, () => {}); } catch (e) { /* gone anyway */ }
