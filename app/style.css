@@ -4778,7 +4778,13 @@ button.rel-title, a.rel-title { cursor: pointer; }
 /* Your own citation style (ownstyle.js): the kinds of work, the parts of
    one in a line, and the list as it will look. */
 /* (Opened from Settings, and over it.) */
-#sheet.os-mode { z-index: 66; }
+#sheet.os-mode, #sheet.news-mode { z-index: 66; }
+/* What's new, once after an update: over the library, a paper or Settings. */
+#sheet.news-mode .setup-card { width: min(560px, 100%); }
+.news-list { list-style: none; margin: 4px 0 0; padding: 0; }
+.news-list li { display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: 12px; padding: 10px 0; font-size: 14px; line-height: 1.45; }
+.news-list b { display: block; } .news-list div span { color: var(--muted); }
+.news-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; margin: 8px 0 0; padding-top: 12px; border-top: 1px solid var(--line); color: var(--muted); font-size: 12.5px; }
 #sheet.os-mode .setup-card { width: min(1080px, 100%); }
 .os-set { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; padding: 4px 0 12px; }
 .os-set label { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--muted); font: 13.5px var(--ui); }

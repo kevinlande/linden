@@ -5,7 +5,7 @@
 // changes nothing in anyone's Zotero. Settings' Zotero section, stage 4,
 // is at the end of this file.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/zotero.js'] = '2026-12-28.10';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/zotero.js'] = '2026-12-28.11';
 const LLZotero = (() => {
   /* ---- LaTeX -> Unicode, as the Python's clean() */
   // (Not Build.gs's latexToUnicode_: Zotero gets <i> and <b> in titles,
@@ -1477,7 +1477,7 @@ function zotRender(shown) {
   $('#zotUser').textContent = (st.user && st.user.name) || 'Zotero';
   $('#zotKeyWhere').textContent = zotWhere();
   $('#zotLibRow').hidden = st.thisLibrary !== false;
-  $('#zotLib').textContent = (st.bibName || 'another library') + ' (not the one open: open it to sync)';
+  $('#zotLib').textContent = (st.bibName || 'another library') + ' (open it to sync)';
   const last = st.record && st.record.last;
   const off = isOffline();
   let line = '';
@@ -1501,7 +1501,7 @@ function zotRender(shown) {
   $('#zotPdfRow').hidden = !st.pdfs && ($('#zotTwoRow').hidden || dbxKind() === 'dropbox');
   $('#zotPdf').checked = !!st.pdfs;
   $('#zotPdf').disabled = off || ZUI.busy || !!st.was;
-  $('#zotHowHint').textContent = st.auto ? 'Edits, new works and deletions are made in your library as they come. Review shows them, to put any back. What\u2019s changed in both places waits for you.' : 'You see each change before it goes into your .bib.';
+  $('#zotHowHint').textContent = st.auto ? 'They\u2019re made straight away, and you can put any back. If a work changed in both, you choose.' : 'You approve each one before it\u2019s made.';
   const n = st.two ? zotWaitN(st) : 0;
   if (ZUI.st === st && st.connected) zotWaitSet(n);
   const made = zotMadeN();

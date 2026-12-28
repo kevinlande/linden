@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, ownstyle, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, commentsview, abstract, pdfmatch, tour, tryit, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/tour.js'] = '2026-12-28.10';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/tour.js'] = '2026-12-28.11';
 /* -------------------------------------------------------------- features */
 // What Linden does, by area: each feature, what it's for, where to find
 // it, its icon (see featIcon), and other words it's found by (as "tag"
@@ -135,6 +135,53 @@ function featIcon(spec) {
   c.setAttribute('class', 'i');
   return c.outerHTML;
 }
+/* ------------------------------------------------------------- what's new */
+// The main changes, listed once on each device, the first time Linden opens
+// after an update that has them (and from Settings, beside Version).
+// Rewritten for each promotion to the public site, never for a beta alone:
+// a new id, and seven items at most, a sentence or two each.
+const NEWS = { id: '2026-12-28', items: [
+  ['A new markup toolbar', 'Drag it by its grip to any edge of the page, or into the top bar. Hold a tool and slide to change its colour.', 'ICON:pencil'],
+  ['Cleaner highlights and quotations', 'A highlight over a page break leaves out page numbers and running heads, and quotations no longer miss letters.', 'path:M5 19h14M8 15l-1-3 8-8 4 4-8 8z'],
+  ['Add several PDFs at once', 'Each is attached to its publication, or added as a new one. It\u2019s in the arrow beside +.', 'path:M8 3.5h7l4 4V17H8zM15 3.5v4h4M5 7v13.5h11'],
+  ['Chapters from a book\u2019s PDF', 'Attach takes a chapter\u2019s pages from its book. Read in book opens the book at that chapter.', 'path:M12 6c-2-1.6-5-2-8-1.5v13c3-.5 6 0 8 1.5 2-1.5 5-2 8-1.5v-13c-3-.5-6-.1-8 1.5zM12 6v13'],
+  ['Drafts into your library', 'Add a student\u2019s or colleague\u2019s draft from Reviews as an unpublished work, with your marks and notes.', 'path:M4 13l2.5-7.5h11L20 13v6H4zM12 4v8M9 9.5l3 3 3-3'],
+  ['Your own citation style', 'Start from APA, Chicago, MLA, Harvard or IEEE and rearrange its parts, in Settings \u203a Citing.', 'path:M5 7h14M5 12h9M5 17h11'],
+  ['Better with the Apple Pencil', 'Scratch out words in your notes to delete them.', 'path:M5 19c2-6 3-9 5-9s0 7 2 7 2-9 4-9 1 5 3 5'],
+] };
+function openNews() {
+  store.set('newsSeen', NEWS.id);
+  sheet = { mode: 'help', news: true };
+  showSheet('<div class="sheet-head"><h2>What\u2019s new in Linden</h2><button type="submit" class="btn primary">Done</button></div><ul class="news-list">' +
+    NEWS.items.map(([name, what, icon]) => `<li><span class="feat-ic" aria-hidden="true">${featIcon(icon)}</span><div><b>${esc(name)}</b><span>${esc(what)}</span></div></li>`).join('') +
+    '</ul><p class="news-foot"><span>You can find this list again in Settings.</span><button type="button" class="linkish" data-news-all>All features</button></p>', 'Done');
+  $('#sheet').classList.add('head-mode', 'news-mode');
+  $('#sheetBody .sheet-head .btn').focus({ preventScroll: true });
+}
+// (used: Linden was here before, on this device. If not, there's no "new" to
+// tell, and the tour's offered instead.)
+function newsSoon(used) {
+  if (window.LIBLANDE_TRY || store.get('newsSeen', '') === NEWS.id) return;
+  if (!used) { store.set('newsSeen', NEWS.id); return; }
+  // (Once nothing else is in the way, and never while something's typed.)
+  const clear = () => {
+    const a = document.activeElement;
+    return !document.hidden && $('#loading').hidden && !sheet && $('#setup').hidden && !window.LIBLANDE_UPDATE && !window.LIBLANDE_UPDATING &&
+      !document.querySelector('dialog[open], .access-wrap, .tour:not([hidden])') && !(a && (a.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)));
+  };
+  const when = setInterval(() => {
+    if (store.get('newsSeen', '') === NEWS.id) { clearInterval(when); return; }
+    if (clear()) { clearInterval(when); openNews(); }
+  }, 700);
+}
+// (Escape closes it alone, not Settings or a paper under it.)
+window.addEventListener('keydown', ev => {
+  if (ev.key === 'Escape' && sheet && sheet.news) { ev.preventDefault(); ev.stopImmediatePropagation(); closeSheet(); }
+}, true);
+$('#sheetBody').addEventListener('click', ev => {
+  if (sheet && sheet.news && ev.target.closest('[data-news-all]')) { closeSheet(); $('#setup').hidden = true; openFeatures(); }
+});
+$('#newsBtn').addEventListener('click', openNews);
 function openFeatures() {
   sheet = { mode: 'help', features: true };
   const n = FEATURES.reduce((k, a) => k + a.items.length, 0);

@@ -2,7 +2,7 @@
 // (One of the app's scripts, which share one scope, loaded in order by
 // index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, ownstyle, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, commentsview, abstract, pdfmatch, tour, tryit, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/editing.js'] = '2026-12-28.10';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/editing.js'] = '2026-12-28.11';
 /* ------------------------------------------------------------ add and edit */
 const TYPE_FIELDS = {
   article: ['journal', 'volume', 'number', 'pages'],
@@ -308,7 +308,7 @@ function showSheet(html, saveLabel) {
   sheetBusy(false);
   // (On an iPad or computer, a panel over the library; a phone's fills the
   // screen.)
-  $('#sheet').classList.remove('head-mode', 'compact', 'join-sheet', 'pr-sheet-mode', 'os-mode');
+  $('#sheet').classList.remove('head-mode', 'compact', 'join-sheet', 'pr-sheet-mode', 'os-mode', 'news-mode');
   $('#sheet').classList.add('pop');
   sheetBodyHTML(html);
   $('#sheetSave').textContent = saveLabel;

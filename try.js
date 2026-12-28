@@ -274,7 +274,7 @@
   }
   let stocked = null;
   const ready = () => stocked || (stocked = (async () => {
-    const r = await realFetch('sample/sample.json?v=2026-12-28.10');
+    const r = await realFetch('sample/sample.json?v=2026-12-28.11');
     if (!r.ok) throw new DriveError(503, 'The sample library couldn\u2019t be loaded (' + r.status + ').');
     stock(await r.json());
   })().catch(e => { stocked = null; throw e instanceof DriveError ? e : new DriveError(503, 'The sample library couldn\u2019t be loaded: ' + e.message); }));
