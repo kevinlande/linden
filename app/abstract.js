@@ -1,8 +1,8 @@
 ﻿// Linden: a publication's abstract, found in its PDF or online, to check and save.
 // (One of the app's scripts, which share one scope, loaded in order by
-// index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, commentsview, abstract, tour, tryit, start.)
+// index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, ownstyle, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, commentsview, abstract, pdfmatch, tour, tryit, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/abstract.js'] = '2026-12-26.01';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/abstract.js'] = '2026-12-28.10';
 /* ------------------------------------------------------------ its abstract, in the PDF */
 // A paper's abstract as printed, from the words of its first pages
 // (pages: PDF.js's text items, and each page's width and height): under
@@ -13,12 +13,33 @@ const ABS_END = /^(?:key ?-?words?|key ?-?words? and phrases|index terms|subject
 const ABS_NOT = /^(?:\d+|page \d+.*|vol\..*|[ivxlc]+)$/i;
 // (What else is set apart near a title: where they work, thanks, how to cite.)
 const ABS_BLOCK_NOT = /\b(?:university of|department of|school of|to cite this|to link to this|correspond(?:ence|ing)|supported by|copyright|all rights reserved|grateful to|thanks? to|isbn|downloaded|terms (?:and|&) conditions|this article was|published by|reprinted|indebted to|themed issue|available online|significance statement|research was (?:conducted|supported|funded)|address(?:es)? \d|key laboratory)\b/i;
+// A manuscript's line numbers, down its margin: numbers in one column that
+// go up by the same step each time. Left out.
+function absNumbers(items) {
+  const cols = new Map(), out = new Set();
+  for (const it of items) {
+    if (!it.transform || !/^\s*\d{1,4}\s*$/.test(it.str || '')) continue;
+    // (Lined up at their right, or their left.)
+    [Math.round((it.transform[4] + (it.width || 0)) / 3), 'l' + Math.round(it.transform[4] / 3)].forEach(k => { if (!cols.has(k)) cols.set(k, []); cols.get(k).push(it); });
+  }
+  // (Three do if they stand clear of the text, at its left: each fifth line
+  // numbered, say.)
+  const left = cols.size ? Math.min(...items.filter(it => it.transform && (it.str || '').trim() && !/^\s*\d{1,4}\s*$/.test(it.str) && Math.abs(it.transform[1]) < 0.01).map(it => it.transform[4])) : 0;
+  for (const l of cols.values()) {
+    if (l.length < (l.every(it => it.transform[4] + (it.width || 0) < left) ? 3 : 5)) continue;
+    l.sort((a, b) => b.transform[5] - a.transform[5]);
+    const steps = l.slice(1).map((it, i) => +it.str - +l[i].str), step = steps.slice().sort((a, b) => a - b)[steps.length >> 1];
+    if (step > 0 && steps.filter(s => s === step).length >= steps.length * 0.8) l.forEach(it => out.add(it));
+  }
+  return out;
+}
 // Lines, in the order they're read: letters on one baseline, left to right.
 function absLines(items, page) {
+  const nums = absNumbers(items);
   const lines = [];
   let l = null;
   for (const it of items) {
-    if (typeof it.str !== 'string' || !it.transform) continue;
+    if (typeof it.str !== 'string' || !it.transform || nums.has(it)) continue;
     const [a, b, , d, x, y] = it.transform;
     // (Not text set sideways, as "Downloaded from" down the side.)
     if (Math.abs(b) > Math.abs(a) + 0.01) continue;

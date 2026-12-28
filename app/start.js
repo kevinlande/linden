@@ -1,8 +1,8 @@
 ﻿// Linden: messages, navigation, and starting up.
 // (One of the app's scripts, which share one scope, loaded in order by
-// index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, commentsview, abstract, tour, tryit, start.)
+// index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, ownstyle, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, commentsview, abstract, pdfmatch, tour, tryit, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/start.js'] = '2026-12-26.01';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/start.js'] = '2026-12-28.10';
 // On GitHub Pages, every part of the app must be from the same version: a
 // part kept from an older one (the offline copy, served when the network
 // was slow) lacks what this page needs. Then the kept copies go, and the
@@ -42,13 +42,14 @@ const OPENED_AT = Date.now();
 function updateNow() {
   const w = window.LIBLANDE_UPDATE;
   if (!w) return;
+  loadAgain();
   window.LIBLANDE_UPDATING = true;
   try { w.postMessage({ type: 'skipWaiting' }); } catch (e) { location.reload(); }
 }
 const updateSafe = () => !sheet && !(window.V && V.doc && (V.dirty || V.bmDirty || V.drawing)) && !(window.NOTES && NOTES.pop) && !(typeof RN !== 'undefined' && RN.ed && RN.ed.contains(document.activeElement));
 function updateOffer() {
   if (Date.now() - OPENED_AT < 20000 && updateSafe()) { updateNow(); return; }
-  setTimeout(() => toast('A new version of Linden is ready.', 15000, { label: 'Reload', run: updateWhenSaved }), 1500);
+  setTimeout(() => toast('A new version of Linden is ready.', 120000, { label: 'Reload', run: updateWhenSaved }), 1500);
 }
 // (The open paper saved first; switched only once nothing's left unsaved.)
 async function updateWhenSaved() {
@@ -61,7 +62,7 @@ window.addEventListener('liblande-update', updateOffer);
 if (window.LIBLANDE_UPDATE) setTimeout(updateOffer, 0);
 // Another window switched to the new version: this one's parts in memory
 // are the old ones, so it's offered a reload too.
-window.addEventListener('liblande-switched', () => setTimeout(() => toast('Linden was updated in another window.', 30000, { label: 'Reload', run: () => { if (window.V && V.doc && (V.dirty || V.bmDirty)) saveNow().finally(() => location.reload()); else location.reload(); } }), 500));
+window.addEventListener('liblande-switched', () => setTimeout(() => toast('Linden was updated in another window.', 30000, { label: 'Reload', run: () => { if (window.V && V.doc && (V.dirty || V.bmDirty)) saveNow().finally(() => { loadAgain(); location.reload(); }); else { loadAgain(); location.reload(); } } }), 500));
 /* ------------------------------------------------------------ clipboard + toast */
 let toastTimer;
 // action: {label, run}, a button in the message (such as Undo).
@@ -121,9 +122,20 @@ function toast(msg, ms = 1800, action, busy, kind) {
   t.toastAt = Date.now();
   if (ms) toastTimer = setTimeout(toastHide, ms);
   placeToast();
-  clearInterval(placeToast.t);
-  placeToast.t = setInterval(() => { if (t.classList.contains('show')) placeToast(); else clearInterval(placeToast.t); }, 400);
+  toastFollow();
 }
+// (Kept clear of what's under it for a few seconds after it's shown, and
+// after anything's pressed, typed or resized, which is when things move.)
+function toastFollow() {
+  const t = $('#toast');
+  placeToast.till = Date.now() + 5000;
+  if (placeToast.t) return;
+  placeToast.t = setInterval(() => {
+    if (t.classList.contains('show') && Date.now() < placeToast.till) placeToast();
+    else { clearInterval(placeToast.t); placeToast.t = 0; }
+  }, 400);
+}
+['pointerdown', 'pointerup', 'keydown', 'resize'].forEach(n => window.addEventListener(n, () => { if ($('#toast').classList.contains('show')) toastFollow(); }, { capture: true, passive: true }));
 // (Pointed at, it waits: the time left kept, and started again after.)
 $('#toast').addEventListener('pointerdown', () => { $('#toast').pressedAt = Date.now(); }, true);
 $('#toast').addEventListener('pointerenter', ev => {
@@ -241,6 +253,34 @@ function driveFolderName() {
 }
 DRIVE_DIR.name = store.get('driveName', DRIVE_DIR.name);
 if (window.LIBLANDE_PAGES) setTimeout(driveFolderName, 8000);
+
+/* ------------------------------------------------------------ a small .bib */
+// Settings > Library: the .bib without the bookmarks a Mac app (BibDesk)
+// keeps with each link to a PDF (slimBib_ in Build.gs). DATA.bm: how much
+// they take up in it now.
+const smallMB = n => (n / 1e6).toFixed(1) + ' MB';
+const smallSays = on => 'Saves faster. Your .bib leaves out the bookmarks some Mac apps store with each PDF' + (DATA && DATA.bm > 100000 ? ' (' + smallMB(DATA.bm) + ' now)' : '') +
+  '; the links to your PDFs stay. ' + (on ? 'If such an app puts them back, Linden takes them out at your next change.' : 'A copy is kept in Backups first.');
+$('#smallBox').addEventListener('change', async ev => {
+  const box = ev.target, on = box.checked;
+  box.disabled = true;
+  if (on) toast('Making your .bib smaller\u2026', 0, null, true);
+  try {
+    const r = await inTurn(() => callServer('setSmallBib', on, { backupName: fileTime() }));
+    if (status) status.smallBib = on;
+    if (r.stamp) lastBibStamp = r.stamp;
+    if (on) {
+      if (DATA) DATA.bm = 0;
+      toast(r.now < r.was ? 'Your .bib is now ' + smallMB(r.now) + ' (it was ' + smallMB(r.was) + ')' : 'Your .bib is as small as it goes already', 6000);
+      if (r.now < r.was) rebuildNow();
+    } else toast('Bookmarks are left alone from now on', 3000);
+  } catch (err) {
+    box.checked = !on;
+    toast('Couldn\u2019t change it: ' + errText(err), 6000);
+  }
+  box.disabled = false;
+  $('#smallHint').textContent = smallSays(box.checked);
+});
 
 /* ------------------------------------------------------------ reading offline */
 // Settings > This device: how many papers sw.js keeps for reading offline
@@ -638,15 +678,15 @@ document.addEventListener('keydown', ev => {
     if (mine) { ev.preventDefault(); runPdfKey(mine.id); return; }
     if (typing || ev.metaKey || ev.ctrlKey || ev.altKey) return;
     // Escape with the search showing: it's put away, before anything else.
-    if (ev.key === 'Escape' && searchShowing() && !V.selected && $('#vComment').hidden && $('#vpPanel').hidden) { ev.preventDefault(); closePaperSearch(); return; }
+    if (ev.key === 'Escape' && searchShowing() && !V.selected && $('#vComment').hidden && !panelOpen()) { ev.preventDefault(); closePaperSearch(); return; }
     // Escape: a tool that's on is put down (back to reading); with none on,
     // the paper is closed. (A selected mark, or an open panel, goes first.)
-    if (ev.key === 'Escape' && !V.selected && $('#vComment').hidden && $('#vpPanel').hidden) {
-      if (V.tool !== 'read') { ev.preventDefault(); setTool('read'); } else closeReader();
+    if (ev.key === 'Escape' && !V.selected && $('#vComment').hidden && !panelOpen()) {
+      if (V.tool !== 'read') { ev.preventDefault(); setTool('read'); } else if (panelBack()) ev.preventDefault(); else closeReader();
     }
-    else if (ev.key === 'Escape' && !$('#vpPanel').hidden) hidePanel();
-    else if ((ev.key === '+' || ev.key === '=') && V.doc) V.viewer.increaseScale();
-    else if (ev.key === '-' && V.doc) V.viewer.decreaseScale();
+    else if (ev.key === 'Escape' && panelOpen()) hidePanel();
+    else if ((ev.key === '+' || ev.key === '=') && V.doc) zoomStep(true);
+    else if (ev.key === '-' && V.doc) zoomStep(false);
     return;
   }
   const tag = (ev.target.tagName || '').toLowerCase();
@@ -677,6 +717,7 @@ document.addEventListener('keydown', ev => {
     const e = state.selKey && BYKEY.get(state.selKey);
     const f = e && (e.files || []).find(x => x.id);
     if (f && gs) { ev.preventDefault(); openPaper(e, f); }
+    else if (chReadable(e)) { ev.preventDefault(); chReadIn(e); }
     return;
   }
   // Type to jump: letters, digits and spaces while the list has focus.
@@ -986,6 +1027,7 @@ if (RELOADING) {
     const place = status.prefs && status.prefs['palette.' + deviceKind()];
     if (place) {
       store.set('palettePos', place.pos || null);
+      if (place.dock) store.set('paletteDock', place.dock);
       if (place.snap) store.set('paletteSnap', place.snap);
       if (place.pencil && matchMedia('(pointer: coarse)').matches && pencilRecent()) { store.set('pencil', true); V.pencil = true; $('#viewer').classList.add('pencil'); }
       if (!$('#viewer').hidden) placePalette();
@@ -1007,7 +1049,7 @@ if (RELOADING) {
       await show(lib, false);
       cache.put(lib);
     }
-  })().then(seedReading).then(() => { setTimeout(uploadKept, 3000); fetchAheadSoon(20000); refreshSaved(); offerAddPapers(); zotAutoSoon(8000); }).catch(err => {
+  })().then(seedReading).then(() => { setTimeout(uploadKept, 3000); fetchAheadSoon(20000); refreshSaved(); offerAddPapers(); zotAutoSoon(8000); setTimeout(pdfGo, 2500); }).catch(err => {
     if (ENTRIES.length) toast('Couldn\u2019t check for updates: ' + errText(err), 5000);
     else showError(err);
   });
@@ -1035,7 +1077,16 @@ if (RELOADING) {
         if (st.building) {
           await waitForBuild(secs => toast('Rebuilding your library\u2026 (' + secs + ' s)', 0));
         }
-        return status.stamp !== loadedStamp ? update() : toast('Already up to date', 2200);
+        const newer = status.stamp !== loadedStamp;
+        if (newer) await update();
+        // (And Zotero, with both ways on.)
+        const z = await zotLook();
+        if (z && z.n) zotTell(z.n);
+        else if (z && z.failed) toast((newer ? 'Library updated' : 'Already up to date') + ', but Zotero couldn\u2019t be checked', 5000);
+        else if (z && z.held) return null;
+        else if (!newer) toast('Already up to date', 2200);
+        else if (z) toast('Library updated', 2200);
+        return null;
       })
       .catch(err => toast('Refresh failed: ' + errText(err), 5000))
       .finally(() => { btn.classList.remove('busy'); $('#pull').classList.remove('busy'); });
@@ -1253,6 +1304,7 @@ if (RELOADING) {
     $('#linkFields').hidden = $('#setupGo').hidden = way !== 'bib';
     $('#newLibRow').hidden = way !== 'new';
     $('#zotRow').hidden = way !== 'zotero';
+    $('#matchRow').hidden = way !== 'match';
     setupMsg('', 'status');
     const first = { bib: '#bibLink', new: '#newLibName' }[way];
     if (first && !$(first).closest('[hidden]')) $(first).focus();
@@ -1345,6 +1397,9 @@ if (RELOADING) {
     $('#zotName').value = /^exported items$/i.test(base) || !base ? 'Zotero' : base;
     $('#zotName').focus();
   };
+  // (iPadOS and iOS have no type for a .bib, and grey one out in Files if
+  // asked for it by name: any file there, and what isn't a .bib is said.)
+  if (deviceKind() !== 'desktop') ['#zotBibInput', '#matchBibIn'].forEach(s => { $(s).accept = 'application/octet-stream,text/plain'; });
   ['#zotInput', '#zotBibInput'].forEach(s => $(s).addEventListener('change', ev => { const f = ev.target.files; zotTake(f).finally(() => { ev.target.value = ''; }); }));
   const zotImport = () => {
     const name = $('#zotName').value.trim();
@@ -1360,6 +1415,52 @@ if (RELOADING) {
     });
   };
   $('#zotGo').addEventListener('click', zotImport);
+  // From another app: a .bib, and PDFs it doesn't link (pdfmatch.js).
+  function matchShow() {
+    const got = (el, t) => { el.textContent = t; el.classList.toggle('ok', !!t); };
+    got($('#matchBibGot'), PM.bib ? PM.bib.name + ': ' + pmN(PM.bib.entries.length, 'reference') : '');
+    got($('#matchPdfGot'), PM.pdfs.length ? pmN(PM.pdfs.length, 'PDF') : '');
+    $('#matchSome').hidden = PM.pdfs.length > 0;
+    $('#matchNameRow').hidden = !(PM.bib && PM.pdfs.length);
+    $('#matchGo').textContent = PM.st ? 'Check the matches' : 'Match PDFs';
+    if (!$('#matchName').value && PM.bib) $('#matchName').value = PM.bib.name.replace(/\.bib$/i, '').trim();
+  }
+  const matchTake = async (list, what) => {
+    const all = Array.from(list || []);
+    if (!all.length) return;
+    setupMsg('', 'error');
+    try {
+      if (what === 'bib') await pmTakeBib(all[0]);
+      else {
+        pmTakePdfs(all);
+        if (!PM.pdfs.length) { setupMsg('There are no PDFs there.', 'error'); return; }
+        // (A .bib in the same folder: taken too, if it's the only one.)
+        const bibs = all.filter(f => /\.bib$/i.test(f.name));
+        if (!PM.bib && bibs.length === 1) await pmTakeBib(bibs[0]);
+      }
+    } catch (err) { setupMsg(errText(err), 'error'); }
+    finally { matchShow(); }
+  };
+  [['#matchBib', '#matchBibIn', 'bib'], ['#matchDir', '#matchDirIn', 'pdfs'], ['#matchSome', '#matchSomeIn', 'pdfs']].forEach(([b, inp, what]) => {
+    $(b).addEventListener('click', () => $(inp).click());
+    $(inp).addEventListener('change', ev => { matchTake(ev.target.files, what).finally(() => { ev.target.value = ''; }); });
+  });
+  const matchGo = () => {
+    if (!PM.bib || !PM.pdfs.length) return;
+    if (!$('#matchName').value.trim()) { setupMsg('Give the library a name.', 'error'); $('#matchName').focus(); return; }
+    setupMsg('', 'error');
+    pmStart();
+  };
+  $('#matchGo').addEventListener('click', matchGo);
+  $('#matchName').addEventListener('keydown', ev => { if (ev.key === 'Enter') { ev.preventDefault(); matchGo(); } });
+  pmBack = () => { matchShow(); $('#matchRow').scrollIntoView({ block: 'center' }); };
+  pmImport = (req, made) => {
+    const name = $('#matchName').value.trim();
+    PRESSED.el = $('#matchGo'); PRESSED.at = Date.now();
+    Object.assign(req, { name, parent: NEWLIB.parent, now: bibdeskTime(),
+      onProgress: (d, t) => { if (t) setupMsg('Copying PDFs into your ' + STORE_NAME() + ': ' + d.toLocaleString() + ' of ' + t.toLocaleString() + '.', 'status'); } });
+    otherLibrary('importLibrary', [req], 'Making \u201c' + name + '\u201d in ' + whereText() + '.', false, undefined, () => { $('#matchRow').hidden = true; $('#matchName').value = ''; made(); return ''; });
+  };
   $('#zotName').addEventListener('keydown', ev => { if (ev.key === 'Enter') { ev.preventDefault(); zotImport(); } });
   // Setup (first time): the links and Build my library. Settings (once set
   // up): changes take effect only on Save; Cancel (or Esc) leaves things as
@@ -1385,13 +1486,13 @@ if (RELOADING) {
     $('#setupWays').querySelector('[data-way="new"]').hidden = configured;
     if (configured) {
       $('#libsHere').append($('#setLibs'));
-      $('#addLibRow').append($('#setupWays'), $('#linkFields'), $('#zotRow'));
+      $('#addLibRow').append($('#setupWays'), $('#linkFields'), $('#zotRow'), $('#matchRow'));
       libForm(null);
     } else {
       $('#setupIntro').after($('#setupWays'));
       $('#setupEdit').after($('#linkFields'));
       $('#linkFields').after($('#setLibs'));
-      $('#setLibs').append($('#zotRow'));
+      $('#setLibs').append($('#zotRow'), $('#matchRow'));
       $('#addLibRow').hidden = true;
       setWay('bib');
     }
@@ -1400,6 +1501,7 @@ if (RELOADING) {
     renderLibOthers(st || {});
     resetPicks();
     zotReset();
+    matchShow();
     // (On Pages: this device's access to Drive, and Google's picker in
     // place of links. In Settings, limited can be made full; the other
     // way is chosen at a first sign-in.)
@@ -1440,6 +1542,10 @@ if (RELOADING) {
       citeLabels();
       $('#setup').querySelectorAll('[data-sync]').forEach(b => { b.checked = SYNC[b.dataset.sync] !== false; });
       $('#curBib').textContent = st.bibName || '';
+      // (Not known, in a library built before this was: offered.)
+      $('#smallRow').hidden = !(st.smallBib || !DATA || DATA.bm == null || DATA.bm > 100000);
+      $('#smallBox').checked = !!st.smallBib;
+      $('#smallHint').textContent = smallSays(st.smallBib);
       $('#curPapers').textContent = st.papersName || '';
     }
     setupMsg(st && st.problem, 'error');
@@ -1522,12 +1628,13 @@ if (RELOADING) {
       if (V.dirty || V.bmDirty || V.saving || kept.length) {
         throw new Error('Marks on ' + (kept.length > 1 ? kept.length + ' papers' : 'a paper') + ' haven\u2019t reached ' + STORE_NAME() + ' yet. Open Linden online and let them save, then sign out.');
       }
+      if (PDFUP.jobs.length) throw new Error('A PDF hasn\u2019t reached ' + STORE_NAME() + ' yet. Let it finish (or see to it in the list the cloud opens), then sign out.');
       setupMsg('Signing out\u2026', 'status');
       await callServer('signOut');
       try { Object.keys(localStorage).filter(k => k.indexOf('landelib.') === 0).forEach(k => localStorage.removeItem(k)); } catch (e) { /* private mode */ }
       await cache.clear();
       await Promise.all(['liblande-papers', 'liblande-libs-2'].map(n => caches.delete(n).catch(() => false)));
-      await Promise.all(['landelib', 'landelib-marks'].map(n => new Promise(done => {
+      await Promise.all(['landelib', 'landelib-marks', 'linden-pdfs'].map(n => new Promise(done => {
         try { const r = indexedDB.deleteDatabase(n); r.onsuccess = r.onerror = r.onblocked = () => done(); } catch (e) { done(); }
       })));
       location.reload();
@@ -1573,11 +1680,11 @@ if (RELOADING) {
     const first = !$('#setup').hidden && !$('#setup').classList.contains('head-mode');
     // (The button pressed shows it's at work: the one just pressed, or the
     // one beside the box Return was pressed in. Not from the sidebar.)
-    const typedIn = document.activeElement && { newLibName: '#newLibGo', zotName: '#zotGo' }[document.activeElement.id];
+    const typedIn = document.activeElement && { newLibName: '#newLibGo', zotName: '#zotGo', matchName: '#matchGo' }[document.activeElement.id];
     const go = quiet ? null : (PRESSED.el && Date.now() - PRESSED.at < 2000 && PRESSED.el.isConnected ? PRESSED.el : typedIn ? $(typedIn) : null);
     if (go) go.classList.add('busy');
     const say = (m, kind) => (quiet ? (m ? toast(m, kind === 'error' ? 7000 : 0) : null) : setupMsg(m, kind));
-    const btns = ['#setSave', '#setClose', '#setupGo', '#newLibGo', '#zotGo', '#zotPick', '#zotBibPick'].map(s => $(s)).concat([...$('#libOthers').querySelectorAll('button'), ...$('#setupWays').querySelectorAll('button')]);
+    const btns = ['#setSave', '#setClose', '#setupGo', '#newLibGo', '#zotGo', '#zotPick', '#zotBibPick', '#matchGo', '#matchBib', '#matchDir', '#matchSome'].map(s => $(s)).concat([...$('#libOthers').querySelectorAll('button'), ...$('#setupWays').querySelectorAll('button')]);
     btns.forEach(b => { if (b) b.disabled = true; });
     const msg = what + (call === 'createLibrary' ? '' : ' Linden builds it, which can take a minute or two for a large library.');
     say(msg, 'status');
@@ -1740,7 +1847,7 @@ if (RELOADING) {
 }
 // For the test suite (_test/suite.html) only: a few of the reader's
 // insides, when the test page asks for them.
-if (window.LIBLANDE_TEST) window.LL = { prOpts, exMake, closeSheet, CM, cmDraw, cmAll, cmFit, openComment, ibShow, absFind, absTidy, ABSF, addToGroup, groupLinkTake, groupFromLink, PRESS, prsRead, prsBake, prsProfile, SIDE_ORDER, RW, RW_CITED, rwCited, rwYours, rwCheck, rwLevel, ZUI, zotSettings, zotAuto, zotOpen, ZOT_AUTO, CI, ciField, ciPut, ciSelInfo, ciCiteAt, ciChip, ciSelCard, ciCiteCard, findTyped, RV, RV_PRE, rvOpen, rvDone, rvRefUpload, rvRefSummary, rvMarkAuthor, closePdf, realLines, getPdfBytes, rpAnnotated, frontPagesPdf, rvShowSide, SIDE, rvJoin, rpBody, rpChunks, listLabel, rvByKey, RP, rpDoc, rpFlush, rpShown, rpSnap, rpSnapFound, rpRefs, rpPdfBytes, rpBlocks, rpPointFor, rpShowPoint, rpGoMark, rpMarkEl, markWords, reviewsOn, showReviews, hideReviews, rvAddFile, rvSend, rvLoad, rvMerge, rvRender, rvSetKind, NOTES, mdToHtml, htmlToMd, inkFigs, inkNote, notesPlain, notesSave, notesMarks, openNotesPop, setDetailView, nvInsertMark, nvMarksHTML, rnAddPassage, commentToNotes, apaCitation, renderDetail, state, CITE, citeRef, citeInText, citeInTextMany, citeList, citeChoose, citeLoad, citeShort, msFixes, quoteWith, addFromLink, addLinkTake, openFromLink, openLinkTake, pdfMetaQuery, webAddBookmark, webAddDescription, aiPrompt, aiCopyFor, aiCopyOpen, relateByDrag, apaCitation, origYear, chPdfPage, chPdfFile, CHP, lcFind, openLinkChapters, lcOffer, SIDE_FOLD, CHAPTERS: () => CHAPTERS, CHAPTER_ROWS: () => CHAPTER_ROWS, CHAPTER_OF: () => CHAPTER_OF, findChapters, toggleBook, OPEN_BOOKS, openAddChapter, fromPhoto, photoQuery, photoAsks, photoFind, photoDoi, photoLines, PHOTO, openQr, qrLink, LEN, countPdfPages, setSort, setCols, pageCount, setGroup, REACH, reachCheck, isOffline, apaCitation, apaInText, loadPdfLib, entries: () => ENTRIES, KWS, kwsSuggest, kwsKey, kwsWithOA, ktFind, ktSpelling, openKwTidy, TS, tsSearch, tsMerge, tsIsQuery, tsClose, PROGRESS, SOFT, RN, rnAddQuote, showQuote, toggleReaderNotes, progressMerge, progressReset, PROXIES, proxyPrefix, proxyLink, findPdf, renderProxies, TOUR, startTour, endTour, openFeatures, FEATURES, toggleBookmark, OLE, oleMake, headingOutline, pageRows, writeOutline, SPLIT, foldOf, splitStart, splitApply, printedContents, tocClean, tocDigits, checkPdf, uploadMarked, netError, REBUILD, rebuildNow, afterWrite, POS, shutReader, AWAY_SINCE, progressBoth, pullPrefs, saveProgress, pageLines, OCR, makeSearchable, ocrLayer, textlessPages, openMsCheck, openExport, runMsCheck, LIBS, renderGroups, SMART, NP, npCheck, npClearOld, openNewPapers, openFollow, sweepCovers, COVERS, V, BM, JOURNAL, LOCAL, AUTO, saveMarkup, setTool, setReading, renderRLBar, netBadge, placeToast, POS, MARK, PDFJS, pdfJsFix, pdfViewerFix, findEndPage, refHeading, combineMarks, makeZip, MARK_ERASER: () => MARK.eraserSize,
+if (window.LIBLANDE_TEST) window.LL = { DWELL, PROGRESS, closeReader, leftAlone, updateNow, textInQuads, textItems, snapEnds, tidySpaces, markWords, markLetters, quoteLetters, pageEdges, pagesOver, textSkip, hlAcross, TOUCH_UI, PA, pmOpen, commentText, notesOf, rnBottom, srchJoin, rvAddSheet, rvAddSetFile, addMark, showBar, inkTurn, turnOf, inkFrameShow, inkTurnKnob, prsRead, prOpts, exMake, closeSheet, CM, cmDraw, cmAll, cmFit, openComment, ibShow, absFind, absTidy, ABSF, addToGroup, groupLinkTake, groupFromLink, PRESS, prsRead, prsBake, prsProfile, SIDE_ORDER, RW, RW_CITED, rwCited, rwYours, rwCheck, rwLevel, ZUI, zotSettings, zotAuto, zotOpen, zotReview, zotDiff, ZOT_AUTO, CI, ciField, ciPut, ciSelInfo, ciCiteAt, ciChip, ciSelCard, ciCiteCard, findTyped, RV, RV_PRE, rvOpen, rvDone, rvRefUpload, rvRefSummary, rvMarkAuthor, closePdf, realLines, getPdfBytes, rpAnnotated, frontPagesPdf, rvShowSide, SIDE, rvJoin, rpBody, rpChunks, listLabel, rvByKey, RP, rpDoc, rpFlush, rpShown, rpSnap, rpSnapFound, rpRefs, rpPdfBytes, rpBlocks, rpPointFor, rpShowPoint, rpGoMark, rpMarkEl, markWords, reviewsOn, showReviews, hideReviews, rvAddFile, rvSend, rvLoad, rvMerge, rvRender, rvSetKind, NOTES, mdToHtml, htmlToMd, inkFigs, inkNote, notesPlain, notesSave, notesMarks, openNotesPop, setDetailView, nvInsertMark, nvMarksHTML, rnAddPassage, commentToNotes, apaCitation, renderDetail, state, CITE, citeRef, citeInText, citeInTextMany, citeList, citeChoose, citeLoad, citeShort, msFixes, quoteWith, addFromLink, addLinkTake, openFromLink, openLinkTake, pdfMetaQuery, webAddBookmark, webAddDescription, aiPrompt, aiCopyFor, aiCopyOpen, relateByDrag, apaCitation, origYear, chPdfPage, chPdfFile, CHP, lcFind, openLinkChapters, lcOffer, SIDE_FOLD, CHAPTERS: () => CHAPTERS, CHAPTER_ROWS: () => CHAPTER_ROWS, CHAPTER_OF: () => CHAPTER_OF, findChapters, toggleBook, OPEN_BOOKS, openAddChapter, fromPhoto, photoQuery, photoAsks, photoFind, photoDoi, photoLines, PHOTO, openQr, qrLink, LEN, countPdfPages, setSort, setCols, pageCount, setGroup, REACH, reachCheck, isOffline, apaCitation, apaInText, loadPdfLib, entries: () => ENTRIES, KWS, kwsSuggest, kwsKey, kwsWithOA, ktFind, ktSpelling, openKwTidy, TS, tsSearch, tsMerge, tsIsQuery, tsClose, PROGRESS, SOFT, RN, rnAddQuote, showQuote, toggleReaderNotes, progressMerge, progressReset, PROXIES, proxyPrefix, proxyLink, findPdf, renderProxies, TOUR, startTour, endTour, openFeatures, FEATURES, toggleBookmark, OLE, oleMake, headingOutline, pageRows, writeOutline, SPLIT, foldOf, splitStart, splitApply, printedContents, nvQuote, showPeek, pushBack, tocClean, tocReadings, tocPick, checkPdf, uploadMarked, netError, REBUILD, rebuildNow, afterWrite, POS, shutReader, AWAY_SINCE, progressBoth, pullPrefs, saveProgress, pageLines, OCR, makeSearchable, ocrLayer, textlessPages, openMsCheck, openExport, runMsCheck, LIBS, renderGroups, SMART, NP, npCheck, npClearOld, openNewPapers, openFollow, sweepCovers, COVERS, V, BM, JOURNAL, LOCAL, AUTO, saveMarkup, setTool, setReading, renderRLBar, netBadge, placeToast, POS, MARK, PDFJS, pdfJsFix, pdfViewerFix, findEndPage, refHeading, combineMarks, makeZip, MARK_ERASER: () => MARK.eraserSize,
   lib: () => ({ ENTRIES, BYKEY, DATA, VERSION_OF, VERSIONS, NESTED, state, TABS, groupName, RECENT }), init, refresh, openEdit, isForthcoming, forthChanges, parseBibtexEntry,
   oldLineMarks, convertOldLines, fetchAhead, PTABS, renderPaperTabs, openPdf, loadPdfJs, addStreamIteration, msCheck, showMsReport, msCites, msRef, msDocx, MS, msVisible,
-  refLike, REF, REL, RELP, relCites, relPassage, markRange, MX, mxSnip, mxStatus, SRCH, srchRun, showSideTab, toggleSide, openPapersMenu, CC, ccTargetAt, ccTapAt, ccClose, ccCiteAt, ccLines, ccNoteAt, ccNotes, ccShortOnly, pencilRecent, PEEK, INBOX, ibAdd, openAddMenu, ibByKey, ibEntries, ibRemove, ibAdded, ibHas, ibPassed, rlWhich, ibLoad, ibToLibrary, ibPut, IB_PRE, closeReader, openPaper, uploadPdf, openWaiting, get sheet() { return sheet; }, TRASH, trAskPub, trRestore, trByKey, trLoad, trSet, trEntries, ccSpanAt, srchMarks, srchSnip };
+  refLike, ccEntryFor, REF, REL, RELP, relCites, relPassage, markRange, MX, mxSnip, mxStatus, SRCH, srchRun, showSideTab, toggleSide, openPapersMenu, CC, ccTargetAt, ccTapAt, ccClose, ccCiteAt, ccLines, ccNoteAt, ccNotes, ccShortOnly, pencilRecent, PEEK, INBOX, ibAdd, openAddMenu, ibByKey, ibEntries, ibRemove, ibAdded, ibHas, ibPassed, rlWhich, ibLoad, ibToLibrary, ibPut, IB_PRE, closeReader, openPaper, uploadPdf, openWaiting, get sheet() { return sheet; }, TRASH, trAskPub, trRestore, trByKey, trLoad, trSet, trEntries, ccSpanAt, srchMarks, srchSnip };

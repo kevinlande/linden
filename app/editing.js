@@ -1,8 +1,8 @@
 ﻿// Linden: adding and editing, BibTeX pasted in, selecting several, updates, cite keys, versions, export, the keyboard.
 // (One of the app's scripts, which share one scope, loaded in order by
-// index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, commentsview, abstract, tour, tryit, start.)
+// index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, ownstyle, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, commentsview, abstract, pdfmatch, tour, tryit, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/editing.js'] = '2026-12-26.01';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/editing.js'] = '2026-12-28.10';
 /* ------------------------------------------------------------ add and edit */
 const TYPE_FIELDS = {
   article: ['journal', 'volume', 'number', 'pages'],
@@ -308,7 +308,7 @@ function showSheet(html, saveLabel) {
   sheetBusy(false);
   // (On an iPad or computer, a panel over the library; a phone's fills the
   // screen.)
-  $('#sheet').classList.remove('head-mode', 'compact', 'join-sheet', 'pr-sheet-mode');
+  $('#sheet').classList.remove('head-mode', 'compact', 'join-sheet', 'pr-sheet-mode', 'os-mode');
   $('#sheet').classList.add('pop');
   sheetBodyHTML(html);
   $('#sheetSave').textContent = saveLabel;
@@ -369,11 +369,15 @@ function sheetBusy(on) {
 // (A panel opened from a manuscript's report, Add say, goes back to the
 // report when it closes, saved or not.)
 function closeSheet() {
+  // (Matching PDFs, opened from Settings or the first setup: back to it, the choices kept.)
+  if (sheet && sheet.setupBack) { $('#setup').hidden = false; if (pmBack) pmBack(); }
+  if (sheet && sheet.mode === 'pdfadd') paClosed();
   const back = sheet && sheet.msBack, np = sheet && sheet.npBack, info = sheet && sheet.infoBack, rel = sheet && sheet.relBack;
   // (Add's "Scanning text..." and the like go with it.)
   if (sheet && sheet.mode === 'add' && $('#toast').classList.contains('busy')) $('#toast').classList.remove('show');
   // (Print or export: the PDF it opened, closed.)
   if (sheet && sheet.mode === 'pages') spClose();
+  if (sheet && sheet.chBook) chPdfClose();
   $('#sheet').hidden = true;
   undockSheet();
   sheet = null;
@@ -1047,10 +1051,9 @@ async function createNewGroup() {
 }
 // A static group deleted (its publications stay) or renamed, from its
 // \u22ef in the sidebar: only its lines in the .bib, with Undo. (Not
-// offline, nor with changes still waiting to go, which may name it.)
+// offline; changes still waiting to go, which may name it, go first.)
 function groupReady() {
   if (isOffline()) { toast('Changing a group needs a connection.', 4000); return false; }
-  if (window.liblandeOutbox && window.liblandeOutbox().length) { toast('Changes made offline are still being saved. Try again in a moment.', 5000); return false; }
   return true;
 }
 async function changeGroup(req) {
@@ -1182,15 +1185,19 @@ function reopenEdit(e, snap, why) {
 // edit, or straight into the .bib (or inbox). before() runs once the save
 // has gone through, before the page updates. Returns what to tell you.
 // (type: a new type for it, @book for @article, say.)
+// Shown at once: kept on this device and sent a moment later, with others
+// made meanwhile (soon: server.js's outbox). One that can't be made is
+// put back as it was here, and kept to try again (see WROTE, below).
 async function writeEdit(e, set, add, remove, before, type) {
   if (set.month) set.month = tidyMonth(set.month);
+  const was = { set: Object.fromEntries(Object.keys(set).concat('date-modified').map(n => [n, rawOf(e, n)])), type: type ? e.t : null };
   const now = bibdeskTime(), create = add.filter(n => !libGroupNames().includes(n));
   const res = await callServer('saveEntry', Object.assign({
     where: e.ib ? 'inbox' : 'main', key: e.k, set, groups: Object.assign({ add, remove }, create.length ? { create } : {}),
     expectStamp: e.ib ? null : Math.max(typeof DATA.built === 'number' ? DATA.built : 0, lastBibStamp),
     expectHash: e.h || null,
     expectGroupsHash: add.length || remove.length ? DATA.gh || null : null,
-    modified: now, backupName: fileTime(),
+    modified: now, backupName: fileTime(), soon: true,
   }, type ? { type } : {}));
   if (!e.ib && res && res.stamp) lastBibStamp = res.stamp;
   if (type) e.t = type;
@@ -1198,10 +1205,33 @@ async function writeEdit(e, set, add, remove, before, type) {
   if (res && res.groupsHash && !e.ib) DATA.gh = res.groupsHash;
   if (before) before();
   applyLocal(e, Object.assign({}, set, { 'date-modified': now }), add, remove);
+  if (res && res.soon) {
+    WROTE.push(Object.assign(was, { id: res.id, key: e.k, add, remove }));
+    return 'Saved';
+  }
   // (Offline: kept on this device, and saved when it's back online.)
   if (res && res.queued) { e.offline = true; renderDetail(); return 'Saved on this device; it goes to ' + (e.ib ? 'your inbox' : DATA.source) + ' when you\u2019re back online'; }
   afterWrite();
   return e.ib ? 'Saved to your inbox' : 'Saved to ' + DATA.source;
+}
+// The edits shown and not in the .bib yet: what each changed, to put back
+// if it can't be made. A field changed again since keeps the later value,
+// and what the later one would put back becomes this one's.
+const WROTE = [];
+function wroteNot(ids) {
+  let any = false;
+  WROTE.filter(w => ids.includes(w.id)).reverse().forEach(w => {
+    const i = WROTE.indexOf(w), later = WROTE.slice(i + 1).filter(x => x.key === w.key), e = BYKEY.get(w.key), set = {};
+    WROTE.splice(i, 1);
+    if (!e) return;
+    Object.keys(w.set).forEach(n => { const x = later.find(y => n in y.set); if (x) x.set[n] = w.set[n]; else set[n] = w.set[n]; });
+    const t = w.type && later.find(x => x.type);
+    if (t) t.type = w.type; else if (w.type) e.t = w.type;
+    setFields(e, set);
+    regroup(DATA, w.key, w.remove, w.add);
+    any = true;
+  });
+  if (any) { init(DATA, true); if (!sheet) renderDetail(); }
 }
 // The rating and Read on the details' date line.
 // Saves at once, then offers Undo (which puts back what was there).
@@ -1278,7 +1308,7 @@ async function saveAdd() {
     const s = sheet;
     $('#sheetSave').disabled = true;
     sheetMsg('Taking the chapter\u2019s pages from the book\u2019s PDF\u2026');
-    try { pdf = await chPdfFile(); } catch (err) { if (sheet === s) { $('#sheetSave').disabled = false; sheetMsg('Couldn\u2019t take the pages from the book\u2019s PDF: ' + errText(err), true); } return; }
+    try { pdf = await chPdfFile(vals.title); } catch (err) { if (sheet === s) { $('#sheetSave').disabled = false; sheetMsg('Couldn\u2019t take the pages from the book\u2019s PDF: ' + errText(err), true); } return; }
     if (sheet !== s) return;
     $('#sheetSave').disabled = false;
   }
@@ -1287,6 +1317,8 @@ async function saveAdd() {
   // fails, Try again opens the panel again as you left it.
   const snap = { type, vals: Object.assign({}, vals), groups, pdf, toRead, dup: sheet.dupWarned, inboxId, inboxPdf: sheet.inboxPdf }, name = '\u201c' + shortTitle(vals.title) + '\u201d';
   closeSheet();
+  // (Not from the Inbox: shown at once, and saved in the background.)
+  if (!inboxId) { addAtOnce(snap, name, bookOf); return; }
   // (From the Inbox: said in its bar and its details while it's added.)
   if (inboxId) ibAdding(inboxId, pdf ? 'Uploading its PDF\u2026' : 'Adding to your library\u2026');
   try {
@@ -1336,6 +1368,70 @@ async function saveAdd() {
     toast('Couldn\u2019t add ' + name + ': ' + errText(err), 12000, (err && err.unseenFolder ? [{ label: 'Add papers', run: addPapers }] : []).concat([{ label: 'Try again', run: () => reopenAdd(snap, errText(err)) }]));
   }
 }
+// A new publication shown at once and saved a moment later (soon: as
+// edits are), and its PDF after it (pdfSend). One that can't be added is
+// taken off again, and Try again opens Add as it was.
+const ADDED = [];
+async function addAtOnce(snap, name, bookOf) {
+  const { type, vals, groups, pdf, toRead } = snap, now = bibdeskTime();
+  let e, res;
+  // (batch: one of several, whose window says how they're going.)
+  if (!snap.batch) toast('Adding ' + name + '\u2026', 0, null, true);
+  try {
+    // (Its cite key made in its turn, after any added before it.)
+    e = await inTurn(async () => {
+      const key = makeCiteKey(vals);
+      res = await callServer('addToMain', Object.assign({ type, key, fields: vals, groups, uploadId: null, prefix: papersPrefix(), avoid: unseenFolders(), now, backupName: fileTime(), soon: true }, groups.length && DATA.gh ? { expectGroupsHash: DATA.gh } : {}));
+      const x = newEntry(type, key, vals, now, false);
+      if (res.hash) x.h = res.hash;
+      if (res.queued && !res.soon) x.offline = true;
+      if (res.soon) ADDED.push({ id: res.id, key, snap });
+      DATA.entries.push(x);
+      regroup(DATA, key, groups, []);
+      if (res.gh) DATA.gh = res.gh;
+      return x;
+    });
+  } catch (err) {
+    toast('Couldn\u2019t add ' + name + ': ' + errText(err), 12000, [{ label: 'Try again', run: () => reopenAdd(snap, errText(err)) }]);
+    return;
+  }
+  init(DATA, true);
+  if (!snap.batch) toast('', 1);
+  const key = e.k;
+  if (pdf && snap.batch) await pdfSend(e, pdf, { quiet: true, batch: snap.batch });
+  else if (pdf) pdfSend(e, pdf, snap.quiet ? { quiet: true } : {});
+  // (Shown, unless you've gone on to something else meanwhile.)
+  if (!sheet && !snap.batch && $('#viewer').hidden) {
+    setGroup('all');
+    state.selKey = key;
+    renderDetail();
+    revealSelected();
+    if (phoneMQ.matches) go('detail');
+  }
+  if (toRead) rlAdd(key);
+  // (Said by what asked for it: a draft from Reviews.)
+  if (snap.quiet) { afterWrite(); return e; }
+  if (res.queued && !res.soon) { showDone(vals.title, 'Added on this device; it goes to ' + DATA.source + ' when you\u2019re back online'); return; }
+  showDone(vals.title, 'Added to ' + DATA.source + (pdf ? '; its PDF is uploading' : '') + (bookOf ? '; linked to its book, \u201c' + shortTitle(bookOf.f.title || bookOf.k) + '\u201d' : ''));
+  afterWrite();
+  if (isBook(e)) setTimeout(() => lcOfferFor(e), 1200);
+}
+// Those that couldn't be added (their outbox ids): off the page again.
+function addedNot(failed) {
+  const mine = failed.filter(f => (f.ids || []).some(id => ADDED.some(a => a.id === id)));
+  mine.forEach(f => {
+    const a = ADDED.splice(ADDED.findIndex(x => f.ids.includes(x.id)), 1)[0];
+    DATA.entries = DATA.entries.filter(x => x.ib || x.k !== a.key);
+    (DATA.groups || []).forEach(g => { g.keys = g.keys.filter(k => k !== a.key); });
+    PDFUP.jobs.filter(j => j.key === a.key).forEach(pdfDrop);
+    if (READING.items.some(x => x.key === a.key)) rlRemove(a.key);
+    if (state.selKey === a.key) state.selKey = null;
+    if (window.liblandeDiscardStuck) window.liblandeDiscardStuck(a.id);
+    toast('Couldn\u2019t add \u201c' + shortTitle(a.snap.vals.title) + '\u201d: ' + f.reason, 0, [{ label: 'Try again', run: () => reopenAdd(a.snap, f.reason) }]);
+  });
+  if (mine.length) { init(DATA, true); if (!sheet) renderDetail(); }
+  return failed.filter(f => !mine.includes(f));
+}
 // Into the Inbox (Add opened with the Inbox open): its details, and its
 // PDF (uploaded to LibLande/Inbox/Papers); not in the .bib.
 function saveAddInbox(type, vals) {
@@ -1373,7 +1469,7 @@ function reopenAdd(snap, why) {
 $('#sheetForm').addEventListener('submit', ev => {
   ev.preventDefault();
   if (!sheet || $('#sheetSave').disabled) return;
-  if (sheet.mode === 'pages') spGo('print'); else if (sheet.mode === 'edit') saveEdit(); else if (sheet.mode === 'forth') saveForth(); else if (sheet.mode === 'join') saveJoin(); else if (sheet.mode === 'grplink') saveGroupLink(); else if (sheet.mode === 'export') runExport(); else if (sheet.mode === 'export-save') saveExport(); else if (sheet.mode === 'help' || sheet.mode === 'msreport' || sheet.mode === 'newpapers' || sheet.mode === 'qr' || sheet.mode === 'waiting') closeSheet(); else if (sheet.mode === 'npfollow') saveFollow(); else if (sheet.mode === 'mscheck') runMsCheck(); else if (sheet.mode === 'msfix') runMsFix(); else if (sheet.mode === 'smart') saveSmart(); else if (sheet.mode === 'bulk') saveBulk(); else if (sheet.mode === 'kwtidy') saveKwTidy(); else if (sheet.mode === 'linkch') saveLinkChapters(); else if (sheet.mode === 'trash' || sheet.mode === 'trashdel' || sheet.mode === 'trashkey') trSheetSave(); else if (sheet.mode === 'attach') { const a = sheet, mode = ($('#sheetBody').querySelector('[name=attachMode]:checked') || {}).value; closeSheet(); runAttach(a.entry, a.file, mode === 'replace'); } else saveAdd();
+  if (sheet.mode === 'pages') spGo('print'); else if (sheet.mode === 'ownstyle') ownSave(); else if (sheet.mode === 'edit') saveEdit(); else if (sheet.mode === 'forth') saveForth(); else if (sheet.mode === 'join') saveJoin(); else if (sheet.mode === 'grplink') saveGroupLink(); else if (sheet.mode === 'export') runExport(); else if (sheet.mode === 'export-save') saveExport(); else if (sheet.mode === 'help' || sheet.mode === 'msreport' || sheet.mode === 'newpapers' || sheet.mode === 'qr' || sheet.mode === 'waiting') closeSheet(); else if (sheet.mode === 'npfollow') saveFollow(); else if (sheet.mode === 'mscheck') runMsCheck(); else if (sheet.mode === 'msfix') runMsFix(); else if (sheet.mode === 'smart') saveSmart(); else if (sheet.mode === 'zotrev') zotApply(); else if (sheet.mode === 'pdfmatch') pmCreate(); else if (sheet.mode === 'pdfadd') { if (sheet.step === 'check') paGo(); else if (sheet.step === 'add') closeSheet(); } else if (sheet.mode === 'pdfleft') closeSheet(); else if (sheet.mode === 'bulk') saveBulk(); else if (sheet.mode === 'kwtidy') saveKwTidy(); else if (sheet.mode === 'linkch') saveLinkChapters(); else if (sheet.mode === 'trash' || sheet.mode === 'trashdel' || sheet.mode === 'trashkey') trSheetSave(); else if (sheet.mode === 'attachto') chAttachTo(); else if (sheet.mode === 'chpages') chAttachPages(); else if (sheet.mode === 'attach') { const a = sheet, mode = ($('#sheetBody').querySelector('[name=attachMode]:checked') || {}).value; closeSheet(); runAttach(a.entry, a.file, mode === 'replace'); } else saveAdd();
 });
 $('#sheetCancel').addEventListener('click', closeSheet);
 $('#sheetBody').addEventListener('click', ev => { const x = ev.target.closest('[data-sheet-cancel]'); if (x && !x.disabled) closeSheet(); });
@@ -1416,6 +1512,17 @@ document.addEventListener('paste', ev => {
   $('#doiLookup').value = t.trim().replace(/\s+/g, ' ');
   fillFromBox();
 });
+// With a tool on, PDF.js takes every copy, cut and paste in the page for
+// its marks, and stops the browser's own: nothing could be pasted into a
+// comment or notes, nor copied from them. It doesn't hear of one in a text
+// field, or of words selected with no mark picked. (Here, after the paste
+// above, which is Linden's own, and before PDF.js's, added when it loads.)
+['copy', 'cut', 'paste'].forEach(k => document.addEventListener(k, ev => {
+  if (!V.ui) return;
+  const el = ev.target && (ev.target.nodeType === 3 ? ev.target.parentNode : ev.target);
+  const field = !!(el && el.closest && el.closest('input, textarea, select, [contenteditable="true"]'));
+  if (field || (k !== 'paste' && !getSelection().isCollapsed && !V.ui.hasSelection)) ev.stopImmediatePropagation();
+}));
 $('#sheetBody').addEventListener('input', ev => {
   if (ev.target.id === 'kwInput') kwSuggest(ev.target, [...$('#kwEdit').querySelectorAll('.kw-chip')].map(c => c.dataset.kw));
 });
@@ -1462,6 +1569,7 @@ function openAddMenu(btn) {
     (addToInboxHere()
       ? `<button type="button" role="menuitem" class="mi" data-add="library">${ICON.lib}<span class="op-text"><span class="rc-title">Add to library</span><span class="rc-sub">Straight into your .bib</span></span></button>`
       : `<button type="button" role="menuitem" class="mi" data-add="inbox">${ICON.inbox}<span class="op-text"><span class="rc-title">Add to Inbox</span><span class="rc-sub">To read and decide on, not in your library yet</span></span></button>`) +
+    (gs ? `<button type="button" role="menuitem" class="mi" data-add="pdfs">${ICON.doc}<span class="op-text"><span class="rc-title">Add PDFs</span><span class="rc-sub">A folder, or several at once</span></span></button>` : '') +
     (book ? `<button type="button" role="menuitem" class="mi" data-add="chapter">${ICON.addChapter}<span class="op-text"><span class="rc-title">Add a chapter</span><span class="rc-sub">To ${esc(shortTitle(book.f.title || book.k))}</span></span></button>` : '');
   document.body.appendChild(m);
   $('#addMore').setAttribute('aria-expanded', 'true');
@@ -1479,6 +1587,7 @@ function openAddMenu(btn) {
     const b = ev.target.closest('[data-add]');
     if (!b) return;
     closeAddMenu();
+    if (b.dataset.add === 'pdfs') { paOpen(); return; }
     if (b.dataset.add === 'chapter') { if (book) openAddChapter(book); return; }
     if (b.dataset.add === 'inbox' || b.dataset.add === 'library') { openAdd(undefined, b.dataset.add === 'inbox'); return; }
     if (b.dataset.add === 'paste') {
@@ -1579,7 +1688,7 @@ function overlayOffline(data) {
     // (Added, renamed and new groups first, in the order made.)
     if ((x.name === 'addToMain' || x.name === 'addToInbox') && !main.has(r.key) && !inbox.has(r.key)) {
       const e = newEntry(r.type, r.key, r.fields || {}, r.now, x.name === 'addToInbox');
-      e.offline = true;
+      if (!x.soon || isOffline() || Date.now() - x.at > 60000) e.offline = true;
       data.entries.push(e);
       if (x.name === 'addToMain') regroup(data, r.key, r.groups || [], []);
       (x.name === 'addToInbox' ? inbox : main).set(r.key, e);
@@ -1600,8 +1709,9 @@ function overlayOffline(data) {
     if (x.name !== 'saveEntry') return;
     const e = (r.where === 'inbox' ? inbox : main).get(r.key);
     if (!e) return;
-    e.offline = true;
+    if (!x.soon || isOffline() || Date.now() - x.at > 60000) e.offline = true;
     setFields(e, Object.assign({}, r.set || {}, r.modified ? { 'date-modified': r.modified } : {}));
+    if (r.type) e.t = r.type;
     regroup(data, e.k, (r.groups && r.groups.add) || [], (r.groups && r.groups.remove) || []);
   });
 }
@@ -1611,7 +1721,10 @@ function overlayOffline(data) {
 // that means.
 async function netBadge() {
   NET.changes = (window.liblandeOutbox ? window.liblandeOutbox().length : 0) + Object.keys(INBOX.pending || {}).length;
-  NET.stuck = window.liblandeStuck ? window.liblandeStuck().length : 0;
+  NET.pdfs = PDFUP.jobs.filter(j => !j.stuck).length;
+  // (Edits just made, and PDFs, on their way.)
+  NET.soon = !!(NET.changes + NET.pdfs) && !isOffline() && !Object.keys(INBOX.pending || {}).length && (window.liblandeOutbox ? window.liblandeOutbox() : []).every(x => x.soon && Date.now() - x.at < 60000);
+  NET.stuck = (window.liblandeStuck ? window.liblandeStuck().length : 0) + PDFUP.jobs.filter(j => j.stuck).length;
   try { NET.papers = ((await JOURNAL.run('readonly', st => st.getAllKeys())) || []).filter(k => !String(k).startsWith('open:')).length; } catch (err) { NET.papers = 0; }
   netRender();
 }
@@ -1620,14 +1733,14 @@ async function netBadge() {
 // Drive (an arrow; a tap saves them now), saving (it pulses), saved (a
 // tick, for a moment).
 function netRender() {
-  const off = isOffline(), n = NET.changes + NET.papers;
+  const off = isOffline(), n = NET.changes + NET.papers + (NET.pdfs || 0);
   document.querySelectorAll('[data-net]').forEach(b => {
     const viewer = b.id === 'vNetBadge', st = viewer && !$('#viewer').hidden ? NET.save : '';
     b.hidden = !gs || (!off && !n && !st && !NET.stuck);
     b.classList.toggle('off', off);
     // (Changes that couldn't be made: a mark on the cloud until they're seen to.)
     b.classList.toggle('attn', !!NET.stuck);
-    ['unsaved', 'saving', 'saved'].forEach(c => b.classList.toggle(c, st === c && !off));
+    ['unsaved', 'saving', 'saved'].forEach(c => b.classList.toggle(c, (st || (NET.soon && !NET.papers ? 'saving' : '')) === c && !off));
     b.querySelector('.net-n').textContent = n + (NET.stuck || 0) ? String(n + (NET.stuck || 0)) : '';
     b.title = st && !off ? saveText(st) : netText();
     b.setAttribute('aria-label', b.title);
@@ -1637,9 +1750,10 @@ const saveText = st => st === 'saving' ? 'Saving this paper\u2019s marks to ' + 
   : 'Not on ' + STORE_NAME() + ' yet. Tap to save now (\u2318S).';
 const plural = (n, one, many) => n + ' ' + (n === 1 ? one : many);
 function netText() {
-  const parts = [NET.changes && plural(NET.changes, 'change to your library', 'changes to your library'), NET.papers && 'marks on ' + plural(NET.papers, 'paper', 'papers')].filter(Boolean);
-  const waiting = parts.length ? parts.join(' and ') + (NET.changes + NET.papers === 1 && !NET.papers ? ' is' : ' are') + ' kept on this device' : '';
+  const parts = [NET.changes && plural(NET.changes, 'change to your library', 'changes to your library'), NET.pdfs && plural(NET.pdfs, 'PDF', 'PDFs'), NET.papers && 'marks on ' + plural(NET.papers, 'paper', 'papers')].filter(Boolean);
+  const waiting = parts.length ? parts.join(' and ') + (NET.changes + NET.papers + (NET.pdfs || 0) === 1 && !NET.papers ? ' is' : ' are') + ' kept on this device' : '';
   if (isOffline()) return 'You\u2019re offline. ' + (waiting ? waiting.charAt(0).toUpperCase() + waiting.slice(1) + ', and go to ' + STORE_NAME() + ' when you\u2019re back online.' : 'Changes are kept here until you\u2019re online.');
+  if (NET.soon && !NET.papers && !NET.stuck) return 'Saving ' + [NET.changes && plural(NET.changes, 'change', 'changes'), NET.pdfs && plural(NET.pdfs, 'PDF', 'PDFs')].filter(Boolean).join(' and ') + ' to ' + STORE_NAME() + '\u2026';
   const stuck = NET.stuck ? ' ' + plural(NET.stuck, 'change', 'changes') + ' couldn\u2019t be made: tap the cloud to see.' : '';
   return (waiting ? waiting.charAt(0).toUpperCase() + waiting.slice(1) + ', waiting for ' + STORE_NAME() + '.' : NET.stuck ? 'Everything else is saved to ' + STORE_NAME() + '.' : 'Everything is saved to ' + STORE_NAME() + '.') + stuck;
 }
@@ -1750,7 +1864,10 @@ async function openWaiting() {
       (d.onlyMine ? '' : `<p class="wt-hint">${ICON.check}<span>What’s there now has all of yours, and more. Keeping it is probably right.</span></p>`) +
       `<div class="wt-acts"><button type="button" class="btn quiet" data-wc-copy>Copy yours</button><button type="button" class="btn" data-wc-mine>Use yours</button><button type="button" class="btn primary" data-wc-keep>Keep what’s there</button></div></li>`;
   };
-  const only = rows.length + others.length && !out.length && !papers.length && !inbox;
+  const pdfBad = PDFUP.jobs.filter(j => j.stuck), pdfOn = PDFUP.jobs.filter(j => !j.stuck);
+  const pdfRow = j => `<li class="wt-row"><div class="wt-t"><b>\u201c${esc(shortTitle(j.title))}\u201d</b><span>${esc(j.name)}</span>${j.stuck ? `<span class="wt-why">${esc(j.stuck)}</span>` : ''}</div>` +
+    (j.stuck ? `<div class="wt-acts"><button type="button" class="btn" data-wt-pdf="${esc(j.id)}">Try again</button><button type="button" class="btn quiet danger" data-wt-pdfdrop="${esc(j.id)}">Discard</button></div>` : '') + `</li>`;
+  const only = rows.length + others.length && !pdfBad.length && !pdfOn.length && !out.length && !papers.length && !inbox;
   const n = rows.length + others.length;
   let h = only ? `<h2>${plural(n, 'change', 'changes')} not saved</h2>` : `<h2>Waiting for ${STORE_NAME()}</h2><p class="sheet-note">${esc(netText())}</p>`;
   if ((out.length || papers.length || inbox) && !off) h += `<p class="wt-send"><button type="button" class="btn primary" data-wt-send>Send now</button></p>`;
@@ -1762,10 +1879,12 @@ async function openWaiting() {
   }
   if (others.length) h += `<h3 class="wt-h attn">Couldn’t be made (${others.length})</h3><ul class="wt-list">${others.map(x => row(x, true)).join('')}</ul>`;
   if (cleared) h += `<p class="wt-cleared">${cleared === 1 ? '1 other was' : cleared + ' others were'} already in the library, so ${cleared === 1 ? 'it was' : 'they were'} cleared.</p>`;
+  if (pdfBad.length) h += `<h3 class="wt-h attn">PDFs not saved (${pdfBad.length})</h3><ul class="wt-list">${pdfBad.map(pdfRow).join('')}</ul>`;
+  if (pdfOn.length) h += `<h3 class="wt-h">PDFs on their way (${pdfOn.length})</h3><ul class="wt-list">${pdfOn.map(pdfRow).join('')}</ul>`;
   if (out.length) h += `<h3 class="wt-h">Changes to your library (${out.length})</h3><ul class="wt-list">${out.map(x => row(x, false)).join('')}</ul>`;
   if (papers.length) h += `<h3 class="wt-h">Marks kept on this device (${papers.length})</h3><ul class="wt-list">${papers.map(t => `<li class="wt-row"><div class="wt-t"><b>${esc(t)}</b><span>highlights and notes</span></div></li>`).join('')}</ul>`;
   if (inbox) h += `<h3 class="wt-h">Your Inbox</h3><ul class="wt-list"><li class="wt-row"><div class="wt-t"><b>${plural(inbox, 'change', 'changes')}</b><span>works added or removed</span></div></li></ul>`;
-  if (!n && !out.length && !papers.length && !inbox) h += `<p class="wt-none">Nothing waiting: everything is on ${STORE_NAME()}.</p>`;
+  if (!n && !pdfBad.length && !pdfOn.length && !out.length && !papers.length && !inbox) h += `<p class="wt-none">Nothing waiting: everything is on ${STORE_NAME()}.</p>`;
   const top = was && $('#sheetBody') ? $('#sheetBody').scrollTop : 0;
   if (was) { sheetBodyHTML(h); $('#sheetCancel').hidden = true; $('#sheetBody').scrollTop = top; } else { showSheet(h, 'Done'); $('#sheetCancel').hidden = true; }
   sheet = { mode: 'waiting', rows, cleared };
@@ -1780,6 +1899,9 @@ $('#sheetBody').addEventListener('click', async ev => {
   const again = () => { netBadge(); if (sheet && sheet.mode === 'waiting') openWaiting(); };
   const li = ev.target.closest('[data-wc]'), g = li && sheet.rows[+li.dataset.wc];
   const send = ev.target.closest('[data-wt-send]');
+  const pa = ev.target.closest('[data-wt-pdf]'), pd = ev.target.closest('[data-wt-pdfdrop]');
+  if (pa) { pdfAgain(pa.dataset.wtPdf); return; }
+  if (pd) { const j = PDFUP.jobs.find(x => x.id === pd.dataset.wtPdfdrop); if (j) await pdfDrop(j); pdfShown(); return; }
   if (ev.target.closest('[data-wc-all]')) {
     let list = stuck();
     sheet.rows.forEach(x => { list = wtDropField(list, x.key, x.field); });
@@ -1835,13 +1957,19 @@ setInterval(() => { if (!document.hidden && gs) netBadge(); }, 20000);
 // Back online: what was kept on this device has gone to Drive (or couldn't).
 window.addEventListener('liblande-outbox', ev => {
   netBadge();
-  const d = ev.detail || {}, n = d.saved || 0, failed = d.failed || [];
+  const d = ev.detail || {}, n = d.late == null ? d.saved || 0 : d.late, failed = addedNot(d.failed || []);
+  // (What each publication is now, for the next change to it.)
+  Object.keys(d.hashes || {}).forEach(k => { const e = BYKEY.get(k); if (e && !e.ib) { e.h = d.hashes[k]; delete e.offline; } });
+  if (d.stamp) lastBibStamp = d.stamp;
+  if (d.gh) DATA.gh = d.gh;
+  (d.done || []).forEach(id => { [WROTE, ADDED].forEach(list => { const i = list.findIndex(w => w.id === id); if (i >= 0) list.splice(i, 1); }); });
+  if (failed.length) wroteNot(failed.flatMap(f => f.ids || []));
   let msg = n ? n + ' change' + (n === 1 ? '' : 's') + ' made offline ' + (n === 1 ? 'is' : 'are') + ' now saved to ' + STORE_NAME() + '.' : '';
   if (failed.length) {
     const who = failed.map(f => { const e = f.key && BYKEY.get(f.key); return e ? '\u201c' + (e.f.title || e.k) + '\u201d' : f.key; }).filter(Boolean);
     msg += (msg ? ' ' : '') + failed.length + ' couldn\u2019t be' + (who.length ? ' (' + who.slice(0, 3).join(', ') + (who.length > 3 ? '\u2026' : '') + ')' : '') + ': ' + wtReason(failed[0].reason);
   }
-  toast(msg, failed.length ? 10000 : 5000, failed.length ? { label: 'Show', run: openWaiting } : null);
+  if (msg) toast(msg, failed.length ? 10000 : 5000, failed.length ? { label: 'Show', run: openWaiting } : null);
   afterWrite();
 });
 
@@ -2290,6 +2418,8 @@ async function renameCore(e, newKey) {
   {
     const res = await callServer('renameKey', { key: old, newKey, expectHash: e.h || null, backupName: fileTime() });
     e.k = newKey; e.h = res.hash;
+    pdfRekey(old, newKey);
+    rvLibRekey(old, newKey);
     if (res.gh) DATA.gh = res.gh;
     (DATA.groups || []).forEach(g => { g.keys = g.keys.map(k => (k === old ? newKey : k)); });
     ENTRIES.forEach(x => ['crossref', 'related', 'versionof'].forEach(n => {
@@ -2315,7 +2445,7 @@ async function renameCore(e, newKey) {
 // its author), publisher, place, year, ISBN and series filled in, and the
 // link to the book (crossref) made when it's added. You give the title,
 // authors and pages.
-function openAddChapter(book) {
+function openAddChapter(book, pdf) {
   openAdd();
   sheet.chapterOf = book.k;
   $('#sheetBody .sheet-head h2').textContent = 'Add a chapter';
@@ -2328,7 +2458,8 @@ function openAddChapter(book) {
   // (Its pages from the book's PDF, if it has one; and its chapters not
   // yet in the library, suggested: see chapters.js.)
   if (readablePdfs(book).length) chPdfSetup(book);
-  chSuggest(book);
+  const found = chSuggest(book);
+  if (pdf) { sheet.chFound = found; setAddPdf(pdf); }
   const t = $('#sheetBody [data-field="title"]');
   if (t && !coarseMQ.matches) t.focus();
 }
@@ -2342,9 +2473,22 @@ function chaptersHTML(e) {
   const list = CHAPTERS.get(e.k) || [], add = gs && !e.ib && isBook(e), loose = add ? chLoose(e) : [];
   if (!list.length && !add) return '';
   const btn = add ? `<button type="button" class="ch-add" data-add-chapter title="Add a chapter of this book, with the book\u2019s details filled in">${ICON.addChapter}<span>Add chapter</span></button>` : '';
-  const row = (c, link) => `<li><button type="button" data-version="${esc(c.k)}"><span class="ch-t">${esc(c.f.title || c.k)}</span>${c.authorsShort ? `<span class="ch-a">${esc(c.authorsShort)}</span>` : ''}</button>` +
+  // (Its PDF: read, on its way, or one to attach; one dropped on the row is
+  // the chapter's.)
+  const pdf = (c, link) => {
+    if (!gs || c.ib) return '';
+    const i = (c.files || []).findIndex(f => f.id), on = pdfPending(c.k), name = esc(c.f.title || c.k);
+    if (i >= 0) return `<button type="button" class="ch-link ch-file" data-read-key="${esc(c.k)}" data-read="${i}" title="Read ${name}">${ICON.read}<span>Read</span></button>`;
+    if (on) return `<button type="button" class="ch-link ch-file" data-pdf-coming title="${on.stuck ? esc(on.stuck) : 'Its PDF is uploading'}">${on.stuck ? 'Not saved' : 'Uploading\u2026'}</button>`;
+    if (c.files && c.files.length) return '';
+    const inBook = readablePdfs(e).length;
+    return (inBook ? `<button type="button" class="ch-link ch-file" data-ch-read="${esc(c.k)}" title="Read ${name} in this book\u2019s PDF">${ICON.read}<span>Read in book</span></button>` : '') +
+      `<button type="button" class="ch-link ch-file" data-ch-attach="${esc(c.k)}" title="Attach a PDF to ${name} (or drop one here)" aria-label="Attach a PDF to ${name}">${ICON.clip}${link || inBook ? '' : '<span>Attach</span>'}</button>`;
+  };
+  const row = (c, link) => `<li data-ch-row="${esc(c.k)}"><button type="button" data-version="${esc(c.k)}"><span class="ch-t">${esc(c.f.title || c.k)}</span>${c.authorsShort ? `<span class="ch-a">${esc(c.authorsShort)}</span>` : ''}</button>` +
     (c.f.pages ? `<span class="ch-pp">pp. ${esc(c.f.pages.replace(/-+/g, '\u2013'))}</span>` : '') +
-    (link ? `<button type="button" class="ch-link" data-ch-link="${esc(c.k)}" title="Link it to this book">Link</button>` : '') + `</li>`;
+    `<span class="ch-acts">` + pdf(c, link) +
+    (link ? `<button type="button" class="ch-link" data-ch-link="${esc(c.k)}" title="Link it to this book">Link</button>` : '') + `</span></li>`;
   const looseHTML = loose.length ? `<div class="ch-loose"><h4><span>Not linked yet \u00b7 ${loose.length}</span>${loose.length > 1 ? `<button type="button" class="ch-link" data-ch-link-all>Link all</button>` : ''}</h4><ul>${loose.map(c => row(c, true)).join('')}</ul></div>` : '';
   if (!list.length) return `<section class="d-sec d-chapters"><h3><span>Chapters</span>${btn}</h3>${looseHTML}</section>`;
   return `<section class="d-sec d-chapters"><h3><span>Chapters in your library \u00b7 ${list.length}</span>${btn}</h3><ul>` + list.map(c => row(c, false)).join('') + `</ul>${looseHTML}</section>`;

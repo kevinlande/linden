@@ -1,8 +1,8 @@
 ﻿// Linden: Notes: a publication's notes (the .bib's Notes field, written as Markdown) and its PDF's highlights and notes, in the details pane's Notes view and a large pop-out editor, both formatted as you type.
 // (One of the app's scripts, which share one scope, loaded in order by
-// index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, commentsview, abstract, tour, tryit, start.)
+// index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, ownstyle, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, commentsview, abstract, pdfmatch, tour, tryit, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/notes.js'] = '2026-12-26.01';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/notes.js'] = '2026-12-28.10';
 /* ------------------------------------------------------------ notes */
 // The details pane shows Details or Notes (a switch at its top, or Alt-N;
 // the choice kept). Notes has your notes, in a box you type in, formatted
@@ -142,30 +142,6 @@ function nvBlock(el) {
   const b = n && n.closest && n.closest('p,div,h3,h4,li,blockquote');
   return b && el.contains(b) && b !== el ? b : null;
 }
-// Heading: pressed again, a Subheading (small capitals, as a report's
-// "Main comments"); again, plain text.
-function nvHeading(el) {
-  const b = nvBlock(el), h = b && b.closest('h3, h4');
-  const now = h && el.contains(h) ? h.nodeName : '';
-  nvExec('formatBlock', now === 'H3' ? '<h4>' : now === 'H4' ? '<p>' : '<h3>');
-  nvHeadingShown();
-}
-// (The button says which the line is: H, a heading; h, a subheading.)
-function nvHeadingShown() {
-  const el = document.activeElement, ed = el && el.isContentEditable ? el.closest('[contenteditable="true"]') : null;
-  if (!ed) return;
-  const b = nvBlock(ed), h = b && b.closest('h3, h4'), lv = h && ed.contains(h) ? h.nodeName : '';
-  document.querySelectorAll('.nv-hl').forEach(m => {
-    const btn = m.closest('button'), bar = btn && btn.parentElement;
-    // (Only the toolbar of the box you're writing in.)
-    if (!bar || !bar.parentElement || !bar.parentElement.contains(ed)) return;
-    m.textContent = lv === 'H4' ? 'h' : 'H';
-    btn.classList.toggle('on', !!lv);
-    const t = lv === 'H3' ? 'Heading (again: Subheading)' : lv === 'H4' ? 'Subheading (again: plain text)' : 'Heading, then Subheading';
-    btn.title = t; btn.setAttribute('aria-label', t);
-  });
-}
-document.addEventListener('selectionchange', () => { if (document.querySelector('.nv-hl')) nvHeadingShown(); });
 function nvToggleBlock(el, tag) {
   const b = nvBlock(el), inside = b && (b.closest(tag) || null);
   // (Out of a quotation: outdented, as setting the line to a paragraph
@@ -173,8 +149,8 @@ function nvToggleBlock(el, tag) {
   if (inside && el.contains(inside) && tag === 'blockquote') { nvExec('outdent'); nvExec('formatBlock', '<p>'); }
   else nvExec('formatBlock', inside && el.contains(inside) ? '<p>' : '<' + tag + '>');
 }
-// A Markdown mark typed at the start of a line ("- ", "* ", "1. ", "# ",
-// "> "), at its space: the line made a list, heading or quotation instead.
+// A Markdown mark typed at the start of a line ("- ", "* ", a bullet,
+// "1. ", "# ", "> "), at its space: the line made a list, heading or quotation instead.
 // (As the space is typed, not after: changed after, the caret lost its
 // place in some browsers.)
 function nvAutoFormat(el, ev) {
@@ -182,7 +158,7 @@ function nvAutoFormat(el, ev) {
   let b = nvBlock(el);
   const loose = !b && el.textContent.trim() && getSelection().anchorNode && getSelection().anchorNode.parentNode === el;
   const t = (b ? b.textContent : loose ? getSelection().anchorNode.textContent : '').replace(/\u00a0/g, ' ');
-  if (!/^([-*]|1[.)]|#|##|>)$/.test(t)) return;
+  if (!/^([-*\u2022]|1[.)]|#|##|>)$/.test(t)) return;
   if (b && (!/^(P|DIV)$/.test(b.nodeName) || b.closest('li,blockquote'))) return;
   ev.preventDefault();
   if (!b) { nvExec('formatBlock', '<p>'); b = nvBlock(el); if (!b) return; }
@@ -190,7 +166,7 @@ function nvAutoFormat(el, ev) {
   const r = document.createRange();
   r.setStart(b, 0); r.collapse(true);
   const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r);
-  if (t === '-' || t === '*') nvExec('insertUnorderedList');
+  if (/^[-*\u2022]$/.test(t)) nvExec('insertUnorderedList');
   else if (/^1/.test(t)) nvExec('insertOrderedList');
   else if (t === '#') nvExec('formatBlock', '<h3>');
   else if (t === '##') nvExec('formatBlock', '<h4>');
@@ -330,7 +306,7 @@ function nvListNumbers(el) {
     m.style.left = Math.max(8, Math.min(innerWidth - m.offsetWidth - 8, r.left - 28)) + 'px';
     // (Just under the number's line, so the pointer goes straight onto it.)
     const line = Math.min(r.bottom, r.top + (parseFloat(getComputedStyle(li).lineHeight) || 20));
-    m.style.top = Math.min(innerHeight - m.offsetHeight - 8, line + 2) + 'px';
+    m.style.top = Math.min(seenBottom() - m.offsetHeight - 8, line + 2) + 'px';
     m.addEventListener('mousedown', ev => ev.preventDefault());
     m.addEventListener('pointerenter', () => clearTimeout(hide));
     m.addEventListener('pointerleave', () => { hide = setTimeout(close, 400); });
@@ -388,7 +364,7 @@ function nvLink(el) {
   document.body.appendChild(box);
   const r = at.width || at.height ? at : host.getBoundingClientRect();
   box.style.left = Math.max(8, Math.min(innerWidth - box.offsetWidth - 8, r.left)) + 'px';
-  box.style.top = Math.min(innerHeight - box.offsetHeight - 8, r.bottom + 6) + 'px';
+  box.style.top = Math.min(seenBottom() - box.offsetHeight - 8, r.bottom + 6) + 'px';
   const input = box.querySelector('input');
   input.focus();
   const done = add => {
@@ -415,21 +391,28 @@ function nvLink(el) {
 // The caret inside a quotation (left at its end, say, by the last one put
 // in): on a line of its own after it, so what's put in next isn't put in
 // the quotation, or a quotation within it.
+// (Out of a list too, to after it: put in one, the quotation took your own
+// point into it. And with the caret after everything, in no line at all, as
+// when you haven't been in the notes: a new line, not the last one.)
 function nvOutOfQuote(ed) {
-  const b = nvBlock(ed);
-  let bq = b && b.closest('blockquote');
-  if (!bq || !ed.contains(bq)) return;
-  for (let up = bq.parentElement.closest('blockquote'); up && ed.contains(up); up = up.parentElement.closest('blockquote')) bq = up;
-  let next = bq.nextElementSibling;
-  if (!next || next.tagName !== 'P' || next.textContent.trim()) {
-    next = document.createElement('p');
-    next.append(document.createElement('br'));
-    bq.after(next);
+  const b = nvBlock(ed), IN = 'blockquote, ul, ol';
+  let next = null;
+  if (b) {
+    let out = b.closest(IN);
+    if (!out || !ed.contains(out) || out === ed) return;
+    for (let up = out.parentElement.closest(IN); up && up !== ed && ed.contains(up); up = up.parentElement.closest(IN)) out = up;
+    next = out.nextElementSibling;
+    if (!next || next.tagName !== 'P' || next.textContent.trim()) { next = nvEmptyLine(); out.after(next); }
+  } else {
+    if (!ed.textContent.trim()) return;
+    next = ed.lastElementChild;
+    if (!next || next.tagName !== 'P' || next.textContent.trim() || next.querySelector('img, canvas, [contenteditable="false"]')) { next = nvEmptyLine(); ed.append(next); }
   }
   const r = document.createRange(), s = getSelection();
   r.setStart(next, 0); r.collapse(true);
   s.removeAllRanges(); s.addRange(r);
 }
+function nvEmptyLine() { const p = document.createElement('p'); p.append(document.createElement('br')); return p; }
 function nvQuote(ed, q) {
   nvOutOfQuote(ed);
   const line = nvBlock(ed);
@@ -439,6 +422,10 @@ function nvQuote(ed, q) {
   nvExec('insertParagraph');
   nvExec('outdent');
   nvExec('formatBlock', '<p>');
+  // (Safari leaves a line break of its own after it: a blank line more with
+  // each quotation.)
+  const b = nvBlock(ed), extra = b && b.parentNode === ed && !b.textContent.trim() && b.nextSibling;
+  if (extra && extra.nodeName === 'BR') extra.remove();
   nvTagPages(ed);
   nvToNextLine(ed);
 }
@@ -625,13 +612,7 @@ function nvOpenAtLabel(e, label) {
   const fl = readablePdfs(e)[0];
   if (!fl) return;
   openPaper(e, fl);
-  const t0 = Date.now();
-  const wait = () => {
-    // (After the place it opens at, or that would come last.)
-    if (V.doc && V.file && V.file.id === fl.id && V.viewer && V.viewer.pdfDocument === V.doc && V.viewer.pagesCount && !V.restore) { rnGo(label); return; }
-    if (Date.now() - t0 < 15000) setTimeout(wait, 150);
-  };
-  setTimeout(wait, 150);
+  readerReady(fl.id).then(doc => { if (doc) rnGo(label); });
 }
 
 /* ---- the Notes view, in the details pane */
@@ -659,7 +640,7 @@ const NVI = d => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${d}</sv
 function notesViewHTML(e) {
   const pdf = readablePdfs(e).length;
   return `<section class="d-sec nv"><h3 class="nv-h">Your notes` + (gs ? `<button type="button" class="nv-pop" data-nv-pop title="Pop out (${esc(keyHint('notesPop'))})">${POP_ICON}<span>Pop out</span></button>` : '') + `</h3>` +
-    (gs ? `<div class="rn-tools nv-tools">` + NV_TOP(NVT, '<span class="rn-sep"></span>') + NV_LISTS(NVT, NVI) + NV_CITE() + `<span class="rn-state nv-state" aria-live="polite" data-ok>Saved</span></div>` : '') +
+    (gs ? `<div class="rn-tools nv-tools">` + NV_BAR(NVT, NVI) + `<span class="rn-state nv-state" aria-live="polite" data-ok>Saved</span></div>` : '') +
     `<div class="nv-wrap"><div class="nv-box notes-rich" data-nv-box role="textbox" aria-multiline="true" aria-label="Your notes" data-placeholder="${gs ? 'Write your notes\u2026' : 'No notes.'}" style="height:${NOTES.h}px"></div>` +
     (gs ? `<span class="nv-grip" data-nv-grip title="Drag to make the box taller or shorter"></span>` : '') + `</div>` +
     `</section>` +
@@ -784,11 +765,10 @@ function openNotesPop(e) {
   const wrap = document.createElement('div');
   wrap.className = 'np-wrap';
   wrap.innerHTML = `<div class="np-scrim" data-np-close></div><div class="np" role="dialog" aria-modal="true" aria-label="Notes on ${esc(e.f.title || e.k)}">` +
-    `<div class="np-head"><button type="button" class="tb-btn np-x" data-np-close aria-label="Close" title="Close (Esc)">${ICON.x}</button><h2>${esc(e.f.title || e.k)}<small>${esc([who.replace(/[{}]/g, ''), year].filter(Boolean).join(' ') + ' \u00b7 ' + e.k)}</small></h2>` +
-    `<span class="np-state" aria-live="polite">Saved</span></div>` +
+    `<div class="np-head"><h2>${esc(e.f.title || e.k)}<small>${esc([who.replace(/[{}]/g, ''), year].filter(Boolean).join(' ') + ' \u00b7 ' + e.k)}</small></h2>` +
+    `<span class="np-state" aria-live="polite">Saved</span><button type="button" class="btn primary np-done" data-np-close title="Done (Esc)">Done</button></div>` +
     `<div class="np-tools">` +
-    NV_TOP(b, '<span class="np-sep"></span>') + NV_LISTS(b, I) + '<span class="np-sep"></span>' +
-    NV_CITE() +
+    NV_BAR(b, I) +
     `</div><div class="np-body"><div class="np-edit notes-rich" role="textbox" aria-multiline="true" aria-label="Your notes" data-placeholder="Write your notes\u2026"></div>` +
     (readablePdfs(e).length ? `<aside class="np-side"><h4>From the PDF \u00b7 insert into your notes</h4><div class="np-marks"><p class="nv-none">Reading the PDF\u2019s highlights\u2026</p></div></aside>` : '') + `</div>` +
     `<div class="np-foot"><span>Markdown, in the .bib\u2019s Notes field \u00b7 saved as you type</span><span></span></div></div>`;
@@ -838,13 +818,7 @@ function openNotesPop(e) {
     if (t) {
       const k = t.dataset.np;
       back();
-      if (k === 'h') nvHeading(ed);
-      else if (k === 'quote') nvToggleBlock(ed, 'blockquote');
-      else if (k === 'ul') nvExec('insertUnorderedList');
-      else if (k === 'ol') nvExec('insertOrderedList');
-      else if (k === 'link') nvLink(ed);
-      else nvExec(k);
-      ed.dispatchEvent(new Event('input'));
+      nvCommand(ed, k);
       return;
     }
     if (ev.target.closest('[data-np-insall]') && NOTES.popMarks) {
@@ -888,7 +862,7 @@ const rnShown = () => !!(RN.ed && RN.ed.isConnected && !$('#viewer').hidden && (
 // phone, the sidebar's Notes tab, which fills the screen there.)
 // (Moved with the button for it: kept, for the screen held that way, wide
 // or tall.)
-const rnWhereKey = () => innerWidth > innerHeight ? 'notesWhereWide' : 'notesWhereTall';
+const rnWhereKey = () => innerWidth > screenH() ? 'notesWhereWide' : 'notesWhereTall';
 function rnWhere() {
   if (handheld()) return 'side';
   const chosen = store.get(rnWhereKey(), null);
@@ -902,10 +876,64 @@ const RN_MOVE = {
   side: ['Move your notes beside the page', '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M10 4.5v15"/><path d="M5.5 9h2.5M5.5 12h2.5" opacity=".6"/></svg>'],
   bottom: ['Move your notes below the page', '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M3.5 13h17"/><path d="M7 16.3h10" opacity=".6"/></svg>'],
 };
-// The notes' toolbar, the same in the reader, the pop-out and the library:
-// Undo, Redo | Heading, Bold, Italic | lists, Quotation, Link.
-const NV_TOP = (b, sep) => b('undo', 'Undo (\u2318Z)', UNDO_ICON) + b('redo', 'Redo (\u21e7\u2318Z)', REDO_ICON) + sep +
-  b('bold', 'Bold (\u2318B)', '<b>B</b>') + b('italic', 'Italic (\u2318I)', '<i>I</i>') + b('h', 'Heading, then Subheading', '<b class="nv-hl">H</b>') + sep;
+// The notes' toolbar, the same in the reader, the pop-out and the library,
+// and over a report: only what a keyboard doesn't do as well. Undo and Redo
+// where there's no Command-Z (touch); Bold, Italic; Aa, a menu of the
+// line's kinds, and Link; Cite. The menu's own buttons are here too, hidden:
+// it presses them, so each editor's toolbar works them its own way.
+const NV_BAR = (b, I) => b('undo', 'Undo (\u2318Z)', UNDO_ICON).replace('<button', '<button class="nv-un"') + b('redo', 'Redo (\u21e7\u2318Z)', REDO_ICON).replace('<button', '<button class="nv-un"') + '<span class="rn-sep nv-un"></span>' +
+  b('bold', 'Bold (\u2318B)', '<b>B</b>') + b('italic', 'Italic (\u2318I)', '<i>I</i>') +
+  '<button type="button" class="nv-aa" data-nv-aa aria-haspopup="menu" aria-expanded="false" title="Heading, quotation, lists, link" aria-label="Heading, quotation, lists, link"><span>Aa</span></button><span class="nv-more" hidden>' +
+  b('h3', 'Heading', '<b>H</b>') + b('h4', 'Subheading', '<b class="nv-h4">H</b>') + NV_LISTS(b, I) + '</span>' + NV_CITE();
+// What to type for each instead, at the start of a line (nvAutoFormat).
+const NV_TYPE = ['#', '##', '>', '-', '1.', '\u2318K'];
+let nvAaShut = null;
+document.addEventListener('click', ev => {
+  const b = ev.target.closest && ev.target.closest('[data-nv-aa]');
+  if (!b) return;
+  if (nvAaShut) { const was = nvAaShut.of; nvAaShut(); if (was === b) return; }
+  const from = [...b.nextElementSibling.children], m = document.createElement('div');
+  // (The line you're on: ticked in the menu.)
+  const s = getSelection(), at = s.anchorNode && (s.anchorNode.nodeType === 1 ? s.anchorNode : s.anchorNode.parentElement);
+  const ed = at && at.closest('[contenteditable="true"]'), here = ed && b.closest('.rn, .np, .nv, #vSideBody, #vPeekNotes, .rp-popbody, #rvDet');
+  const on = q => !!(here && here.contains(ed) && at.closest(q) && ed.contains(at.closest(q)) && at.closest(q) !== ed);
+  const list = on('li') ? at.closest('ul, ol').nodeName : '', now = [on('h3'), on('h4'), on('blockquote'), list === 'UL', list === 'OL', on('a[href]')];
+  m.id = 'nvAa';
+  m.className = 'menu-list nv-aa-menu';
+  m.setAttribute('role', 'menu');
+  m.innerHTML = from.map((o, i) => `<button type="button" role="menuitemcheckbox" aria-checked="${now[i]}" class="mi${now[i] ? ' on' : ''}">${o.innerHTML}<span>${esc(o.title.replace(/ \(.*/, ''))}</span><kbd>${esc(NV_TYPE[i])}</kbd></button>`).join('');
+  document.body.append(m);
+  const r = b.getBoundingClientRect(), w = m.offsetWidth, h = m.offsetHeight, foot = window.visualViewport ? visualViewport.offsetTop + visualViewport.height : innerHeight;
+  m.style.left = Math.max(8, Math.min(r.left, innerWidth - w - 8)) + 'px';
+  m.style.top = (r.bottom + 4 + h > foot - 8 && r.top - h - 4 > 8 ? r.top - h - 4 : Math.max(8, Math.min(r.bottom + 4, foot - h - 8))) + 'px';
+  b.setAttribute('aria-expanded', 'true');
+  const shut = nvAaShut = () => {
+    nvAaShut = null;
+    m.remove();
+    b.setAttribute('aria-expanded', 'false');
+    window.removeEventListener('pointerdown', out, true); window.removeEventListener('keydown', key, true); window.removeEventListener('resize', shut);
+  };
+  shut.of = b;
+  const out = x => { if (!m.contains(x.target) && !b.contains(x.target)) shut(); };
+  const key = x => {
+    if (x.key === 'Escape') { x.preventDefault(); x.stopImmediatePropagation(); shut(); return; }
+    const go = { ArrowDown: 1, ArrowUp: -1 }[x.key], all = [...m.children], i = all.indexOf(document.activeElement);
+    if (go) { x.preventDefault(); x.stopImmediatePropagation(); all[(i < 0 ? (go > 0 ? 0 : all.length - 1) : i + go + all.length) % all.length].focus(); return; }
+    if (i < 0) shut();
+  };
+  // (The caret kept where it is, and the iPad's keyboard up.)
+  m.addEventListener('mousedown', x => x.preventDefault());
+  m.addEventListener('click', x => {
+    const o = x.target.closest('button');
+    if (!o) return;
+    const i = [...m.children].indexOf(o);
+    shut();
+    from[i].click();
+  });
+  window.addEventListener('pointerdown', out, true); window.addEventListener('keydown', key, true); window.addEventListener('resize', shut);
+  if (!ev.detail) m.firstElementChild.focus();
+});
+document.addEventListener('mousedown', ev => { if (ev.target.closest && ev.target.closest('[data-nv-aa]')) ev.preventDefault(); });
 // Cite (app/citein.js): the same button in every notes and report toolbar,
 // after the formatting.
 const ciToField = ev => !!(ev.relatedTarget && ev.relatedTarget.closest && ev.relatedTarget.closest('.ci-field'));
@@ -916,7 +944,7 @@ const NV_LISTS = (b, I) => b('quote', 'Quotation', I('<path d="M5 17c2.5-.4 4-2.
   b('link', 'Link (\u2318K)', I('<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>'));
 // (One command, for any of the three editors.)
 function nvCommand(ed, k) {
-  if (k === 'h') nvHeading(ed);
+  if (k === 'h3' || k === 'h4') nvToggleBlock(ed, k);
   else if (k === 'quote') nvToggleBlock(ed, 'blockquote');
   else if (k === 'ul') nvExec('insertUnorderedList');
   else if (k === 'ol') nvExec('insertOrderedList');
@@ -928,32 +956,37 @@ function rnHTML(e, where) {
   const b = (k, title, icon) => `<button type="button" data-rn="${k}" title="${esc(title)}" aria-label="${esc(title)}">${icon}</button>`;
   const I = d => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
   return `<div class="rn">` + (gs ? `<div class="rn-tools">` +
-    NV_TOP(b, '<span class="rn-sep"></span>') + NV_LISTS(b, I) + NV_CITE() +
-    // (At the right, after Saved: where the notes go, not how they look.)
+    NV_BAR(b, I) +
     `<span class="rn-state" aria-live="polite" data-ok>Saved</span>` +
-    (handheld() || where === 'pane' ? '' : b('move', RN_MOVE[where === 'bottom' ? 'side' : 'bottom'][0], RN_MOVE[where === 'bottom' ? 'side' : 'bottom'][1]) +
-      b('pop', 'Pop out (' + keyHint('notesPop') + ')', POP_ICON)) +
     (handheld() && where !== 'pane' ? `<button type="button" class="rn-done" data-rn="done">Done</button>` : '') + `</div>` : '') +
     `<div class="rn-edit notes-rich" role="textbox" aria-multiline="true" aria-label="Your notes" data-placeholder="${!gs ? 'No notes.' : e.review ? 'Your own notes on the draft: never in the report\u2026' : 'Write your notes\u2026'}"></div>` +
     `<div class="rn-marks" hidden></div>` +
-    (gs && where !== 'pane' ? `<div class="rn-foot"><button type="button" class="linkish" data-rn-marks aria-expanded="false">Insert highlights or comments</button></div>` : '') + `</div>`;
+    (gs && where !== 'pane' ? `<div class="rn-foot">` +
+      // (At the foot: where the notes are, not how they look.)
+      (handheld() ? '' : b('move', RN_MOVE[where === 'bottom' ? 'side' : 'bottom'][0], RN_MOVE[where === 'bottom' ? 'side' : 'bottom'][1]) + b('pop', 'Pop out (' + keyHint('notesPop') + ')', POP_ICON)) +
+      `<button type="button" class="linkish" data-rn-marks aria-expanded="false">Insert highlights or comments</button></div>` : '') + `</div>`;
 }
-// (Saved: left out of a narrow toolbar, where there's no room; anything
-// else, said.)
-function rnState(st, text) { st.textContent = text; st.toggleAttribute('data-ok', text === 'Saved'); }
+// (Shown only when it isn't saved.)
+function rnState(st, text) { st.textContent = text; st.toggleAttribute('data-ok', text !== 'Not saved'); }
 function rnFlush() {
   clearTimeout(RN.timer);
   if (!RN.ed || !RN.e || !gs) return Promise.resolve(true);
   const ed = RN.ed, k = RN.e.k, st = RN.host && RN.host.querySelector('.rn-state'), md = htmlToMd(ed);
+  // (Not changed since they were shown: nothing to save, though they come
+  // back out of the editor written a little differently.)
+  if (ed._was === md) return Promise.resolve(true);
   const last = RN.last = { k, md };
   return notesSave(k, md, true).then(ok => {
+    if (ok) ed._was = md;
     if (ok && RN.last === last) RN.last = null;
     if (st && st.isConnected && RN.ed === ed) rnState(st, ok ? 'Saved' : 'Not saved');
     return ok;
   });
 }
 function rnMount(host, e, where) {
-  if (RN.ed && RN.ed !== host.querySelector('.rn-edit')) rnFlush();
+  // (Drawn again over itself too, its tab pressed while it's open: what was
+  // typed since the last save kept, and shown.)
+  if (RN.ed) rnFlush();
   Object.assign(RN, { e, host, where, ed: null, range: null });
   if (!e) { host.innerHTML = `<p class="v-side-note">This paper has no entry in the library, so no notes.</p>`; return; }
   host.innerHTML = rnHTML(e, where);
@@ -968,11 +1001,18 @@ function rnMount(host, e, where) {
     RN.timer = setTimeout(() => { if (st) rnState(st, 'Saving\u2026'); rnFlush(); }, 1500);
   }, e.k);
   nvTagPages(ed);
+  ed._was = RN.last && RN.last.k === e.k ? null : htmlToMd(ed);
   // (Not to the Cite field: its place in the text kept as it is.)
   ed.addEventListener('blur', ev => { if (RN.ed === ed) { if (!ciToField(ev)) nvTagPages(ed); rnFlush(); } });
   // (Where the caret was, for the buttons and Add to notes, which take the focus.)
   ['input', 'keyup', 'mouseup', 'touchend', 'focus'].forEach(t => ed.addEventListener(t, rnKeep));
   // Alt-N closes them again, from inside too (the editor keeps its keys).
+  // (Escape too, beside the page, as it does below it.)
+  ed.addEventListener('keydown', ev => {
+    if (ev.key !== 'Escape' || where !== 'side' || ev.defaultPrevented || ciOpen() || document.querySelector('.nv-linkbox') || $('#viewer').hidden) return;
+    ev.preventDefault(); ev.stopPropagation();
+    closeReaderNotes();
+  });
   ed.addEventListener('keydown', ev => { if (keyIs(ev, 'notesView')) { ev.preventDefault(); ev.stopPropagation(); toggleReaderNotes(); } }, true);
 }
 function rnKeep() { const s = getSelection(); if (RN.ed && s.rangeCount && RN.ed.contains(s.anchorNode)) RN.range = s.getRangeAt(0).cloneRange(); }
@@ -1095,6 +1135,7 @@ function rnPressed() { const b = $('#vNotesBtn'); if (b) b.setAttribute('aria-pr
 // Below the paper: the split screen's panel, showing the notes instead.
 function rnBottom() {
   const panel = $('#vPeek');
+  peekGone();
   rpBottomOff();
   PEEK.token++;
   PEEK.dest = null;
@@ -1104,8 +1145,8 @@ function rnBottom() {
   $('#vPeekNotes').hidden = false;
   $('#vSplitBtn').setAttribute('aria-pressed', 'false');
   if (panel.hidden) {
-    peekHeight(store.get('peekH', 1 / 3) < 0.4 ? 0.45 : store.get('peekH', 1 / 3));
-    panel.hidden = false; panel.classList.add('entering'); void panel.offsetWidth; panel.classList.remove('entering');
+    peekHeight(peekShare());
+    peekIn();
   }
   rnMount($('#vPeekNotes'), notesEntry(), 'bottom');
   showBack();
@@ -1162,7 +1203,7 @@ function rnAddPassage(text, pg, note, mine) {
   // (Not open: on an iPad held upright, below the page, whatever the notes
   // button opens; elsewhere where the notes button opens them.)
   if (!rnShown()) {
-    if (coarseMQ.matches && innerHeight > innerWidth) { rnBottom(); rnPressed(); } else openReaderNotes();
+    if (coarseMQ.matches && screenH() > innerWidth) { rnBottom(); rnPressed(); } else openReaderNotes();
   }
   if (!RN.ed) return;
   rnBack();
@@ -1222,7 +1263,8 @@ async function inkPicture(doc, n, rect, pad = 12) {
 // any quotation), as a passage is.
 function rnAddFigure(md, at) {
   if (!V.entry || !gs || !notesEntry()) return;
-  if (handheld() && !rnShown()) {
+  // (A draft's report open: at your notes' end, the report left open.)
+  if ((handheld() || rpShown()) && !rnShown()) {
     const k = V.entry.k;
     NOTES.saving.then(() => {
       const was = notesOf(BYKEY.get(k) || rvByKey(k)).trim();
@@ -1231,7 +1273,7 @@ function rnAddFigure(md, at) {
     return;
   }
   if (!rnShown()) {
-    if (coarseMQ.matches && innerHeight > innerWidth) { rnBottom(); rnPressed(); } else openReaderNotes();
+    if (coarseMQ.matches && screenH() > innerWidth) { rnBottom(); rnPressed(); } else openReaderNotes();
   }
   if (!RN.ed) return;
   rnBack();
@@ -1241,11 +1283,12 @@ function rnAddFigure(md, at) {
   nvExec('insertHTML', mdInline(md));
   nvExec('insertParagraph');
   const fig = [...RN.ed.querySelectorAll('.ink-fig:not([data-drawn])')].pop();
-  inkFigs(RN.ed);
+  const drawn = inkFigs(RN.ed);
   RN.ed.dispatchEvent(new Event('input'));
   rnKeep();
   if (coarseMQ.matches) RN.ed.blur();
-  if (fig) { fig.scrollIntoView({ block: 'nearest' }); fig.classList.add('rn-new'); setTimeout(() => fig.classList.remove('rn-new'), 1400); }
+  // (Into view again once its picture's drawn, and takes up its room.)
+  if (fig) { const show = () => { if (fig.isConnected) fig.scrollIntoView({ block: 'nearest' }); }; show(); drawn.then(show); fig.classList.add('rn-new'); setTimeout(() => fig.classList.remove('rn-new'), 1400); }
 }
 // A page tag: to that page of the paper (as printed: the journal's page
 // numbers, as the Quote bar works them out), with Back to where you were.
@@ -1265,4 +1308,142 @@ async function rnPageOf(label) {
   if (L) { const i = L.findIndex(l => String(l).toLowerCase() === want); if (i >= 0 && L.some((l, j) => l !== String(j + 1))) return i + 1; }
   for (let n = 1; n <= N; n++) { const p = await printedPage(n); if (p && String(p.page).toLowerCase() === want) return n; }
   return /^\d+$/.test(label) && +label >= 1 && +label <= N ? +label : 0;
+}
+
+/* ---- words scratched out with the Pencil */
+// The iPad finds the words under a scratch itself, and gets some wrong: in
+// a short paragraph between two quotations it takes the last word of the
+// one above. So the stroke is followed here too, and if none of what it's
+// about to delete is under the stroke, the words that are go instead.
+// (Sometimes it tells only where the Pencil came down, and deletes before
+// it's lifted: then it's the words of the scratch just before, on the same
+// line, if that deleted nothing, or else the word where it came down.)
+const SCRATCH = { s: null, last: null, busy: false };
+window.addEventListener('pointerdown', ev => {
+  const ed = ev.pointerType === 'pen' && ev.target.closest && ev.target.closest('.notes-rich[contenteditable="true"]');
+  SCRATCH.last = SCRATCH.s;
+  SCRATCH.s = ed ? { ed, id: ev.pointerId, at: performance.now(), x0: ev.clientX, x1: ev.clientX, y0: ev.clientY, y1: ev.clientY, far: 0, x: ev.clientX, up: 0 } : null;
+}, { capture: true, passive: true });
+window.addEventListener('pointermove', ev => {
+  const s = SCRATCH.s;
+  if (!s || s.up || ev.pointerId !== s.id) return;
+  s.far += Math.abs(ev.clientX - s.x); s.x = ev.clientX;
+  s.x0 = Math.min(s.x0, ev.clientX); s.x1 = Math.max(s.x1, ev.clientX); s.y0 = Math.min(s.y0, ev.clientY); s.y1 = Math.max(s.y1, ev.clientY);
+}, { capture: true, passive: true });
+['pointerup', 'pointercancel'].forEach(n => window.addEventListener(n, ev => { if (SCRATCH.s && ev.pointerId === SCRATCH.s.id) SCRATCH.s.up = performance.now(); }, { capture: true, passive: true }));
+// The words a stroke crosses, on one line: those it covers half of or more;
+// or the one nearest its middle.
+function scratchWords(s) {
+  const y = (s.y0 + s.y1) / 2, mid = (s.x0 + s.x1) / 2, w = document.createTreeWalker(s.ed, NodeFilter.SHOW_TEXT), r = document.createRange();
+  let from = null, to = null, near = null;
+  for (let n = w.nextNode(); n; n = w.nextNode()) {
+    if (n.parentNode.closest('[contenteditable="false"]')) continue;
+    r.selectNodeContents(n);
+    const all = r.getBoundingClientRect();
+    if (!all.width || y < all.top || y > all.bottom) continue;
+    for (const m of n.data.matchAll(/\S+/g)) {
+      const i = m.index, j = i + m[0].length;
+      r.setStart(n, i); r.setEnd(n, j);
+      // (A word broken over two lines: its part on this one.)
+      const b = [...r.getClientRects()].find(q => y >= q.top && y <= q.bottom);
+      if (!b) continue;
+      const off = Math.max(b.left - mid, mid - b.right, 0);
+      if (off < 30 && (!near || off < near.off)) near = { off, from: [n, i], to: [n, j] };
+      if (Math.min(b.right, s.x1) - Math.max(b.left, s.x0) < b.width * 0.5) continue;
+      from = from || [n, i]; to = [n, j];
+    }
+  }
+  if (!from && near) ({ from, to } = near);
+  if (!from) return null;
+  r.setStart(...from); r.setEnd(...to);
+  return r;
+}
+document.addEventListener('beforeinput', ev => {
+  let s = SCRATCH.s;
+  const last = SCRATCH.last, sel = getSelection(), now = performance.now();
+  if (SCRATCH.busy || ev.inputType !== 'deleteContentBackward' || !s || !s.ed.contains(ev.target) || !sel.rangeCount || sel.isCollapsed) return;
+  SCRATCH.s = SCRATCH.last = null;
+  if (!ev.cancelable || (s.up ? now - s.up > 700 : now - s.at > 3000)) return;
+  const its = sel.getRangeAt(0);
+  if (!s.up && s.far < 6) {
+    // (Only where it came down: the iPad's choice stands if it's on that line.)
+    const y = s.y0;
+    if ([...its.getClientRects()].some(b => b.width > 1 && y >= b.top - 4 && y <= b.bottom + 4)) return;
+    if (last && last.up && last.ed === s.ed && s.at - last.up < 6000 && last.y1 - last.y0 <= 30 && Math.abs((last.y0 + last.y1) / 2 - y) < 14 && s.x0 > last.x0 - 40 && s.x0 < last.x1 + 40) s = last;
+  // (To and fro, on one line; else it's left to the iPad.)
+  } else if (s.far < (s.x1 - s.x0) * 1.8 || s.x1 - s.x0 < 6 || s.y1 - s.y0 > 30) return;
+  const r = scratchWords(s);
+  if (!r || (its.compareBoundaryPoints(its.START_TO_END, r) > 0 && its.compareBoundaryPoints(its.END_TO_START, r) < 0)) return;
+  ev.preventDefault(); ev.stopPropagation();
+  // (And a space beside them, so that two aren't left.)
+  const a = r.startContainer, i = r.startOffset, z = r.endContainer, j = r.endOffset;
+  if (i > 0 && /\s/.test(a.data[i - 1])) r.setStart(a, i - 1);
+  else if (/\s/.test(z.data[j] || '')) r.setEnd(z, j + 1);
+  setTimeout(() => {
+    if (!s.ed.isConnected) return;
+    SCRATCH.busy = true;
+    try { sel.removeAllRanges(); sel.addRange(r); nvExec('delete'); } finally { SCRATCH.busy = false; }
+  }, 0);
+}, true);
+
+/* ---- what the Pencil does in notes, listed (?penlog), to find a fault */
+// The iPad's Scribble can't be tried anywhere but on an iPad: with ?penlog in
+// the address, what reaches the notes is listed, and a button copies it. No
+// words of the notes: only places, as counts of letters.
+if (/[?&]penlog\b/.test(location.search)) {
+  const log = [], t0 = performance.now(), here = n => n && (n.nodeType === 1 ? n : n.parentElement) && (n.nodeType === 1 ? n : n.parentElement).closest('.notes-rich');
+  const where = (ed, r) => { const a = nvOffset(ed, r), e = r.cloneRange(); e.collapse(false); return a + '-' + nvOffset(ed, e) + '/' + ed.textContent.length; };
+  const put = s => { log.push(Math.round(performance.now() - t0) + ' ' + s); if (log.length > 600) log.shift(); };
+  const box = ed => { const r = ed.getBoundingClientRect(); return ' box ' + [r.left, r.top, r.width, r.height].map(Math.round).join(','); };
+  ['pointerdown', 'pointerup', 'pointercancel', 'touchstart', 'touchcancel', 'focusin', 'focusout'].forEach(n => window.addEventListener(n, ev => {
+    const ed = here(ev.target);
+    if (ed) put(n + ' ' + (ev.pointerType || '') + (ev.clientX != null ? ' ' + Math.round(ev.clientX) + ',' + Math.round(ev.clientY) : '') + ' tool ' + V.tool + (ed.closest('.np') ? ' popout' : ed.closest('#vPeek') ? ' panel' : ' side') + box(ed));
+  }, { capture: true, passive: true }));
+  ['beforeinput', 'input'].forEach(n => window.addEventListener(n, ev => {
+    const ed = here(ev.target);
+    if (ed) put(n + ' ' + ev.inputType + ' ' + ((ev.getTargetRanges && ev.getTargetRanges()) || []).map(r => { const x = document.createRange(); x.setStart(r.startContainer, r.startOffset); x.setEnd(r.endContainer, r.endOffset); return where(ed, x); }).join(' '));
+  }, true));
+  window.addEventListener('selectionchange', () => { const s = getSelection(), ed = s.rangeCount && here(s.anchorNode); if (ed) put('selection ' + where(ed, s.getRangeAt(0)) + box(ed)); }, true);
+  // (The keyboard: how much of the page is left above it, and what was
+  // pressed last, as the notes are gone into.)
+  const view = why => { const vv = window.visualViewport; put('view ' + why + ' page ' + document.documentElement.clientHeight + ' inner ' + innerHeight + ' seen ' + (vv ? [vv.height, vv.offsetTop, vv.scale * 100].map(Math.round).join(',') : '') + ' last ' + lastPointer + ' ' + $('#viewer').className); };
+  if (window.visualViewport) visualViewport.addEventListener('resize', () => view('resize'));
+  window.addEventListener('focusin', ev => { if (here(ev.target)) { view('focus'); setTimeout(() => view('after'), 1200); } }, true);
+  // (Each stroke: how far it went, and the letters under it by the page's
+  // own reckoning, against what the iPad then selects and deletes.)
+  let st = null;
+  const under = (ed, x, y) => { const c = document.caretRangeFromPoint && document.caretRangeFromPoint(x, y); return c && ed.contains(c.startContainer) ? nvOffset(ed, c) : 'out'; };
+  const strokeEnd = why => {
+    if (!st) return;
+    const s = st, my = Math.round((s.y0 + s.y1) / 2), vv = window.visualViewport;
+    st = null; clearTimeout(s.t);
+    if (!s.ed.isConnected) return;
+    put('stroke ' + why + ' moves ' + s.n + ' x ' + [s.x0, s.x1].map(Math.round).join('-') + ' y ' + [s.y0, s.y1].map(Math.round).join('-') + ' letters ' + s.from + ' to ' + under(s.ed, s.x1, my) +
+      ' scroll ' + [s.ed.scrollTop, window.scrollY, vv ? vv.offsetTop : 0, vv ? vv.height : 0].map(Math.round).join(','));
+  };
+  window.addEventListener('pointerdown', ev => {
+    strokeEnd('next');
+    const ed = ev.pointerType === 'pen' && here(ev.target);
+    if (ed) st = { ed, n: 0, x0: ev.clientX, x1: ev.clientX, y0: ev.clientY, y1: ev.clientY, from: under(ed, ev.clientX, ev.clientY), t: setTimeout(() => strokeEnd('no lift'), 1500) };
+  }, { capture: true, passive: true });
+  window.addEventListener('pointermove', ev => {
+    if (!st || ev.pointerType !== 'pen' || !ev.buttons) return;
+    st.n++;
+    st.x0 = Math.min(st.x0, ev.clientX); st.x1 = Math.max(st.x1, ev.clientX); st.y0 = Math.min(st.y0, ev.clientY); st.y1 = Math.max(st.y1, ev.clientY);
+  }, { capture: true, passive: true });
+  ['pointerup', 'pointercancel'].forEach(n => window.addEventListener(n, ev => { if (ev.pointerType === 'pen') strokeEnd(n === 'pointerup' ? 'lifted' : 'cancelled'); }, { capture: true, passive: true }));
+  // (Three layouts to try it in: as it is; words further from the
+  // screen's edge; and without the panel's container and transition.)
+  const LAY = ['A', 'B', 'C'], css = document.createElement('style'), l = document.createElement('button');
+  css.textContent = ':root[data-pen="B"] #vPeek .rn-edit { padding-left: 60px; padding-right: 60px; } :root[data-pen="C"] #vPeek { transition: none; } :root[data-pen="C"] #vPeek .rn { container: none; }';
+  document.head.append(css);
+  l.type = 'button'; l.className = 'btn'; l.textContent = 'Layout A';
+  l.style.cssText = 'position:fixed;z-index:9999;right:12px;top:calc(50% - 52px);background:var(--panel)';
+  l.addEventListener('click', () => { const k = LAY[(LAY.indexOf(document.documentElement.dataset.pen || 'A') + 1) % 3]; document.documentElement.dataset.pen = k; l.textContent = 'Layout ' + k; put('layout ' + k); });
+  document.body.append(l);
+  const b = document.createElement('button');
+  b.type = 'button'; b.className = 'btn primary'; b.textContent = 'Copy Pencil log';
+  b.style.cssText = 'position:fixed;z-index:9999;right:12px;top:50%';
+  b.addEventListener('click', () => copy(navigator.userAgent + '\n' + log.join('\n'), 'Pencil log copied'));
+  document.body.append(b);
 }

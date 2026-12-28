@@ -1,8 +1,8 @@
 ﻿// Linden: citing as you write, in your notes and a report: Cite (the toolbar's, Ctrl-Cmd-C, or typing "((") puts a small field where you're typing, to find a work and cite it there; words selected are looked at (a citation typed by hand, a work's name, a topic), to link or cite; and a citation in the text shows its work's card.
 // (One of the app's scripts, which share one scope, loaded in order by
-// index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, commentsview, abstract, tour, tryit, start.)
+// index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, ownstyle, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, commentsview, abstract, pdfmatch, tour, tryit, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/citein.js'] = '2026-12-26.01';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/citein.js'] = '2026-12-28.10';
 // Where you can cite: a report's sections, a publication's notes (in the
 // details, beside the paper, popped out) and your notes on a draft.
 const CI_ED = '.notes-rich[data-rp-sec], .notes-rich[data-notes-key], .rv-nedit';
@@ -259,7 +259,7 @@ function ciPlace() {
   }
   const fr = f.el.getBoundingClientRect(), h = f.list.offsetHeight, lw = f.list.offsetWidth;
   f.list.style.left = Math.max(8, Math.min(innerWidth - lw - 8, fr.left)) + 'px';
-  f.list.style.top = (fr.bottom + 4 + h <= innerHeight - 8 ? fr.bottom + 4 : Math.max(8, fr.top - h - 4)) + 'px';
+  f.list.style.top = (fr.bottom + 4 + h <= seenBottom() - 8 ? fr.bottom + 4 : Math.max(8, fr.top - h - 4)) + 'px';
 }
 // The list: empty, what's cited here and lately; else the works with
 // every word typed (cited here first), then Find online.
@@ -540,7 +540,7 @@ function ciChip(ed, range, info) {
   const touch = matchMedia('(pointer: coarse)').matches;
   const tl = last.right + 18 + w <= innerWidth - 8 ? last.right + 18 : last.left - 18 - w >= 8 ? last.left - 18 - w : last.right - w / 2;
   el.style.left = Math.max(8, Math.min(innerWidth - w - 8, touch ? tl : last.right - w / 2)) + 'px';
-  el.style.top = (last.bottom + 6 + h <= Math.min(innerHeight, box.bottom + 40) - 8 ? last.bottom + 6 : Math.max(8, first.top - h - 6)) + 'px';
+  el.style.top = (last.bottom + 6 + h <= Math.min(seenBottom(), box.bottom + 40) - 8 ? last.bottom + 6 : Math.max(8, first.top - h - 6)) + 'px';
 }
 function ciChipClose() { if (CI.chip) { CI.chip.el.remove(); CI.chip = null; } }
 ['pointerdown', 'mousedown'].forEach(t => document.addEventListener(t, ev => { if ((CI.chip && CI.chip.el.contains(ev.target)) || (CI.card && CI.card.contains(ev.target))) ev.preventDefault(); }, true));
@@ -611,7 +611,7 @@ function ciCardPlace() {
   if (!el || !a) return;
   const w = el.offsetWidth, h = el.offsetHeight;
   el.style.left = Math.max(8, Math.min(innerWidth - w - 8, a.left - 12)) + 'px';
-  el.style.top = (a.bottom + 4 + h <= innerHeight - 8 ? a.bottom + 4 : Math.max(8, a.top - h - 4)) + 'px';
+  el.style.top = (a.bottom + 4 + h <= seenBottom() - 8 ? a.bottom + 4 : Math.max(8, a.top - h - 4)) + 'px';
 }
 const ciMeta = it => {
   if (it.e) return [ccNames({ e: it.e }), it.e.venue || it.e.f.journal || it.e.f.booktitle || it.e.f.publisher || '', it.e.f.year || ''].map(s => String(s).replace(/[{}]/g, '')).filter(Boolean).join(' \u00b7 ');
@@ -924,6 +924,11 @@ function ciToolsFit(tb) {
   const kids = [...tb.children].filter(k => k.offsetParent);
   if (kids.length && kids.some(k => k.offsetTop > kids[0].offsetTop + 4)) tb.classList.add('ci-tight');
 }
+// (The Annotations tab's colours: a dot and a number each, without their
+// names, where they'd take two rows.)
+const mcFit = g => { g.classList.remove('tight'); const k = g.children; if (k.length && k[k.length - 1].offsetTop > k[0].offsetTop + 4) g.classList.add('tight'); };
+const MC_RO = window.ResizeObserver ? new ResizeObserver(es => requestAnimationFrame(() => es.forEach(e => { if (e.target.isConnected) mcFit(e.target); else MC_RO.unobserve(e.target); }))) : null;
+new MutationObserver(() => { const g = document.querySelector('#vSideBody > .v-mark-cols'); if (g && !g.mcSeen) { g.mcSeen = true; mcFit(g); if (MC_RO) MC_RO.observe(g); } }).observe(document.querySelector('#vSideBody'), { childList: true });
 const ciToolsAll = () => document.querySelectorAll('.nv-cite').forEach(b => { const tb = b.parentElement; if (!tb.ciSeen && CI_RO) { tb.ciSeen = true; CI_RO.observe(tb); } ciToolsFit(tb); });
 new MutationObserver(ms => { if (ms.some(m => [...m.addedNodes].some(n => n.nodeType === 1 && (n.matches('.nv-cite, .rn-tools, .np-tools') || n.querySelector('.nv-cite'))))) requestAnimationFrame(ciToolsAll); })
   .observe(document.body, { childList: true, subtree: true });

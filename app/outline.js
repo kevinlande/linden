@@ -1,8 +1,8 @@
 ﻿// Linden: Outline editing: change a paper's outline, or make one, and save it into the PDF.
 // (One of the app's scripts, which share one scope, loaded in order by
-// index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, commentsview, abstract, tour, tryit, start.)
+// index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, ownstyle, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, commentsview, abstract, pdfmatch, tour, tryit, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/outline.js'] = '2026-12-26.01';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/outline.js'] = '2026-12-28.10';
 /* -------------------------------------------------------- outline editor */
 // In the sidebar's Outline tab: Edit the outline (the PDF's own, or the one
 // made from its printed Contents), or Make one afresh: from the Contents
@@ -27,7 +27,7 @@ async function oleLoad() {
     for (const it of list || []) {
       let page = it.page || 0, top = null;
       if (!page && it.dest) { const w = await destWhere(it.dest).catch(() => null); if (w) { page = w.page; top = w.top; } }
-      if (page) out.push({ title: String(it.title || '').trim() || 'Untitled', page, top, level });
+      if (page) out.push(Object.assign({ title: String(it.title || '').trim() || 'Untitled', page, top, level }, it.check ? { check: true } : null));
       await walk(it.items, page ? level + 1 : level);
     }
   };
@@ -67,7 +67,7 @@ function oleRender() {
       `<li data-ole-i="${i}" style="--lvl:${it.level}"><div class="v-ole-row"><span class="v-ole-grip" title="Drag right or left to move it in or out a level" aria-hidden="true">${OLE_GRIP}</span>` +
       `<input type="text" class="v-ole-title" value="${esc(it.title)}" aria-label="Title" spellcheck="true">` +
       `<button type="button" class="v-ole-here" data-ole-here="${i}" aria-label="Move to the page you\u2019re on" title="Move to the page you\u2019re on"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="3.5" width="13" height="17" rx="1.5"/><path d="M2.5 12h9M8.5 9l3 3-3 3"/></svg></button>` +
-      `<button type="button" class="v-ole-pg" data-ole-go="${i}" title="Go to the page">${esc(olePageName(it.page))}</button>` +
+      `<button type="button" class="v-ole-pg" data-ole-go="${i}" title="${it.check ? 'Its title wasn\u2019t found on this page. Go to it' : 'Go to the page'}">${esc(olePageName(it.page))}${it.check ? '?' : ''}</button>` +
       `<button type="button" class="v-ole-del" data-ole-del="${i}" aria-label="Delete" title="Delete"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M7.5 12h9"/></svg></button></div></li>`).join('') + `</ol>`
       : `<p class="v-side-note">No entries. Go to a page and press +, or Make\u2026 one.</p>`) +
     `</div>`;
@@ -100,7 +100,7 @@ function oleAct(act) {
     const end = subtreeEnd(i);
     for (let k = i; k < end; k++) list[k].level++;
   } else if (act === 'here') {
-    it.page = V.viewer.currentPageNumber; it.top = null;
+    it.page = V.viewer.currentPageNumber; it.top = null; delete it.check;
   } else if (act === 'del') {
     // (Its own entries move up a level, rather than going too.)
     const end = subtreeEnd(i);
@@ -449,12 +449,13 @@ async function oleMake(kind) {
   try {
     let items = [], from = '';
     if (kind === 'toc') {
-      // The Contents on the page you're on; or else the one found in the
-      // first pages.
+      // The Contents on the page you're on, if it is one; or else the one
+      // found in the first pages (all of it, when you're part way through).
       const n = V.viewer.currentPageNumber;
       body.innerHTML = `<p class="v-side-note">Reading the Contents\u2026</p>`;
-      let made = await printedContents(doc, null, n);
-      if (!made || !made.items.length) made = await printedContents(doc, null);
+      const found = await printedContents(doc, null);
+      let made = found && n >= found.from && n <= found.to ? found : await printedContents(doc, null, n);
+      if (!made || !made.items.length) made = found;
       if (doc !== V.doc) return;
       if (!made || !made.items.length) {
         // (Many papers, and some books, have none: the headings instead.)
@@ -464,9 +465,11 @@ async function oleMake(kind) {
         if (OLE.on) oleRender(); else showOutline();
         return;
       }
-      const walk = (list, level) => { for (const it of list) { if (it.page) items.push({ title: it.title, page: it.page, top: null, level }); walk(it.items || [], level + 1); } };
+      const walk = (list, level) => { for (const it of list) { if (it.page) items.push(Object.assign({ title: it.title, page: it.page, top: null, level }, it.check ? { check: true } : null)); walk(it.items || [], level + 1); } };
       walk(made.items, 0);
       from = 'Made from the Contents on page' + (made.from === made.to ? ' ' + made.from : 's ' + made.from + '\u2013' + made.to) + '.';
+      const doubt = items.filter(it => it.check).length;
+      if (doubt) from += ' ' + (doubt === 1 ? 'One page with a ? wasn\u2019t' : doubt + ' pages with a ? weren\u2019t') + ' confirmed.';
     } else {
       items = await headingOutline(doc, p => { if (p % 10 === 1) body.innerHTML = `<p class="v-side-note">Looking for headings: page ${p} of ${doc.numPages}\u2026</p>`; });
       if (doc !== V.doc) return;

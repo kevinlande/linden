@@ -158,7 +158,7 @@
   border-color: var(--glass-edge); box-shadow: inset 0 1px 0 var(--glass-rim), inset 0 0 0 .5px var(--glass-rim), var(--shadow);
 }
 /* (Menus nearly solid: their words read over a page's text behind them.) */
-:root[data-glass] .menu-list { background: color-mix(in srgb, var(--panel) 94%, transparent); }
+:root[data-glass] .menu-list, :root[data-glass] .vp-panel { background: color-mix(in srgb, var(--panel) 94%, transparent); }
 :root[data-glass] .v-back { background: color-mix(in srgb, var(--panel) 62%, transparent); color: var(--accent);
   -webkit-backdrop-filter: saturate(190%) blur(26px); backdrop-filter: saturate(190%) blur(26px);
   box-shadow: inset 0 1px 0 var(--glass-rim), inset 0 0 0 .5px var(--glass-rim), var(--shadow); }
@@ -220,6 +220,9 @@
 html, body { height: 100%; }
 /* The page itself never scrolls or bounces; only the lists and panes in it do. */
 html, body { overscroll-behavior: none; }
+/* (Two quick taps are two taps: Safari otherwise zoomed the whole app in,
+   and it stayed so.) */
+html, body, button, [role="button"], summary, label, input, select { touch-action: manipulation; }
 /* Tab strips scroll sideways only: a drag across them doesn't also pull
    the page up or down. (The toolbar around them doesn't drag at all.) */
 .toolbar, .v-tabs, .tab-scroll { touch-action: pan-x; overscroll-behavior: contain; }
@@ -629,7 +632,7 @@ svg.i { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor;
 .set-links { display: grid; gap: 8px; }
 .set-links[hidden] { display: none; }
 /* The first setup: start from a .bib, from Zotero, or from nothing. */
-.seg.setup-ways { margin: 14px 0 2px; }
+.seg.setup-ways { margin: 14px 0 2px; grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .seg.setup-ways button { padding: 8px 6px; font-size: 13.5px; }
 /* Limited access: Google's picker, in three steps, in place of links. */
 .set-picks { display: grid; gap: 8px; margin-top: 12px; }
@@ -655,7 +658,7 @@ svg.i { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor;
 @media (hover: hover) { .set-act:not([aria-expanded="true"]):hover { background: var(--side-hover); } }
 .set-act[aria-expanded="true"] { background: var(--accent-soft); }
 .set-addlib { display: grid; gap: 8px; padding-top: 4px; }
-.set-addlib .seg.setup-ways { margin: 4px 0 0; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.set-addlib .seg.setup-ways { margin: 4px 0 0; grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .set-lib.cur { cursor: default; }
 @media (hover: hover) { .set-lib.cur:hover { border-color: var(--line); } }
 .set-lib.cur .i { color: var(--accent); }
@@ -1301,6 +1304,7 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
 .row.sel { background: var(--sel); color: var(--sel-text); }
 .row.sel .c-year, .row.sel .c-added, .row.sel .c-venue { color: var(--sel-muted); }
 .row.sel .fileicon { color: var(--sel-text); }
+.row.sel .c-title .ch-count, .row.sel .c-title .in-book { color: var(--sel-text); }
 .row .c-venue { color: var(--muted); font-style: italic; }
 .fileicon { display: inline-flex; padding: 4px; border-radius: 5px; color: var(--muted); }
 @media (hover: hover) { .fileicon:hover { color: var(--accent); } }
@@ -1403,9 +1407,8 @@ button.fileicon { border: 0; background: none; cursor: pointer; }
 .viewer:not(.rv-paper) [data-vtab="report"] { display: none; }
 /* (A draft's report: its sections written as notes are.) */
 .rp { display: flex; flex-direction: column; gap: 10px; padding: 10px 12px 16px; }
-.rp-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .rp-dec { display: flex; align-items: center; gap: 8px; font: 600 11px var(--ui); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
-.rp-dec select { font: 13px var(--ui); letter-spacing: 0; text-transform: none; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 7px; padding: 3px 6px; min-height: 30px; }
+.rp-dec select { min-width: 0; max-width: 100%; font: 13px var(--ui); letter-spacing: 0; text-transform: none; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 7px; padding: 3px 6px; min-height: 30px; }
 .rp-sec h4 { margin: 4px 0 4px; font: 600 11px var(--ui); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
 .rp-sec.rp-private h4 { color: var(--editorial); }
 .rp-edit { position: relative; min-height: 64px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); outline: none; }
@@ -1515,6 +1518,30 @@ button.fileicon { border: 0; background: none; cursor: pointer; }
 .d-chapters .ch-t { font: 15px/1.3 var(--serif); color: var(--accent); }
 .d-chapters .ch-a { font-size: 12.5px; color: var(--muted); }
 .d-chapters .ch-pp { flex: none; font-size: 12px; color: var(--faint); font-variant-numeric: tabular-nums; }
+.ch-link.ch-file { display: inline-flex; align-items: center; gap: 5px; align-self: center; border-color: transparent; background: none; padding: 3px 7px; }
+.ch-file .i { width: 15px; height: 15px; }
+/* A chapter's buttons, together: under its title where there's no room. */
+.d-chapters li[data-ch-row] { flex-wrap: wrap; row-gap: 2px; }
+.d-chapters li[data-ch-row] > button { flex: 1 1 170px; }
+.ch-acts { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; }
+.ch-acts:empty { display: none; }
+.card .pdf.rd-book { display: inline-grid; place-items: center; }
+.card .pdf.rd-book .i { width: 13px; height: 13px; }
+.d-chapters li.drop-on { outline: 2px solid var(--accent); outline-offset: -1px; border-radius: 8px; background: var(--accent-soft); }
+/* A PDF attached to a book: what it is (the book, a chapter, a new one). */
+.wh-file { overflow-wrap: anywhere; }
+.wh { border: 0; margin: 12px 0 0; padding: 0; min-width: 0; }
+.wh-list { border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.wh legend { padding: 0 0 6px; font-weight: 600; font-size: 13.5px; }
+#sheetBody .wh-row { margin: 0; font-weight: 400; color: var(--text); display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 7px 12px; border-top: 1px solid var(--line); cursor: pointer; }
+#sheetBody .wh-row:first-child { border-top: 0; }
+#sheetBody .wh-row:has(input:checked) { background: var(--accent-soft); }
+.wh-row input { flex: none; width: 16px; height: 16px; margin: 0; accent-color: var(--accent); }
+.wh-main { flex: 1; min-width: 0; font-size: 14px; line-height: 1.3; }
+.wh-main small { display: block; color: var(--muted); font-size: 12.5px; }
+.wh-t { font-family: var(--serif); font-size: 15px; }
+.wh-row .ch-pp, .wh-has { flex: none; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.wh-tag { flex: none; font-size: 12px; font-weight: 600; color: var(--accent); }
 .ch-not { margin-top: 10px; }
 .ch-loose { margin-top: 10px; }
 .ch-loose h4 { display: flex; align-items: center; justify-content: space-between; margin: 0 0 6px; font: 600 11px var(--ui); color: var(--muted); letter-spacing: .06em; text-transform: uppercase; }
@@ -1555,6 +1582,17 @@ button.fileicon { border: 0; background: none; cursor: pointer; }
 .ch-pdf-st { margin: 0; font-size: 13px; color: var(--muted); }
 .ch-pdf-st b { color: var(--text); }
 .ch-guess { color: #c08a2a; }
+.ch-pdf-open { border: 0; background: none; padding: 0; font: inherit; color: var(--accent); text-decoration: underline; cursor: pointer; }
+.ch-pdf .sp-range, .ch-pdf .sp-picks { margin-top: 0; }
+/* Attach on a chapter: its pages, from its book's PDF. */
+#sheetBody .ch-for { margin: 0; font: 17px/1.3 var(--serif); color: var(--text); }
+.ch-pages legend { padding-left: 0; }
+#sheetBody .ch-for-in { margin: 2px 0 14px; }
+.ch-pages .ch-pdf-st { margin-top: 7px; }
+.ch-pages .ch-pdf-ends { margin-top: 14px; }
+.ch-own { display: flex; align-items: center; gap: 12px; margin-top: 18px; padding-top: 12px; border-top: 1px solid var(--line); font-size: 13.5px; color: var(--muted); }
+.ch-own .btn { margin-left: auto; flex: none; }
+@media (max-width: 480px) { .ch-pages .ch-pdf-ends { gap: 12px; } .ch-pages .ch-th, .ch-pages .ch-th canvas { max-width: 138px; } }
 .ch-pdf-ends { display: flex; gap: 14px; flex-wrap: wrap; }
 .ch-end { display: grid; justify-items: center; gap: 4px; }
 .ch-th { display: grid; place-items: center; width: 150px; min-height: 190px; padding: 0; border: 1px solid var(--line); border-radius: 4px; background: #fff; overflow: hidden; cursor: zoom-in; position: relative; }
@@ -1574,6 +1612,7 @@ button.fileicon { border: 0; background: none; cursor: pointer; }
 .ch-end-l { font-size: 11.5px; color: var(--muted); }
 .ch-step { display: inline-flex; align-items: center; gap: 6px; }
 .ch-step .btn { height: 26px; min-height: 26px; width: 28px; padding: 0; justify-content: center; }
+@media (pointer: coarse) { .ch-step .btn { width: 44px; height: 44px; min-height: 44px; } }
 .ch-step b { min-width: 3ch; text-align: center; font-variant-numeric: tabular-nums; }
 .add-in { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; padding: 7px 10px; border-radius: 8px; background: var(--accent-soft); font-size: 13px; }
 .add-in .i { width: 15px; height: 15px; flex: none; }
@@ -1694,6 +1733,8 @@ button.fileicon { border: 0; background: none; cursor: pointer; }
 .cite-list { display: grid; max-height: 290px; overflow-y: auto; border: 1px solid var(--line); border-radius: var(--r-m); }
 .cite-list > .hint { margin: 0; padding: 10px 12px; }
 .cite-st { display: flex; align-items: center; gap: 10px; padding: 8px 12px; cursor: pointer; font-size: 14px; font-weight: 400; color: var(--text); margin: 0; }
+.cite-grp { position: sticky; top: 0; z-index: 1; padding: 6px 12px; background: var(--panel); border-bottom: 1px solid var(--line); color: var(--muted); font-size: 12px; font-weight: 600; }
+.cite-st + .cite-grp { border-top: 1px solid var(--line); }
 .cite-st + .cite-st { border-top: 1px solid var(--line); }
 .cite-st input { margin: 0; accent-color: var(--accent); flex: none; }
 .cite-st span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -1765,6 +1806,14 @@ details.d-sec[open] summary { margin-bottom: 8px; }
 /* With the iPad's keyboard up: the reader fits the part of the screen
    above it (see kbFit), its bars still at the top, not panned off. */
 .viewer.kb-up { bottom: auto; top: var(--vv-top, 0px); height: var(--vv-h, 100%); }
+/* (Above it, and behind the keyboard, as it goes: not the library
+   underneath.) */
+.viewer.kb-up::after, .viewer.kb-up::before { content: ""; position: absolute; left: 0; right: 0; top: 100%; height: 100vh; background: var(--panel); }
+.viewer.kb-up::before { top: auto; bottom: 100%; }
+/* The keyboard on its way: the panel below the page is raised to clear it,
+   its own colour down to the bottom, so it comes up as one sheet. */
+.viewer.kb-soon .v-peek { bottom: var(--kb-h); }
+.v-peek.notes::after { content: ""; position: absolute; left: 0; right: 0; top: 100%; height: 100vh; background: var(--panel); }
 .v-bar {
   display: flex; align-items: center; gap: 6px; padding: 6px 8px;
   padding-top: calc(6px + env(safe-area-inset-top, 0px));
@@ -1827,9 +1876,15 @@ details.d-sec[open] summary { margin-bottom: 8px; }
    moving: a tap on the page hides them or brings them back. (The markup
    toolbar stays; its own button hides it.) --top-h is their height. */
 .v-top { position: absolute; z-index: 8; top: 0; left: 0; right: 0; transition: transform .3s cubic-bezier(.2, .8, .2, 1); will-change: transform; }
-.viewer.bars-hidden .v-top { transform: translateY(-100%); }
+.viewer.bars-hidden .v-top, .viewer.kb-tight .v-top { transform: translateY(-100%); }
+.viewer.kb-tight :is(.v-side, .v-fside) { top: 0; }
+.viewer.kb-tight :is(.v-palette, .vp-show) { opacity: 0; pointer-events: none; }
+.viewer.kb-lift .v-scroll .pdfViewer { padding-top: 8px; }
+.viewer.kb-tight .rn-foot { display: none; }
+.viewer.kb-tight .rn-tools { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+.viewer.kb-tight .rn-tools > * { flex-shrink: 0; }
 /* Showing and hiding: an eased glide (as iOS's), the fade a touch quicker. */
-.v-palette, .vp-show { --glide: cubic-bezier(.32, .72, 0, 1); transition: opacity .26s ease, transform .2s, scale .34s var(--glide), translate .34s var(--glide); }
+.v-palette, .vp-show, .vp-panel { --glide: cubic-bezier(.32, .72, 0, 1); }
 /* Coming and going: they fade and grow in, and shrink away. */
 .v-palette.entering, .vp-show.entering, .v-palette.leaving, .vp-show.leaving { opacity: 0; scale: .9; }
 /* Flicked away (or brought back): it slides to (or from) its edge. */
@@ -1839,15 +1894,9 @@ details.d-sec[open] summary { margin-bottom: 8px; }
 .v-palette[data-edge="top"].leaving, .v-palette[data-edge="top"].entering { translate: 0 -70px; }
 .v-palette[data-edge="bottom"].leaving, .v-palette[data-edge="bottom"].entering { translate: 0 70px; }
 .v-palette.leaving, .vp-show.leaving { pointer-events: none; }
-/* The less usual kind of a tool (freehand, strike-through): a dot in the
-   button's corner, so it's seen at a glance. */
-/* A tool with another kind (highlight/freehand, underline/strike): a small
-   corner triangle, the usual sign that holding the button offers more. */
-.v-palette [data-tool].has-alt { position: relative; }
-.v-palette [data-tool].has-alt::before { content: ''; position: absolute; right: 3px; bottom: 3px; width: 0; height: 0; border-style: solid; border-width: 0 0 5px 5px; border-color: transparent transparent currentColor transparent; opacity: .5; pointer-events: none; }
-.v-palette [data-tool].has-alt[aria-pressed="true"]::before { opacity: .8; }
-.v-palette [data-tool].odd-kind { position: relative; }
-.v-palette [data-tool].odd-kind::after { content: ''; position: absolute; top: 5px; right: 5px; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 1.5px var(--panel); }
+/* Undo, while there's something to redo: a small corner triangle, the usual
+   sign that holding a button offers more. */
+.v-palette #vpUndo.has-alt::before { content: ''; position: absolute; right: 3px; bottom: 3px; width: 0; height: 0; border-style: solid; border-width: 0 0 5px 5px; border-color: transparent transparent currentColor transparent; opacity: .5; pointer-events: none; }
 /* Going away: slower, and eased at both ends, so it's seen to go. */
 .v-palette.leaving, .vp-show.leaving { transition: opacity .42s ease .08s, scale .5s cubic-bezier(.45, 0, .25, 1), translate .5s cubic-bezier(.45, 0, .25, 1); }
 @media (prefers-reduced-motion: reduce) { .v-palette, .vp-show { transition: none; } }
@@ -1855,7 +1904,7 @@ details.d-sec[open] summary { margin-bottom: 8px; }
 .v-title-wrap { flex: 1; min-width: 0; display: flex; align-items: center; gap: 2px; }
 /* The start page, with no paper open: three lists of papers to open,
    the reader's tools put away meanwhile. */
-.viewer.start .v-tools, .viewer.start .v-page, .viewer.start #vPalette, .viewer.start .v-scroll, .viewer.start .v-rail, .viewer.start .v-pagepill, .viewer.start .v-side, .viewer.start .v-fside { display: none !important; }
+.viewer.start .v-tools, .viewer.start .v-palrow, .viewer.start #vPalette, .viewer.start .v-scroll, .viewer.start .v-rail, .viewer.start .v-pagepill, .viewer.start .v-side, .viewer.start .v-fside { display: none !important; }
 /* (The sidebar button left in its place, grayed out: no paper to show
    pages of, but nothing moves from library to reader.) */
 .viewer.start #vSideBtn { opacity: .35; pointer-events: none; }
@@ -1893,7 +1942,7 @@ details.d-sec[open] summary { margin-bottom: 8px; }
 /* (An iPad upright: the tab row always, its + at the end; the bar without
    the title, which the tabs show.) */
 .viewer.tabs-row .v-title-wrap { display: none; }
-.viewer.tabs-row .v-bar .v-page { margin-left: auto; }
+.viewer.tabs-row .v-tools { margin-left: auto; }
 .viewer.tabs-row .v-tabs-wrap { display: flex; align-items: center; background: var(--panel); border-bottom: 1px solid var(--line); }
 /* (In glass, that row is glass, as the bar above it: the page shows
    through it, and through the tabs on it.) */
@@ -1906,24 +1955,19 @@ details.d-sec[open] summary { margin-bottom: 8px; }
 .v-title-x { flex: none; width: 28px; height: 28px; opacity: .7; }
 .v-title-x .i { width: 14px; height: 14px; }
 @media (hover: hover) { .v-title-x:hover { opacity: 1; } }
-.v-page, .v-zoom { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.v-zoom { min-width: 40px; text-align: center; }
-button.v-zoom { height: 28px; padding: 0 6px; border: 1px solid transparent; border-radius: 7px; background: none; cursor: pointer; font-family: inherit; }
-@media (hover: hover) { button.v-zoom:hover { background: var(--side-hover); color: var(--text); } }
 .v-tools { display: flex; align-items: center; gap: 2px; }
-/* (Zoom out, the zoom, zoom in: one bordered segment, as .seg; a space
-   after it.) */
-.v-zoomgrp { display: inline-flex; align-items: stretch; height: 28px; margin-right: 8px; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
-.v-zoomgrp > button { height: 100%; border: 0; border-radius: 0; }
-.v-zoomgrp .v-zoomctl { width: 26px; padding: 0; justify-content: center; }
-.v-zoomgrp .v-zoomctl .i { width: 14px; height: 14px; }
-.v-zoomgrp button.v-zoom { min-width: 40px; padding: 0 2px; border-inline: 1px solid var(--line); }
-.v-zoomgrp :focus-visible { outline-offset: -2px; }
-@media (pointer: coarse) {
-  .v-zoomgrp { height: 36px; }
-  .v-zoomgrp > button, .v-zoomgrp button.v-zoom { height: 100%; min-height: 0; }
-  .v-zoomgrp .v-zoomctl { width: 40px; }
-}
+/* Page and zoom: a panel from the bar. */
+.menu-list.v-view { width: 232px; padding: 6px; font-size: 13.5px; }
+.vv-row { display: flex; align-items: center; gap: 6px; min-height: 36px; padding: 2px 6px; }
+.vv-row > :first-child { flex: 1; }
+.vv-row input { width: 48px; height: 28px; padding: 0 4px; text-align: center; border: 1px solid var(--line); border-radius: 7px; background: var(--bg); color: var(--text); font: 13.5px var(--ui); font-variant-numeric: tabular-nums; }
+.vv-row #vPage { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.menu-list .vv-z { width: 32px; height: 32px; padding: 0; display: grid; place-items: center; border: 1px solid var(--line); border-radius: 8px; }
+.vv-pc { min-width: 44px; text-align: center; font-variant-numeric: tabular-nums; }
+.v-view .mi::before { content: ''; flex: none; width: 14px; color: var(--accent); }
+.v-view .mi[aria-checked="true"]::before { content: '\2713'; }
+@media (hover: hover) { .menu-list .vv-z:hover { background: var(--side-hover); } }
+@media (pointer: coarse) { .vv-row input { width: 56px; height: 36px; font-size: 16px; } .menu-list .vv-z { width: 44px; height: 44px; } }
 .v-bar .btn { min-height: 30px; padding: 4px 10px; }
 .v-bar .btn:disabled { opacity: .5; }
 .v-bar .menu-list { top: calc(100% + 6px); }
@@ -2071,6 +2115,9 @@ body.is-offline .fileicon:not(.saved), body.is-offline .pdf:not(.saved) { opacit
 @keyframes savePulse { 50% { opacity: .35; } }
 @media (prefers-reduced-motion: reduce) { .net-badge.saving .i { animation: none; opacity: .5; } }
 .toolbar .tb-btn.net-badge { width: auto; padding: 0 7px; }
+/* The reader's cloud: first of the buttons, its place kept while there's
+   nothing to say, so it moves none of them as it comes and goes. */
+@media (min-width: 600px) { .v-tools > #vNetBadge { flex: none; min-width: 36px; justify-content: center; } .v-tools > #vNetBadge[hidden] { display: inline-flex !important; visibility: hidden; } }
 .pick-ib .i { width: 16px; height: 16px; }
 @media (max-width: 699px) { .pick-bar .pick-act > span { display: none; } .pick-bar .pick-act { padding: 0 11px; } }
 .bulk-kws { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 8px; }
@@ -2093,6 +2140,9 @@ body.is-offline .fileicon:not(.saved), body.is-offline .pdf:not(.saved) { opacit
    picture) have the spot behind them turned back. */
 .viewer.dark-pages #vPages .canvasWrapper > canvas, .viewer.dark-pages #vPeekPages .canvasWrapper > canvas { filter: invert(1) hue-rotate(180deg); }
 .viewer.dark-pages #vPages .canvasWrapper > svg.highlight { --blend-mode: difference; }
+/* Drawings and text not yet in the picture: turned as it is, so black ink is
+   white on the dark page, now as after saving. */
+.viewer.dark-pages #vPages .canvasWrapper > svg.draw, .viewer.dark-pages #vPages .freeTextEditor > .internal { filter: invert(1) hue-rotate(180deg); }
 /* A page's highlights as one layer (hlGroup): normal among themselves, the
    newest on top; the layer multiplied onto the page (on dark pages, the
    difference, as each was). */
@@ -2356,6 +2406,9 @@ a.ms-ib { text-decoration: none; }
 .v-grab { position: absolute; right: 3px; width: 7px; min-height: 36px; border-radius: 999px; background: rgba(27, 35, 33, .62); box-shadow: 0 0 0 1px rgba(255, 255, 255, .45), 0 1px 3px rgba(0, 0, 0, .2); transition: width .15s, background .15s, opacity .3s; }
 /* (Dark, with a white edge: seen on a white page and on the dark around it.) */
 .v-rail:hover .v-grab, .v-rail.dragging .v-grab, .v-rail.active .v-grab { width: 10px; background: rgba(27, 35, 33, .8); }
+/* (Over the list, not a white page: the theme's own colours, with no edge.) */
+.l-rail .v-grab { background: color-mix(in srgb, var(--text) 32%, transparent); box-shadow: none; }
+.l-rail:hover .v-grab, .l-rail.active .v-grab { background: color-mix(in srgb, var(--text) 50%, transparent); }
 .v-rail.dragging .v-grab { background: var(--accent); }
 .v-grab-tip { position: absolute; right: 18px; top: 50%; transform: translateY(-50%); padding: 4px 9px; border-radius: 999px; background: rgba(27, 35, 33, .85); color: #fff; font: 600 12px var(--ui); white-space: nowrap; font-variant-numeric: tabular-nums; pointer-events: none; opacity: 0; transition: opacity .15s; }
 .v-rail.dragging .v-grab-tip { opacity: 1; }
@@ -2396,6 +2449,19 @@ a.ms-ib { text-decoration: none; }
 .viewer.side-sizing .v-scroll, .viewer.side-sizing .v-side { user-select: none; -webkit-user-select: none; }
 .v-side-tabs { display: flex; gap: 2px; padding: 6px; border-bottom: 1px solid var(--line); }
 .v-side-tabs button { flex: 1; min-width: 0; border: 0; background: none; padding: 5px 2px; border-radius: 7px; color: var(--muted); display: grid; place-items: center; }
+/* (Touch: as tall as a finger wants, and each one's share of the row its own to the edges.) */
+@media (pointer: coarse) {
+  .v-side-tabs { gap: 0; padding: 0 4px; }
+  .v-side-tabs button { height: 44px; padding: 0; position: relative; }
+  .v-side-tabs button[aria-selected="true"] { background: none; }
+  .v-side-tabs button[aria-selected="true"]::before { content: ""; position: absolute; z-index: -1; inset: 7px 1px; border-radius: 7px; background: var(--accent-soft); }
+  .v-side-tabs { position: relative; z-index: 0; }
+  .v-side-tabs .v-side-sep { margin: 0; }
+  :is(.v-tools .tb-btn:not(.v-tone-more), #vSideBtn) { position: relative; }
+  :is(.v-tools .tb-btn:not(.v-tone-more), #vSideBtn)::before { content: ""; position: absolute; inset: -5px -2px; }
+  .v-thumb-rot button, .v-thumbs-head button { position: relative; }
+  .v-thumb-rot button::before, .v-thumbs-head button::before { content: ""; position: absolute; inset: -6px -1px; }
+}
 @media (hover: hover) { .v-side-tabs button:hover { color: var(--text); } }
 .v-side-tabs button[aria-selected="true"] { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
 /* (Three groups: getting around the paper; your marks and notes; about it.) */
@@ -2409,6 +2475,11 @@ a.ms-ib { text-decoration: none; }
 .viewer.side-anim.side-shrink .v-side, .viewer.side-anim.side-shrink.side-open .v-scroll, .viewer.side-anim.side-shrink.side-open .v-peek { transition-duration: .18s; transition-timing-function: cubic-bezier(.4, 0, .6, 1); }
 .viewer.side-anim .v-side > :not(.v-side-grip) { --side-w: var(--side-to); width: var(--side-to); }
 .viewer.side-anim .v-side-body { animation: thumbIn .16s ease-out; }
+/* A side panel opened or put away (paneSlide in reader.js): it slides, the
+   page's edge with it, and the pages are fitted once it's there. */
+.viewer.pane-anim .v-scroll, .viewer.pane-anim .v-peek { transition: left .22s cubic-bezier(.2, .8, .2, 1), right .22s cubic-bezier(.2, .8, .2, 1); }
+.viewer.pane-anim .v-palette { transition: left .22s cubic-bezier(.2, .8, .2, 1), opacity .26s ease; }
+:is(.v-side, .v-fside).pane-out[hidden] { display: flex !important; pointer-events: none; }
 @media (prefers-reduced-motion: reduce) { .viewer.side-anim .v-side, .viewer.side-anim .v-scroll, .viewer.side-anim .v-peek { transition: none; } .viewer.side-anim .v-side-body { animation: none; } }
 .v-side-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
 .v-side-note { margin: 0; padding: 14px; font-size: 13px; line-height: 1.45; color: var(--muted); }
@@ -2504,6 +2575,12 @@ a.ms-ib { text-decoration: none; }
 .v-mark-cols { display: flex; flex-wrap: wrap; gap: 5px; padding: 8px 10px 4px; }
 .v-mark-col { display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; border: 1px solid var(--line); border-radius: 999px; background: none; color: var(--muted); font: 12px var(--ui); cursor: pointer; }
 .v-mark-col i { width: 10px; height: 10px; border-radius: 50%; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .18); }
+.v-mark-col b { font-weight: inherit; }
+.v-mark-col .i { display: none; width: 13px; height: 13px; }
+.v-mark-cols.tight { gap: 4px; }
+.v-mark-cols.tight .v-mark-col { gap: 4px; padding-inline: 7px; }
+.v-mark-cols.tight .i { display: block; }
+.v-mark-cols.tight b { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .v-mark-col span { font-variant-numeric: tabular-nums; opacity: .75; }
 .v-mark-col.on { border-color: var(--accent); background: var(--accent-soft); color: var(--text); }
 .v-mark-body { display: grid; gap: 2px; min-width: 0; }
@@ -2538,6 +2615,19 @@ a.ms-ib { text-decoration: none; }
 .v-outline li.shut > .v-ol-twist .i { transform: rotate(-90deg); }
 .v-ol-item { border: 0; background: none; text-align: left; padding: 5px 6px; font-size: 13px; line-height: 1.35; color: var(--text); border-radius: 6px; }
 @media (hover: hover) { .v-ol-item:hover { background: var(--side-hover); } }
+/* Made from a Contents: a page its title wasn't found on, "p. 233?"; how
+   many; and the one being asked about. */
+.v-ol-item:has(.v-ol-q) { display: flex; gap: 8px; }
+.v-ol-q { flex: none; margin-left: auto; align-self: flex-start; font-size: 12px; font-variant-numeric: tabular-nums; color: var(--muted); border-bottom: 1px dashed currentColor; }
+.v-ol-item.asked { background: var(--accent-soft); }
+.v-ol-check { display: block; border: 0; background: none; padding: 2px 14px 4px; font: 600 12.5px var(--ui); color: var(--accent); text-align: left; }
+.v-ol-ask { grid-column: 2; margin: 3px 4px 8px 0; padding: 9px 11px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); font-size: 13px; line-height: 1.4; }
+.v-ol-ask small { display: block; margin-top: 1px; font-size: 12.5px; color: var(--muted); }
+.v-ol-ask > div, .v-ol-few > div { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.v-ol-ask .btn, .v-ol-few .btn { min-height: 30px; padding: 3px 11px; font-size: 13px; }
+.v-ol-few { padding: 12px 14px 16px; font-size: 13px; line-height: 1.4; }
+.v-ol-few p { margin: 0 0 8px; }
+@media (pointer: coarse) { .v-ol-check, .v-ol-ask .btn, .v-ol-few .btn { min-height: 44px; } }
 /* The outline's top line (where it came from; Edit), and with none, ways to make one. */
 .v-ol-head { display: flex; align-items: center; gap: 8px; padding: 10px 10px 4px 14px; }
 .v-ol-head .v-ol-note { flex: 1; font-size: 12.5px; line-height: 1.4; color: var(--muted); }
@@ -2613,12 +2703,7 @@ a.ms-ib { text-decoration: none; }
 .v-cut-grip { position: absolute; left: 4px; top: 50%; width: 20px; height: 44px; margin-top: -22px; border-radius: 10px; background: var(--accent); box-shadow: 0 2px 8px rgba(0, 0, 0, .3); }
 .v-cut-grip::after { content: ""; position: absolute; left: 7px; right: 7px; top: 14px; bottom: 14px; border-left: 2px solid var(--accent-ink); border-right: 2px solid var(--accent-ink); opacity: .7; }
 .v-cut-line.moving .v-cut-grip { transform: scale(1.1); }
-@media (max-width: 599px) { .v-zoomgrp, .v-tools .v-sep { display: none; } }
-/* (An iPad upright: no room for - and + with Reviews on; pinch, or tap the
-   percentage to fit.) */
-@media (pointer: coarse) and (max-width: 999px) { .v-zoomgrp .v-zoomctl { display: none; } .v-zoomgrp button.v-zoom { min-width: 48px; border-inline: 0; } }
-/* (An iPad mini upright: the page count too.) */
-@media (pointer: coarse) and (min-width: 600px) and (max-width: 799px) { .viewer.tabs-row .v-bar .v-page { display: none; } .viewer.tabs-row .v-tools { margin-left: auto; } }
+@media (max-width: 599px) { .v-tools .v-sep { display: none; } }
 /* (The panel doesn't open on a phone.) */
 @media (max-width: 699px) { #vSplitBtn { display: none; } }
 .v-status { z-index: 6; }
@@ -2626,54 +2711,85 @@ a.ms-ib { text-decoration: none; }
 .v-status-acts .btn { min-height: 32px; padding: 4px 12px; font-size: 13.5px; }
 @media (pointer: coarse) { .v-status-acts .btn { min-height: 44px; } }
 .v-status-why { display: block; margin-top: 6px; color: var(--muted); font-size: 12.5px; overflow-wrap: anywhere; }
-.v-palette { position: absolute; z-index: 5; left: 50%; bottom: calc(16px + env(safe-area-inset-bottom, 0px) + var(--peek-h, 0px)); transform: translateX(-50%);
-  display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 2px; width: max-content; max-width: calc(100% - 16px);
-  padding: 4px 6px 4px 2px; border-radius: 14px; background: var(--panel); border: 1px solid var(--line); box-shadow: var(--shadow); }
+/* The markup toolbar: along the left, the right or the bottom of the page
+   area, or a row of the top bar (.in-bar, in #vPalRow); placePalette in
+   reader.js puts it there. */
+.v-body { --safe-b: env(safe-area-inset-bottom, 0px); }
+.v-palette { position: absolute; z-index: 5; left: 0; bottom: calc(16px + var(--safe-b, 0px) + var(--peek-h, 0px)); --vp: 36px; --vi: 20px;
+  display: flex; align-items: center; gap: 2px; width: max-content; box-sizing: border-box;
+  padding: 4px; border-radius: 14px; background: var(--panel); border: 1px solid var(--line); box-shadow: var(--shadow); }
 /* (Nothing in the toolbar is text to select: a long press, holding a
    tool for its other kind, made the iPad start selecting there.) */
 .v-palette, .v-palette *, .vp-show, .vp-panel, .vp-panel * { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
-.v-palette.placed, .vp-show.placed { bottom: auto; right: auto; transform: none; }
-/* (Snapping to an edge as a column, or back to a row: a short glide.) */
-.v-palette.snapping, .vp-show.snapping { transition: left .18s cubic-bezier(.2, .8, .2, 1), top .18s cubic-bezier(.2, .8, .2, 1); }
-@media (prefers-reduced-motion: reduce) { .v-palette.snapping, .vp-show.snapping { transition: none; } }
-/* On a phone the toolbar sits at the bottom or the top, nowhere else. */
-.v-palette.at-top, .vp-show.at-top { bottom: auto; top: calc(var(--top-h, 48px) + 8px); }
-.viewer.bars-hidden .v-palette.at-top, .viewer.bars-hidden .vp-show.at-top { top: calc(env(safe-area-inset-top, 0px) + 8px); }
-.v-palette.at-top, .vp-show.at-top { transition: top .3s cubic-bezier(.2, .8, .2, 1), opacity .26s ease, scale .34s var(--glide), translate .34s var(--glide); }
+/* (It rises with the panel below the page.) */
+.v-palette, .vp-show { transition: opacity .26s ease, scale .34s var(--glide), translate .34s var(--glide), bottom .22s cubic-bezier(.2, .8, .2, 1); }
+.viewer.fside-open .vp-show:not(.placed) { right: calc(var(--fside-w, 300px) + 34px); }
+.vp-show.placed { bottom: auto; right: auto; }
+/* (Where placePalette hasn't placed it: still at its edge, never lost in the
+   corner under the bars.) */
+.vp-show.placed[data-dock="left"] { left: 8px; top: 50%; }
+.vp-show.placed[data-dock="right"] { left: calc(100% - 82px); top: 50%; }
+.v-palette.vertical { flex-direction: column; bottom: auto; overflow-y: auto; scrollbar-width: none; }
+.v-palette.vertical > * { flex-shrink: 0; }
+/* A row of the top bar. */
+.v-palrow { position: relative; display: flex; align-items: center; gap: 2px; padding: 0 8px 4px 4px; background: var(--panel); border-bottom: 1px solid var(--line); overflow: visible; }
+.v-palrow[hidden] { display: none; }
+.v-palrow > .v-palette.in-bar { position: static; flex: none; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; transition: none; z-index: auto; -webkit-backdrop-filter: none; backdrop-filter: none; }
+.v-palrow.landing { background: color-mix(in srgb, var(--accent) 16%, var(--panel)); border-bottom-color: var(--accent); }
+:root[data-glass] .v-palrow:not(.landing) { background: linear-gradient(to bottom, color-mix(in srgb, var(--panel) 80%, transparent), color-mix(in srgb, var(--panel) 60%, transparent)); -webkit-backdrop-filter: saturate(180%) blur(22px); backdrop-filter: saturate(180%) blur(22px); border-bottom-color: var(--glass-edge); }
+/* Dragged, and where it will land. */
+.v-palette.dragging, .vp-show.dragging { position: absolute; z-index: 9; bottom: auto; right: auto; transition: none; box-shadow: 0 14px 36px rgba(18, 26, 24, .3); }
+.v-palette.dragging > :not(.vp-grip) { pointer-events: none; }
+.v-palette.dragging .vp-grip { cursor: grabbing; color: var(--accent); }
+.vp-land { position: absolute; z-index: 5; box-sizing: border-box; border: 2px dashed var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); pointer-events: none; transition: left .18s, top .18s, width .18s, height .18s; }
+.vp-land.bar { border-style: solid; border-width: 0 0 2px; }
+@media (prefers-reduced-motion: reduce) { .v-palette, .vp-show, .vp-land { transition: none; } }
+/* The button it's tucked into: beside its edge, or at the right of it. */
+.vp-show.at-top { bottom: auto; top: calc(var(--top-h, 48px) + 8px); }
+.viewer.bars-hidden .vp-show.at-top { top: calc(env(safe-area-inset-top, 0px) + 8px); }
 .vp-group { display: flex; align-items: center; gap: 2px; }
 .vp-group + .vp-group { border-left: 1px solid var(--line); padding-left: 4px; margin-left: 2px; }
-.v-palette button { width: 36px; height: 36px; border: 0; background: none; border-radius: 9px; display: grid; place-items: center; color: var(--text); padding: 0; }
+.v-palette button { position: relative; flex: none; width: var(--vp); height: var(--vp); border: 0; background: none; border-radius: 9px; display: grid; place-items: center; color: var(--text); padding: 0; }
 @media (hover: hover) { .v-palette button:hover { background: var(--hover, var(--accent-soft)); } }
-.v-palette button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); }
-/* On a phone: highlight, underline, pen and eraser up front; select, text
-   box and comment under More (the one in use stays showing). */
-.v-palette .vp-more { display: none; }
-@media (max-width: 699px) {
-  .v-palette .vp-more { display: grid; }
-  .v-palette.more-open .vp-more { background: var(--accent-soft); }
-  .v-palette:not(.more-open) :is([data-tool="select"], [data-tool="text"], [data-tool="comment"], [data-tool="proof"]):not([aria-pressed="true"]) { display: none; }
-}
-.v-palette button:disabled { opacity: .35; background: none; }
+.v-palette button[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); }
+/* (A press is the button's, not its icon's: the icon's drawn again as a tool
+   is picked up, and a slide begun on it would be lost.) */
+.v-palette button > * { pointer-events: none; }
+.v-palette button:disabled, .v-palette #vpUndo.none { opacity: .35; background: none; }
+/* (The colour a tool would use, in its icon: see KIND_ICONS.) */
+.ic-fill, .ic-ink, .ic-halo { display: none; }
+.v-palette :is(.ic-fill, .ic-ink) { display: inline; }
+.v-palette .ic-plain { display: none; }
+.ic-fill { fill: var(--sw); stroke: none; }
+.ic-ink { stroke: var(--sw); stroke-width: 3; }
+.ic-halo { stroke: rgba(255, 255, 255, .62); stroke-width: 4.6; }
+:root[data-theme="dark"] .v-palette .ic-halo { display: inline; }
+.v-palette button:not(.vp-grip) .i { width: var(--vi); height: var(--vi); stroke-width: 1.6; }
+.v-palette [data-tool] .i { transition: scale .2s var(--glide); }
+.v-palette .held .i { scale: 1.18; }
+/* The tool in use opens: its colour, a button joined to it. */
+.v-palette .vp-well { width: 0; margin-left: -2px; overflow: hidden; opacity: 0; visibility: hidden; border-radius: 0 9px 9px 0; background: var(--accent-soft); color: var(--accent); transition: width .24s var(--glide), height .24s var(--glide), opacity .18s, visibility 0s .24s; }
+/* (inherit, not visible: that shows through a closed reader, which is
+   hidden by its visibility.) */
+.v-palette .vp-well.on { width: var(--vp); opacity: 1; visibility: inherit; transition: width .24s var(--glide), height .24s var(--glide), opacity .18s; }
+.v-palette.vertical .vp-well { width: var(--vp); height: 0; margin: -2px 0 0; border-radius: 0 0 9px 9px; }
+.v-palette.vertical .vp-well.on { height: var(--vp); }
+.v-palette .vp-well.on.gone { visibility: hidden; opacity: 0; }
+.v-palette [data-tool].welled { border-radius: 9px 0 0 9px; }
+.v-palette.vertical [data-tool].welled { border-radius: 9px 9px 0 0; }
+.vp-well i { flex: none; width: calc(var(--vi) + 2px); height: calc(var(--vi) + 2px); border-radius: 50%; background: var(--sw); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 25%, transparent), 0 0 0 2px var(--accent-soft), 0 0 0 3.5px var(--accent); }
+.vp-well.ring i { width: var(--d); height: var(--d); background: none; box-shadow: none; border: 1.8px solid currentColor; }
+.vp-well:focus-visible { outline-offset: -3px; }
+@media (hover: hover) { .v-palette .vp-well:hover { background: color-mix(in srgb, var(--accent) 22%, var(--accent-soft)); } }
+@media (prefers-reduced-motion: reduce) { .v-palette [data-tool] .i, .v-palette .vp-well, .v-palette .vp-well.on { transition: none; } }
 .v-palette .vp-grip { width: 20px; color: var(--faint); cursor: grab; touch-action: none; }
+:root[data-glass] .v-palette .vp-grip { color: color-mix(in srgb, var(--text) 70%, transparent); }
+.v-palette .vp-grip::before { content: ''; position: absolute; inset: 0 -4px 0 -4px; }
 .v-palette .vp-grip svg { fill: currentColor; stroke: none; }
-.v-palette .vp-sw { width: 30px; }
-.vp-sw::after { content: ''; width: 20px; height: 20px; border-radius: 50%; background: var(--sw); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .18); }
-.vp-sw.on::after { outline: 1.5px solid var(--accent); outline-offset: 2px; }
-.v-palette .vp-size { width: 30px; }
-.vp-size i { width: var(--d); height: var(--d); border-radius: 50%; background: currentColor; }
-.vp-size i.ring { background: none; border: 1.6px solid currentColor; }
-.v-palette .vp-size.on { background: var(--accent-soft); }
-.v-palette.vertical { flex-direction: column; flex-wrap: nowrap; padding: 2px 4px 6px; max-height: calc(100% - 64px); overflow-y: auto; }
-.v-palette.vertical > * { flex-shrink: 0; }
 .v-palette.vertical .vp-group { flex-direction: column; }
 .v-palette.vertical .vp-group + .vp-group { border-left: 0; padding-left: 0; margin-left: 0; border-top: 1px solid var(--line); padding-top: 4px; margin-top: 2px; }
-.v-palette.vertical button { height: 34px; }
-.v-palette.vertical .vp-grip { width: 36px; height: 20px; }
+.v-palette.vertical .vp-grip { width: var(--vp); height: 20px; }
 .v-palette.vertical .vp-grip svg { transform: rotate(90deg); }
-.v-palette.vertical .vp-sw, .v-palette.vertical .vp-size { width: 34px; height: 30px; }
-.v-palette.vertical #vpMin svg { transform: rotate(var(--min-rot, 90deg)); }
-.v-palette.vertical[data-dock="right"] { --min-rot: -90deg; }
-.v-palette.at-top:not(.vertical) #vpMin svg { transform: rotate(180deg); }
 
 .vp-show { position: absolute; z-index: 5; right: calc(16px + env(safe-area-inset-right, 0px)); bottom: calc(16px + env(safe-area-inset-bottom, 0px) + var(--peek-h, 0px));
   width: 48px; height: 48px; border-radius: 50%; border: 0; background: var(--accent); color: var(--accent-ink); display: grid; place-items: center;
@@ -2713,17 +2829,39 @@ a.ms-ib { text-decoration: none; }
    and move it, or resize it, as the Pencil rubs it out); the eraser finds
    them by where they are. */
 .viewer[data-markup="eraser"] .annotationEditorLayer > [id], .viewer[data-markup="eraser"] .annotationEditorLayer > [id] * { pointer-events: none !important; }
-.v-palette .vp-mode { width: 32px; }
-.v-palette .vp-mode.on { background: var(--accent-soft); color: var(--accent); }
-/* The style button and its panel. */
-.v-palette .vp-style i.dot { width: 18px; height: 18px; border-radius: 50%; background: var(--sw); box-shadow: inset 0 0 0 1px rgba(0,0,0,.18), 0 0 0 2px var(--panel), 0 0 0 3.5px var(--line); }
-.v-palette .vp-style i.ring { width: var(--d); height: var(--d); border-radius: 50%; border: 1.6px solid currentColor; }
-.v-palette .vp-style i.aa { font: 700 16px/1 var(--serif); font-style: normal; color: var(--sw); }
-.v-palette .vp-style[aria-expanded="true"] { background: var(--accent-soft); }
-.vp-panel { position: absolute; z-index: 6; display: grid; gap: 4px; padding: 6px; border-radius: 10px; background: var(--panel); border: 1px solid var(--line); box-shadow: var(--shadow); }
-.vpp-row { display: flex; gap: 2px; justify-content: center; }
-/* The pen's Pressure switch (where the Pencil's used). */
-.vp-panel button.vp-press { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 32px; padding: 0 6px; border: 0; border-radius: 8px; background: none; color: var(--text); font: 600 12px/1 inherit; font-family: inherit; cursor: pointer; }
+/* A tool's colours and sizes, beside it (#vpPanel). */
+.vp-sw::after { content: ''; flex: none; width: 20px; height: 20px; border-radius: 50%; background: var(--sw); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .18); }
+:root[data-theme="dark"] .vp-sw::after { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .4); }
+.vp-sw.on:not(.named)::after { outline: 2px solid var(--accent); outline-offset: 2.5px; }
+.vp-sw::after { transition: scale .15s var(--glide); }
+.vp-sw.at::after { scale: 1.3; }
+.vp-panel button.at:not(.vp-sw, .on, [aria-pressed="true"]), .vp-panel .vp-sw.named.at { background: var(--side-hover); }
+.vp-size i { width: var(--d); height: var(--d); border-radius: 50%; background: currentColor; }
+.vp-size i.ring { background: none; border: 1.6px solid currentColor; }
+/* Colours, their name, then sizes or kinds: rows, or at the sides, columns. */
+.vp-panel { position: absolute; z-index: 6; display: flex; flex-direction: column; width: max-content; padding: 4px; border-radius: 14px; background: var(--panel); border: 1px solid var(--line); box-shadow: var(--shadow); }
+.vpp-row { display: flex; align-items: center; justify-content: center; gap: 2px; }
+.vp-panel > * + * { border-top: 1px solid var(--line); padding-top: 4px; margin-top: 4px; }
+.vp-panel.col .vpp-row { flex-direction: column; align-items: stretch; }
+.vp-panel.col:not(:has(.worded, .named)) .vpp-row { align-items: center; }
+.vp-panel .vpp-name { display: flex; align-items: center; justify-content: center; gap: 5px; width: 100%; height: 24px; padding: 0 8px; border-radius: 7px; color: var(--text); font: 12.5px var(--ui); }
+.vpp-now { max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vpp-name .i { width: 12px; height: 12px; flex: none; }
+.vp-panel .vp-sw.named { width: auto; display: flex; align-items: center; justify-content: flex-start; gap: 7px; padding: 0 9px 0 7px; font: 13px var(--ui); }
+.vp-sw.named::after { order: -1; }
+.vp-sw.named span { max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vp-panel .vp-sw.named.on { background: var(--accent-soft); font-weight: 600; }
+.vp-panel .vpp-edit:not(.vpp-name), .vpp-name .i { color: var(--muted); }
+.vp-panel.col .vpp-edit { width: auto; display: flex; align-items: center; justify-content: flex-start; gap: 7px; padding: 0 9px; font: 12.5px var(--ui); white-space: nowrap; }
+/* Text or freehand, underline or strike: a switch of two. */
+.vpp-pair > button { color: var(--muted); }
+.vp-panel .vpp-pair > button[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); }
+.vp-panel .worded > button { flex: 1 0 auto; width: auto; display: flex; align-items: center; justify-content: center; gap: 7px; padding: 0 10px 0 8px; font: 13px var(--ui); }
+.vp-panel.col .worded > button { justify-content: flex-start; }
+/* (The Pencil's pressure: a switch.) */
+.vp-panel button.vp-press { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: auto; padding: 0 6px; font: 600 12px var(--ui); }
+.vp-panel:not(.col) button.vp-press { width: 100%; padding: 0 10px; }
+.vp-panel.col button.vp-press { flex-direction: column; justify-content: center; height: auto; padding: 6px 4px; }
 .vp-tg { position: relative; flex: none; width: 30px; height: 18px; border-radius: 9px; background: var(--line); transition: background .15s; }
 .vp-tg::after { content: ''; position: absolute; left: 2px; top: 2px; width: 14px; height: 14px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, .25); transition: transform .15s; }
 .vp-panel button.vp-press[aria-checked="true"] .vp-tg { background: var(--accent); }
@@ -2732,16 +2870,6 @@ a.ms-ib { text-decoration: none; }
 /* A pen line drawn with the Pencil's pressure: PDF.js's even line hidden,
    the outline in its place. */
 .canvasWrapper svg.draw.ll-pressed > use { visibility: hidden; }
-.vpp-row + .vpp-row { border-top: 1px solid var(--line); padding-top: 4px; }
-/* (The highlighter's colour named, and where to name them.) */
-.vpp-named { justify-content: space-between; align-items: center; gap: 10px; padding: 4px 4px 0; font: 600 12px var(--ui); color: var(--text); }
-.vpp-named span:empty { display: none; }
-.vpp-named:has(span:empty) { justify-content: center; }
-.vpp-named .linkish { font-size: 12px; white-space: nowrap; }
-.vp-panel .vpp-named .linkish { width: auto; height: auto; min-height: 28px; padding: 2px 4px; border-radius: 6px; }
-.vpp-named > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* (Its width the colours', not a long name's.) */
-.vp-panel .vpp-named { width: 0; min-width: 100%; box-sizing: border-box; }
 /* A colour's name, under it while it's pointed at (hlSwTip). */
 .hl-sw-tip { position: fixed; z-index: 60; padding: 2px 7px; border-radius: 6px; background: var(--text); color: var(--bg); font: 600 11px/1.5 var(--ui); white-space: nowrap; pointer-events: none; box-shadow: var(--shadow); }
 .hl-sw-tip[hidden] { display: none; }
@@ -2751,7 +2879,7 @@ a.ms-ib { text-decoration: none; }
 .hl-name i { flex: none; width: 18px; height: 18px; border-radius: 50%; background: var(--sw); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .15); }
 .hl-name input { flex: 1; min-width: 0; }
 /* (On a highlight's toolbar: its colour's name.) */
-.ll-hl-name { align-self: center; padding: 0 6px 0 4px; font: 600 12px var(--ui); color: var(--text); white-space: nowrap; }
+
 .vp-panel button { width: 34px; height: 34px; border: 0; background: none; border-radius: 9px; display: grid; place-items: center; color: var(--text); padding: 0; }
 @media (hover: hover) { .vp-panel button:hover { background: var(--side-hover); } }
 .vp-panel .vp-mode.on, .vp-panel .vp-size.on { background: var(--accent-soft); color: var(--accent); }
@@ -2761,37 +2889,87 @@ a.ms-ib { text-decoration: none; }
    the page (the comment icon isn't in PDF.js's stylesheet, and Safari may
    not show mask images from another site inside Google's frame). */
 .annotationEditorLayer > :not(.bar-on) .editToolbar { display: none !important; }
-/* A drawing picked shows no box (its line glows a little), unless held or
-   tapped twice (ll-boxed): then PDF.js's box and handles. */
-.annotationEditorLayer > .inkEditor:not(.ll-boxed), .annotationEditorLayer > .inkEditor:not(.ll-boxed):hover { border-color: transparent !important; outline: none !important; }
-.annotationEditorLayer > .inkEditor.selectedEditor:not(.ll-boxed)::before { display: none !important; }
-.annotationEditorLayer > .inkEditor:not(.ll-boxed) .resizers { display: none !important; }
-.canvasWrapper svg.draw.ll-glow { filter: drop-shadow(0 0 2px color-mix(in srgb, var(--accent) 90%, transparent)) drop-shadow(0 0 5px color-mix(in srgb, var(--accent) 60%, transparent)); }
-/* (Move is for a drawing without its box: with it, it's moved already.) */
-#vPages .annotationEditorLayer > .ll-boxed .editToolbar .buttons > .ll-mq-move { display: none; }
+/* A drawing or text box picked up: a box of ours round it, in place of
+   PDF.js's (a drawing's turned with it: inkFrameShow), its corners to size
+   it. A fixed green, as it's on the page, not the app. */
+#vPages { --box: #2f7f6d; }
+.annotationEditorLayer > .inkEditor, .annotationEditorLayer > .inkEditor:hover, .annotationEditorLayer > .freeTextEditor.selectedEditor, .annotationEditorLayer > .freeTextEditor.selectedEditor:hover { border-color: transparent !important; outline: none !important; }
+.annotationEditorLayer > :is(.inkEditor, .freeTextEditor).selectedEditor::before { display: none !important; }
+.annotationEditorLayer > .inkEditor .resizers { display: none !important; }
+.ll-obox, .ll-tframe { display: none; position: absolute; box-sizing: border-box; border: calc(1.25px * var(--grow, 1)) solid var(--box); border-radius: 3px; box-shadow: 0 0 0 calc(.75px * var(--grow, 1)) rgba(255, 255, 255, .75); }
+.annotationEditorLayer > .inkEditor.ll-boxed.selectedEditor > .ll-obox, .annotationEditorLayer > .freeTextEditor:is(.selectedEditor, .ll-moving) > .ll-tframe { display: block; }
+.ll-obox::before { content: ""; position: absolute; inset: -8px; }
+.ll-tframe { inset: -4px; z-index: 2; pointer-events: none; }
+.ll-tgrip { position: absolute; pointer-events: auto; cursor: move; touch-action: none; }
+.ll-tgrip.t { left: -12px; right: -12px; top: -14px; height: 15px; }
+.ll-tgrip.b { left: -12px; right: -12px; bottom: -14px; height: 15px; }
+.ll-tgrip.l { top: 0; bottom: 0; left: -14px; width: 15px; }
+.ll-tgrip.r { top: 0; bottom: 0; right: -14px; width: 15px; }
+.ll-oh { position: absolute; width: 11px; height: 11px; margin: -6px; box-sizing: border-box; border: 1.5px solid var(--box); border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, .25); pointer-events: auto; touch-action: none; scale: var(--grow, 1); }
+/* (Easy to press from outside the box; barely inside it, so a small mark can
+   still be dragged by its middle.) */
+.ll-oh::before { content: ""; position: absolute; inset: -18px; }
+.ll-oh.tl { left: 0; top: 0; } .ll-oh.tl::before { right: -3px; bottom: -3px; }
+.ll-oh.tr { left: 100%; top: 0; } .ll-oh.tr::before { left: -3px; bottom: -3px; }
+.ll-oh.bl { left: 0; top: 100%; } .ll-oh.bl::before { right: -3px; top: -3px; }
+.ll-oh.br { left: 100%; top: 100%; } .ll-oh.br::before { left: -3px; top: -3px; }
+.freeTextEditor:has(> .internal[contenteditable="true"]) .ll-oh { display: none; }
+.ll-sizing > .ll-turn { visibility: hidden; }
+.annotationEditorLayer:has(> .selectedEditor ~ .selectedEditor) .ll-oh { display: none; }
+.viewer.bar-away .annotationEditorLayer .editToolbar { display: none !important; }
+/* The knob to turn it by, above the box on a short stalk (inkTurnKnob). */
+.ll-turn { display: none; }
+.annotationEditorLayer > .inkEditor.ll-boxed.selectedEditor > .ll-turn { display: grid; place-items: center; position: absolute; z-index: 3; left: 50%; top: -40px; width: 26px; height: 26px; margin-left: -13px; padding: 0; border: 1.5px solid var(--box); border-radius: 50%; background: #fff; color: var(--box); cursor: grab; touch-action: none; box-shadow: var(--shadow); }
+.annotationEditorLayer > .inkEditor.ll-boxed.selectedEditor > .ll-turn:is(.left, .right) { top: 50%; margin: -13px 0 0; }
+.annotationEditorLayer > .inkEditor.ll-boxed.selectedEditor > .ll-turn.right { left: calc(100% + 14px); }
+.annotationEditorLayer > .inkEditor.ll-boxed.selectedEditor > .ll-turn.left { left: -40px; }
+.ll-turn::before { content: ""; position: absolute; inset: -10px; border-radius: 50%; }
+.ll-turn::after { content: ""; position: absolute; left: 50%; top: 100%; width: 1.5px; height: 14px; margin-left: -.75px; background: var(--box); }
+.ll-turn:is(.left, .right)::after { top: 50%; width: 14px; height: 1.5px; margin: -.75px 0 0; }
+.ll-turn.right::after { left: -14px; }
+.ll-turn.left::after { left: 100%; }
+.ll-turn svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.ll-turn.on { cursor: grabbing; background: var(--box); color: #fff; }
+.ll-turn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.ll-turn-deg { display: none; position: absolute; left: 50%; bottom: calc(100% + 8px); translate: -50% 0; padding: 2px 7px; border-radius: 6px; background: var(--text); color: var(--bg); font: 600 11px/1.5 var(--ui); white-space: nowrap; }
+.ll-turn.on .ll-turn-deg { display: block; }
+/* (Two or more picked up: no knob on each.) */
+.annotationEditorLayer:has(> .selectedEditor ~ .selectedEditor) .ll-turn { display: none !important; }
 .v-scroll { -webkit-touch-callout: none; }
-/* A mark's toolbar, as the Quote bar: the panel's colours and corners,
-   labelled buttons with the accent's icons, hairlines between groups,
-   and the colours (see colourList) as round swatches. (Under #vPages:
-   PDF.js's stylesheet is added after this one, so its rules would win
-   a tie.) */
-#vPages .editToolbar { height: auto; padding: 3px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); box-shadow: var(--shadow);
-  color: var(--text); font: 500 13.5px var(--ui); }
-#vPages .editToolbar .buttons { gap: 2px; height: auto; }
+/* A mark's toolbar: icons with small words under them, its own colour first
+   (see colourList). (Under #vPages: PDF.js's stylesheet is added after this
+   one, so its rules would win a tie.) */
+#vPages .editToolbar { height: auto; padding: 3px; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); box-shadow: var(--shadow);
+  color: var(--text); font: 500 11px/1 var(--ui); -webkit-user-select: none; user-select: none; }
+#vPages .editToolbar .buttons { gap: 0; height: auto; }
 #vPages .editToolbar .buttons > .divider { display: none; }
-#vPages .editToolbar .buttons > button.has-icon { width: auto; height: auto; min-height: 32px; gap: 6px; padding: 0 10px; border: 0; border-radius: 7px; background: none;
+#vPages .editToolbar .buttons > button.has-icon { flex: none; flex-direction: column; width: auto; height: 42px; min-width: 46px; gap: 5px; padding: 0 6px; border: 0; border-radius: 11px; background: transparent;
   color: var(--text); font: inherit; white-space: nowrap; cursor: pointer; }
-@media (hover: hover) { #vPages .editToolbar .buttons > button.has-icon:hover { background: var(--side-hover); } }
-#vPages .editToolbar .buttons > button.has-icon svg { color: var(--accent); }
-/* (Delete set a little apart, after a hairline: not hit for Comment.) */
-#vPages .editToolbar .buttons > button.deleteButton { margin-left: 4px; padding: 0 9px; border-left: 1px solid var(--line); border-radius: 0 7px 7px 0; }
+#vPages .editToolbar .buttons > button.has-icon > span { max-width: 88px; overflow: hidden; text-overflow: ellipsis; line-height: 1.15; }
+@media (hover: hover) { #vPages .editToolbar .buttons > button.has-icon:hover { background-color: var(--side-hover); } }
+#vPages .editToolbar .buttons > button.has-icon.ll-mq-rp svg { color: var(--accent); }
+/* (Delete after a short line: not hit for Comment.) */
+#vPages .editToolbar .buttons > button.deleteButton { margin-left: 5px; position: relative; }
+#vPages .editToolbar .buttons > button.deleteButton::after { content: ""; position: absolute; left: -3px; top: 10px; bottom: 10px; width: 1px; background: var(--line); }
+#vPages .annotationEditorLayer > .freeTextEditor .editToolbar .buttons > button.deleteButton { margin-left: 0; }
+#vPages .annotationEditorLayer > .freeTextEditor .editToolbar .buttons > button.deleteButton::after { display: none; }
 #vPages .editToolbar .buttons > button.deleteButton svg { color: var(--muted); }
 @media (hover: hover) { #vPages .editToolbar .buttons > button.deleteButton:hover svg { color: var(--warn); } }
-#vPages .editToolbar .buttons > .ll-sws, #vPages .editToolbar .buttons > .ll-sws:hover { display: inline-flex; align-items: center; gap: 2px; height: auto; padding: 0 4px; border: 0; border-radius: 0; background: none; }
-#vPages .editToolbar .buttons > .ll-sws { border-right: 1px solid var(--line); }
-#vPages .editToolbar .buttons > .ll-mq-quote + .ll-sws { border-left: 1px solid var(--line); }
-#vPages .editToolbar .buttons > .ll-sws:hover { border-right: 1px solid var(--line); }
-#vPages .editToolbar .buttons > .ll-mq-quote + .ll-sws:hover { border-left: 1px solid var(--line); }
+/* Its colour, as a button; pressed, the colours and sizes in its place. */
+#vPages .editToolbar .ll-style { touch-action: none; -webkit-touch-callout: none; }
+#vPages .editToolbar .ll-dot { width: 18px; height: 18px; margin: -1px 0; border-radius: 50%; background: var(--sw); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 28%, transparent); pointer-events: none; }
+#vPages .editToolbar .buttons > .ll-sws, #vPages .editToolbar .buttons > .ll-sws:hover { display: none; align-items: center; gap: 0; width: auto; height: auto; padding: 0; border: 0; border-radius: 0; background: none; }
+#vPages .editToolbar.ll-picking .buttons > .ll-sws { display: inline-flex; max-width: calc(100vw - 24px); }
+#vPages .editToolbar.ll-picking .buttons > button.has-icon { display: none; }
+.editToolbar .ll-sws button { flex: 0 1 38px; height: 42px; border-radius: 11px; color: var(--text); }
+.editToolbar .ll-sws button.over { background: var(--accent-soft); }
+.editToolbar .ll-sws button.over::before { transform: scale(1.2); }
+.editToolbar .ll-sws .ll-size::before { display: none; }
+.editToolbar .ll-sws .ll-size.first { margin-left: 9px; position: relative; }
+.editToolbar .ll-sws .ll-size.first::after { content: ""; position: absolute; left: -5px; top: 10px; bottom: 10px; width: 1px; background: var(--line); }
+.editToolbar .ll-sws .ll-size[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); }
+.editToolbar .ll-size i { width: 18px; border-radius: 4px; background: currentColor; }
+.editToolbar .ll-size b { font: 600 14px/1 var(--serif); }
 /* The colours, here and on the Quote bar: round swatches, the mark's own
    ringed. */
 .ll-sws button, .quote-hl button { width: 28px; height: 32px; padding: 0; border: 0; border-radius: 6px; background: none; cursor: pointer; display: grid; place-items: center; }
@@ -2807,13 +2985,14 @@ a.ms-ib { text-decoration: none; }
 .snap-preview .halo { stroke: color-mix(in srgb, var(--accent) 35%, transparent); }
 @keyframes snapIn { from { opacity: 0; } to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .snap-preview.on { animation: none; opacity: 1; } }
-/* ... : the rest of the colours. */
-.ll-sws button.ll-sw-more::before { display: none; }
-.ll-sws button.ll-sw-more svg { width: 18px; height: 18px; fill: none; stroke: var(--muted); stroke-width: 3; stroke-linecap: round; }
 /* (On a touch screen: every button 44 points tall, as Apple advises.) */
 @media (pointer: coarse) {
-  #vPages .editToolbar .buttons > button.has-icon { min-height: 44px; padding: 0 12px; }
+  #vPages .editToolbar .buttons > button.has-icon { height: 46px; min-width: 50px; }
   .ll-sws button, .quote-hl button { width: 40px; height: 44px; }
+  .editToolbar .ll-sws button { flex-basis: 44px; height: 46px; }
+  #vPages .editToolbar .ll-dot { width: 20px; height: 20px; }
+  .editToolbar .ll-sws button::before { width: 22px; height: 22px; }
+  .ll-oh { width: 13px; height: 13px; margin: -7px; }
   .ll-sws button::before, .quote-hl button::before { width: 20px; height: 20px; }
 }
 /* With the Pencil, room to write by hand in a text box being typed in (the
@@ -2931,7 +3110,7 @@ a.ms-ib { text-decoration: none; }
 @media (max-width: 639px) { #vCmBtn { display: none; } }
 /* (A phone's bar with the cloud showing too: the page number, which comes up
    as you scroll, makes room, so nothing drops onto the tabs.) */
-@media (max-width: 429px) { .v-halves { white-space: nowrap; flex: none; } .v-bar:has(#vNetBadge:not([hidden])) .v-page { display: none; } .v-bar:has(#vNetBadge:not([hidden])) .v-tools { margin-left: auto; } }
+@media (max-width: 429px) { .v-halves { white-space: nowrap; flex: none; } }
 @media (pointer: coarse) { .cm { padding-top: 11px; padding-bottom: 11px; } .cm-col .v-comment-bar button { width: 40px; } .cm::before { top: 11px; bottom: 11px; } }
 /* (A phone: along the bottom.) */
 .v-comment.cm-low { left: 8px; right: 8px; }
@@ -2989,13 +3168,6 @@ a.ms-ib { text-decoration: none; }
 /* Select: every mark can be picked up. */
 .viewer[data-markup="select"] .annotationEditorLayer > div { pointer-events: auto !important; cursor: move; }
 .viewer[data-markup="select"] .annotationEditorLayer { cursor: default !important; }
-@media (max-width: 599px) {
-  .v-palette { gap: 1px; padding: 3px 4px 3px 1px; }
-  .v-palette .vp-group { gap: 1px; }
-  .v-palette .vp-group + .vp-group { padding-left: 2px; margin-left: 1px; }
-  .v-palette button { width: 28px; height: 34px; }
-  .v-palette .vp-grip { width: 14px; }
-}
 .v-status { position: absolute; left: 50%; top: 45%; transform: translate(-50%, -50%); max-width: min(420px, 86vw); text-align: center; padding: 14px 18px; border-radius: 10px; background: var(--bg); color: var(--muted); box-shadow: var(--shadow); font-size: 14px; line-height: 1.5; }
 .v-status.err { color: var(--warn); }
 /* (Over the reader too, and there above its markup toolbar.) */
@@ -3082,7 +3254,8 @@ a.ms-ib { text-decoration: none; }
   .seg button, .nv-seg button { min-height: 40px; }
   /* (The reader: the markup toolbar and its panel, the top bar, menus.) */
   .vp-panel button { width: 44px; height: 44px; }
-  button.v-zoom, .v-bar .btn { min-height: 36px; height: 36px; }
+  .vp-panel .vpp-name { height: 30px; }
+  .v-bar .btn { min-height: 36px; height: 36px; }
   /* (The switch as tall as the group tabs beside it, the same in the
      library as in the reader, its halves filling it: it doesn't jump going
      from one to the other.) */
@@ -3219,8 +3392,7 @@ a.ms-ib { text-decoration: none; }
   .d-kicker .citekey .ck { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .d-kicker .citekey svg, .d-kicker .citekey-edit { flex: none; }
   .v-tab { max-width: 170px; }
-  /* The page number takes the middle, so the buttons on each side stay together. */
-  .v-page { flex: 1; text-align: center; }
+  .v-tools { margin-left: auto; }
   .d-title { font-size: 22px; }
   /* A paper's buttons: Read PDF in words, the rest as icons. */
   .d-inner > .actions { gap: 6px; flex-wrap: wrap; align-items: center; }
@@ -3318,7 +3490,7 @@ a.ms-ib { text-decoration: none; }
 .nv-pop .i { width: 14px; height: 14px; }
 .nv-wrap { position: relative; }
 .nv { container: nv / inline-size; }
-@container nv (max-width: 460px) { .nv-tools .rn-state[data-ok] { font-size: 0; padding: 0 8px; } .nv-tools .rn-state[data-ok]::before { content: ''; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); opacity: .7; } .nv-tools > button { min-width: 28px; } }
+@container nv (max-width: 460px) { .nv-tools > button { min-width: 28px; } }
 .nv-tools { border: 1px solid var(--line); border-bottom: 0; border-radius: 8px 8px 0 0; }
 .nv-tools + .nv-wrap .nv-box { border-top-left-radius: 0; border-top-right-radius: 0; }
 .nv-box { position: relative; border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px 20px; min-height: 120px; overflow: auto; background: var(--bg); outline: none; }
@@ -3358,11 +3530,10 @@ a.ms-ib { text-decoration: none; }
 .nv-linkbox input { flex: 1; min-width: 0; height: 32px; padding: 0 10px; border: 1px solid var(--line); border-radius: var(--r-s); background: var(--panel); color: var(--text); font-size: 14px; outline: none; }
 .nv-linkbox input:focus { border-color: var(--accent); }
 .np-scrim { position: fixed; inset: 0; z-index: 85; background: var(--scrim, rgba(0, 0, 0, .38)); }
-.np { position: fixed; z-index: 86; inset: max(3vh, env(safe-area-inset-top, 0px)) 3vw 3vh; display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto; background: var(--raise); border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--shadow); overflow: hidden; }
-.np > .np-head { display: flex; align-items: center; gap: 10px; padding: 10px 14px 10px 10px; border-bottom: 1px solid var(--line); }
-.np-head .np-x { flex: none; width: 36px; height: 36px; justify-content: center; padding: 0; }
-.np-head .np-x .i { width: 18px; height: 18px; }
-@media (pointer: coarse) { .np-head .np-x { width: 44px; height: 44px; } }
+.np { position: fixed; z-index: 86; inset: max(3vh, env(safe-area-inset-top, 0px)) 3vw 3vh; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr) auto; background: var(--raise); border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--shadow); overflow: hidden; }
+.np > .np-head { display: flex; align-items: center; gap: 10px; padding: 10px 14px 10px 18px; border-bottom: 1px solid var(--line); }
+.np-head .np-done { flex: none; min-height: 36px; padding: 6px 16px; }
+@media (pointer: coarse) { .np-head .np-done { min-height: 44px; } }
 .np > .np-head h2 { margin: 0; flex: 1; min-width: 0; font: 600 16px var(--serif); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .np > .np-head small { margin-left: 8px; font: 12.5px var(--ui); color: var(--muted); }
 .np-state { font-size: 12px; color: var(--muted); }
@@ -3392,15 +3563,11 @@ a.ms-ib { text-decoration: none; }
 /* Notes in the reader (RN in notes.js): the sidebar's Notes tab, or the
    split screen's panel below the page. The editor fills what's left. */
 .rn { display: flex; flex-direction: column; min-height: 100%; container: rn / inline-size; }
-/* A narrow sidebar: the toolbar's buttons closer, and Saved left out (one
-   that isn't saved yet is still said), so it keeps to one row. */
+/* A narrow sidebar: the toolbar's buttons closer, to keep to one row. */
 @container rn (max-width: 420px) {
   .rn-tools { padding-inline: 4px; }
   .rn-tools > button { min-width: 26px; }
   .rn-sep { margin: 0 2px; }
-  /* (Saved as a dot, not the word.) */
-  .rn-state[data-ok] { font-size: 0; padding: 0 8px; }
-  .rn-state[data-ok]::before { content: ''; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); opacity: .7; }
 }
 .v-side-body:has(> .rn) { display: flex; flex-direction: column; overflow: hidden; }
 .v-side-body > .rn { flex: 1; min-height: 0; }
@@ -3410,13 +3577,26 @@ a.ms-ib { text-decoration: none; }
 .rn-tools > button i { font-family: var(--serif); }
 .rn-tools .i { width: 16px; height: 16px; }
 .rn-sep { width: 1px; height: 16px; background: var(--line); margin: 0 4px; }
-.rn-state { margin-left: auto; padding: 0 6px 0 8px; font: 500 11.5px var(--ui); color: var(--muted); }
+.rn-state { margin-left: auto; padding: 0 6px 0 8px; font: 500 11.5px var(--ui); color: var(--warn); }
+.rn-state[data-ok] { display: none; }
+@media (pointer: fine) { .rn-tools > .nv-un, .np-tools > .nv-un { display: none; } }
+.nv-aa span { font: 600 15px/1 var(--serif); }
+.menu-list.nv-aa-menu { position: fixed; left: 0; top: 0; z-index: 200; min-width: 200px; -webkit-user-select: none; user-select: none; }
+.nv-aa-menu .mi > b { width: 17px; text-align: center; font: 600 15px/1 var(--ui); color: var(--muted); }
+.nv-aa-menu .mi > b.nv-h4 { font-size: 12px; }
+.nv-aa-menu .mi.on { background: var(--accent-soft); }
+.nv-aa-menu .mi.on > :first-child { color: var(--accent); }
 .rn-tools > .rn-done { margin-left: 8px; padding: 0 12px; font: 600 14px var(--ui); color: var(--accent); }
 .rn-edit { position: relative; flex: 1 1 auto; min-height: 80px; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; padding: 12px 14px 24px; outline: none; font-size: 16px; }
 .rn-marks { flex: 0 1 auto; max-height: 40%; overflow-y: auto; padding: 4px 14px 8px; border-top: 1px solid var(--line); font-size: 13px; }
 .rn-marks .nv-mk { font: 13.5px/1.45 var(--serif); }
 .rn-foot { flex: none; display: flex; align-items: center; gap: 8px; padding: 6px 12px; border-top: 1px solid var(--line); font: 12px var(--ui); color: var(--faint); }
-.rn-foot .linkish { margin-left: auto; }
+.rn-foot .linkish { margin-left: auto; white-space: nowrap; }
+.rn-foot > button:not(.linkish) { display: grid; place-items: center; flex: none; width: 30px; height: 28px; margin: -3px 0 -3px -4px; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--muted); cursor: pointer; }
+.rn-foot > button:not(.linkish) ~ button:not(.linkish) { margin-left: -6px; }
+.rn-foot .i { width: 16px; height: 16px; }
+@media (hover: hover) { .rn-foot > button:not(.linkish):hover { background: var(--side-hover); color: var(--text); } }
+@media (pointer: coarse) { .rn-foot { padding-block: 2px; } .rn-foot > button:not(.linkish) { width: 44px; height: 44px; margin-block: 0; } }
 /* The report's: at its foot as it scrolls. */
 /* (Short or long, the foot at the bottom: the report a column.) */
 .v-side-body:has(> .rp-ins), #vPeekNotes:has(> .rp-ins), .rp-popbody:has(> .rp-ins) { display: flex; flex-direction: column; }
@@ -3549,13 +3729,107 @@ button.rel-title, a.rel-title { cursor: pointer; }
 .zot-m { font-size: 12.5px; color: var(--muted); }
 .zot-works .linkish { justify-self: start; }
 @media (pointer: coarse) { .zot-works .linkish, .zot-go .linkish { min-height: 44px; } #zotLast .linkish { min-height: 44px; display: inline-flex; align-items: center; } }
+/* PDFs matched to references (_test/mock-pdf-match.html): each with its
+   first page and what it might be. */
+.pm { min-width: 0; padding: 10px 0 12px; }
+.pm-reading { padding: 28px 0 40px; }
+.pm-reading .hint { margin-top: 10px; font-variant-numeric: tabular-nums; }
+.seg.pm-tabs { width: max-content; max-width: 100%; grid-template-columns: repeat(3, auto); }
+.seg.pm-tabs button { padding: 4px 12px; white-space: nowrap; }
+.pm-n { font-size: 11px; }
+.pm-row { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 14px; padding: 16px 0; border-bottom: 1px solid var(--line); }
+.pm-page { align-self: start; width: 92px; min-height: 119px; max-height: 140px; padding: 0; border: 1px solid var(--line); border-radius: 4px; background: #fff; overflow: hidden; cursor: zoom-in; }
+.pm-page img { display: block; width: 100%; }
+.pm-file { font-size: 12.5px; color: var(--muted); overflow-wrap: anywhere; }
+.pm-title { margin: 1px 0 6px; font: 15px/1.35 var(--serif); overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+.pm-why { font-size: 12.5px; color: var(--accent); }
+.pm-cand { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 44px; margin-top: 6px; padding: 8px 11px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--text); font: inherit; font-size: 13.5px; text-align: left; cursor: pointer; }
+.pm-cand > span:first-child { flex: 1; min-width: 0; }
+.pm-cand b { display: block; font-weight: 600; }
+.pm-cand small, .pm-line small { font-size: 12.5px; color: var(--muted); overflow-wrap: anywhere; }
+.pm-use { font-size: 12.5px; font-weight: 600; color: var(--accent); white-space: nowrap; }
+@media (hover: hover) { .pm-cand:hover { background: var(--side-hover); } }
+.pm-acts { display: flex; flex-wrap: wrap; gap: 8px 16px; margin-top: 8px; }
+.pm-acts .linkish { font-size: 12.5px; }
+.setup-card input.pm-find { width: 100%; margin-top: 8px; }
+.pm-line { display: flex; align-items: center; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 13.5px; }
+.pm-line > span { flex: 1; min-width: 0; }
+.pm-line b { display: block; font-weight: 600; }
+.pm-line em { font-style: normal; font-size: 12px; color: var(--accent); white-space: nowrap; }
+.setup-card .pm-none { padding: 32px 0; text-align: center; }
+.pm-more { margin: 12px auto 0; }
+.pm > .hint { margin-top: 12px; }
+/* Several PDFs added (_test/mock-pdf-match-library.html). */
+.pa-pick { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0 4px; }
+.pa-to { display: flex; align-items: center; gap: 12px; margin-top: 14px; font-size: 13.5px; }
+.pa-to .seg { grid-template-columns: repeat(2, auto); }
+.pa-to .seg button { padding: 4px 14px; }
+.pm-title:has(+ .pa-meta) { margin-bottom: 2px; }
+.pa-meta { margin-bottom: 6px; }
+.pa-left { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 16px; font-size: 13px; color: var(--muted); }
+.pa-left .linkish { font-size: 13px; }
+.pm-tabs + .pm-line { margin-top: 8px; }
+.pm-left { margin: 10px 0 14px; padding: 0; list-style: none; font-size: 13px; overflow-wrap: anywhere; }
+.pm-left li { padding: 6px 0; border-bottom: 1px solid var(--line); }
+.set-newlib .set-pick .linkish { flex: none; font-size: 13.5px; }
+@media (pointer: coarse) { .pa-left .linkish, .pm-acts .linkish, .pm-line .linkish, .set-newlib .set-pick .linkish { min-height: 44px; } }
+@media (max-width: 699px) { .pm-row { grid-template-columns: 56px minmax(0, 1fr); gap: 10px; } .pm-page { width: 56px; min-height: 73px; } .seg.setup-ways button { font-size: 12.5px; } }
+/* Zotero's changes, to review (_test/mock-zotero-twoway.html): each field's
+   two values side by side, the chosen one green; on a phone one under the
+   other, each named. */
+#sheet:has(.zr) .setup-card { width: min(860px, 100%); }
+.zr { min-width: 0; padding-bottom: 12px; }
+.zr .zot-lh { padding: 18px 0 6px; border-bottom: 1px solid var(--line); }
+.zr-made > h3 { margin: 26px 0 0; font: 600 17px/1.3 var(--serif); }
+.zr-made > .hint { margin: 10px 0 0; }
+.zr-w { padding: 10px 0 12px; border-bottom: 1px solid var(--line); }
+.zr-t { font: 600 14.5px/1.35 var(--serif); }
+.zr-m { margin-top: 1px; font-size: 12.5px; color: var(--muted); }
+.zr-why { color: var(--accent); }
+.zr-line { display: flex; align-items: center; gap: 12px; }
+.zr-line > :first-child { flex: 1; min-width: 0; }
+.seg.zr-seg { flex: none; grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: auto; }
+.zr-seg button { padding: 4px 12px; white-space: nowrap; }
+.zr-cols, .zr-f { display: grid; grid-template-columns: 96px minmax(0, 1fr) minmax(0, 1fr); gap: 6px; }
+.zr-cols { padding-top: 10px; font-size: 12.5px; color: var(--muted); }
+.zr-cols span + span { padding: 0 11px; }
+.zr-f { margin-top: 6px; }
+.zr-n { align-self: center; font-size: 12.5px; color: var(--muted); }
+.zr-both { display: block; font-size: 11px; font-weight: 600; color: var(--warn); }
+.zr-v { display: flex; align-items: flex-start; gap: 8px; min-width: 0; min-height: 34px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); font-size: 13.5px; line-height: 1.45; text-align: left; color: var(--muted); cursor: pointer; }
+.zr-v > span:last-child { min-width: 0; overflow-wrap: anywhere; }
+.zr-v::before { content: ''; flex: none; box-sizing: border-box; width: 13px; height: 13px; margin-top: 3px; padding: 2px; border: 1.5px solid var(--muted); border-radius: 50%; }
+.zr-v[aria-checked="true"] { background: var(--accent-soft); color: var(--text); }
+.zr-v[aria-checked="true"]::before { border-color: var(--accent); background: var(--accent) content-box; }
+.zr-v mark { background: none; color: inherit; font-weight: 600; }
+.zr-none { font-style: normal; }
+.zr-lab { display: none; }
+@media (hover: hover) { .zr-v:not([aria-checked="true"]):hover { background: var(--side-hover); } }
+@media (pointer: coarse) { .zr-v { min-height: 44px; padding: 10px; } .zr-seg button { min-height: 44px; } }
+@media (max-width: 699px) {
+  .zr-cols { display: none; }
+  .zr-f { grid-template-columns: minmax(0, 1fr); margin-top: 10px; }
+  .zr-both { display: inline; margin-left: 8px; }
+  .zr-lab { display: block; flex: none; width: 46px; font-size: 12.5px; line-height: 19.5px; color: var(--muted); }
+  .zr-line { flex-direction: column; align-items: flex-start; gap: 8px; }
+}
+#zotTwoRow { margin-top: 8px; }
+#zotHow { grid-template-columns: 1fr 1fr; }
+#zotHowRow { border-bottom: 0; }
+@media (max-width: 520px) { #zotHowRow { flex-direction: column; align-items: stretch; gap: 8px; } #zotHowRow .set-mode { width: auto; } }
+#zotReview { margin: 0 0 0 6px; padding: 0; font-size: inherit; }
 .zot-t.zot-ck { font-family: var(--mono); font-size: 12.5px; }
 #zotProg:focus, .zot-sum:focus { outline: none; }
-/* (The markup toolbar 44 points on an iPad; a phone's keeps to one row.) */
-@media (pointer: coarse) and (min-width: 700px) {
-  .v-palette button, .v-palette.vertical button { width: 44px; height: 44px; }
-  .v-palette .vp-sw, .v-palette .vp-size, .v-palette.vertical .vp-sw, .v-palette.vertical .vp-size { width: 40px; height: 44px; }
-  .v-palette .vp-grip { width: 24px; }
+/* (The markup toolbar 44 points on an iPad; a phone's keeps to one row,
+   every tool showing.) */
+@media (pointer: coarse) and (min-width: 700px) { .v-palette { --vp: 44px; --vi: 24px; } .v-palette:not(.vertical) .vp-grip { width: 24px; } }
+@media (max-width: 699px) {
+  .v-palette, .vp-group { gap: 0; }
+  .v-palette { --vp: min(40px, calc((100vw - 50px) / 9)); }
+  .v-palette button { height: 44px; }
+  .v-palette:is(:has(#vpDelete:not([hidden])), :has(.vp-well.on)) { --vp: calc((100vw - 50px) / 10); }
+  .v-palette:has(#vpDelete:not([hidden])):has(.vp-well.on) { --vp: calc((100vw - 50px) / 11); }
+  .vp-group + .vp-group { padding-left: 1px; margin-left: 1px; }
 }
 /* New papers: the rows as Related's (the reason in green, + to add,
    quiet buttons for the reading list and to dismiss); the tabs as the
@@ -4028,7 +4302,7 @@ button.rel-title, a.rel-title { cursor: pointer; }
    iOS has it); the chosen tab raised the same way. No blur of their own:
    the bar under them blurs. */
 :root[data-glass] :is(.tb-reader-pair, .v-halves, .rv-switch) { background: var(--gsw-track); box-shadow: var(--gsw-track-edge); }
-:root[data-glass] :is(.mode-lib, .v-half-r, .rv-switch .rv-th.on, .tb-reader-pair .sw-slide) { background: var(--gsw-thumb); box-shadow: var(--gsw-thumb-edge); }
+:root[data-glass] :is(.mode-lib, .v-half-r, .rv-switch .rv-th.on, .tb-reader-pair .sw-slide, .rv-sliding > .rv-slide) { background: var(--gsw-thumb); box-shadow: var(--gsw-thumb-edge); }
 :root[data-glass] .v-tab[aria-selected="true"] { background: var(--gsw-tab); box-shadow: var(--gsw-tab-edge); }
 :root[data-glass] .tb-reader-pair.sliding .mode-lib { background: none; box-shadow: none; }
 @media (hover: hover) { :root[data-glass] .v-tab:not([aria-selected="true"]):hover { background: color-mix(in srgb, var(--side-hover) 55%, transparent); } }
@@ -4044,14 +4318,13 @@ button.rel-title, a.rel-title { cursor: pointer; }
 @media (max-width: 699px) { .rv-tab:not([aria-selected="true"]) { display: none; } }
 /* (The report: the notes' toolbar over it, kept in view.) */
 .rp-fmt { position: sticky; top: 0; z-index: 2; }
-/* The report's toolbar: Saved as a dot when narrow, as the notes'. */
-.rp-fmt { container: rpf / inline-size; }
-@container rpf (max-width: 420px) {
-  .rp-fmt .rn-state[data-ok] { font-size: 0; padding: 0 8px; }
-  .rp-fmt .rn-state[data-ok]::before { content: ''; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); opacity: .7; }
-}
-.rp-tools .btn { display: inline-flex; align-items: center; gap: 5px; }
-.rp-tools .btn .i { width: 15px; height: 15px; flex: none; }
+/* Copy and PDF, at the right of the report's toolbar: named where there's
+   room, popped out. */
+.rn-tools > .rp-do { gap: 5px; margin-left: auto; }
+.rn-tools > .rp-do ~ .rp-do { margin-left: 0; }
+.rp-do span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.rp-popbody .rn-tools > .rp-do { padding: 0 10px; font-weight: 500; font-size: 13px; }
+.rp-popbody .rp-do span { position: static; width: auto; height: auto; clip-path: none; }
 /* Insert all: over the highlights to insert, under their chips. */
 .nv-ins-all { display: block; width: 100%; margin: 2px 0 10px; }
 /* (Popped out: the report large, its column kept to a reading width.) */
@@ -4138,6 +4411,28 @@ button.rel-title, a.rel-title { cursor: pointer; }
 .rv-stepadd .i { width: 13px; height: 13px; }
 @media (pointer: coarse) { .rv-stepb { min-height: 36px; } }
 .rv-add-line { margin: 4px 0 0; color: var(--muted); font-size: 12.5px; line-height: 1.4; }
+/* A draft added to the library: the sheet, and the line each has of the other. */
+.rv-lib .rv-lib-top { align-items: start; }
+.rv-lib .rv-lib-top > span:first-child { padding-top: 7px; }
+.rv-lib small { display: block; margin-top: 4px; color: var(--muted); font-size: 12px; line-height: 1.4; }
+.rv-lib small:empty { display: none; }
+.rv-lib .rv-lib-year { max-width: 110px; }
+.seg.rv-lib-seg { width: max-content; max-width: 100%; grid-template-columns: none; grid-auto-flow: column; }
+.rv-lib-seg button { padding: 4px 12px; white-space: nowrap; }
+.rv-lib-ck { display: flex; align-items: flex-start; gap: 9px; min-height: 30px; padding: 5px 0; font-size: 13.5px; cursor: pointer; }
+.rv-lib .rv-lib-ck input { width: 16px; height: 16px; min-height: 0; margin: 2px 0 0; flex: none; accent-color: var(--accent); }
+.rv-lib-ck small { margin-top: 1px; }
+.rv-lib-in { margin: 2px 0 8px 25px; }
+.rv-lib-have { border: 1px solid var(--line); border-radius: 8px; background: var(--bg); padding: 8px 11px; }
+.rv-lib-have b { display: block; font-weight: 600; }
+.rv-lib-apa { border-top: 1px solid var(--line); padding-top: 10px; }
+.rv-lib-apa p { margin: 3px 0 0; font: 14px/1.45 var(--serif); }
+.rv-lib-err { margin: 0; color: var(--warn); font-size: 13px; line-height: 1.4; }
+.rv-lib-line { display: flex; align-items: center; gap: 10px; margin: 12px 0 0; color: var(--muted); font-size: 12.5px; line-height: 1.4; }
+.rv-lib-line > span { flex: 1; min-width: 0; }
+.rv-mi-sub { display: block; color: var(--muted); font-size: 12px; font-weight: 400; }
+@media (max-width: 699px) { .rv-lib .rv-lib-pdf { grid-template-columns: minmax(0, 1fr); gap: 5px; } .rv-lib-in { margin-left: 0; } .rv-lib-seg button { padding: 4px 9px; } }
+@media (pointer: coarse) { .rv-lib-ck { min-height: 44px; align-items: center; } .rv-lib .rv-lib-ck input { margin: 0; } .rv-lib-line .linkish, .rv-lib .linkish { min-height: 44px; } .rv-lib-seg button { min-height: 40px; } }
 /* The last round's report, over the one being written: folded, read only;
    a point tapped marks it addressed. */
 .rp-prev { margin: 10px 0 4px; border: 1px solid var(--line); border-radius: 10px; background: var(--side); }
@@ -4184,6 +4479,10 @@ button.rel-title, a.rel-title { cursor: pointer; }
 .rv-abs-add { display: block; margin-top: 12px; }
 .rv-add-row.rv-add-abs { align-items: start; }
 .rv-add-row.rv-add-abs > span:first-child { padding-top: 9px; }
+.rv-abs-get { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-top: 5px; }
+.rv-abs-get:not(:has(button:not([hidden]))):has(span:empty) { display: none; }
+.rv-abs-get .btn { min-height: 28px; padding: 2px 10px; font-size: 12.5px; }
+@media (pointer: coarse) { .rv-abs-get .btn { min-height: 44px; } }
 .rv-add-row textarea { width: 100%; box-sizing: border-box; min-height: 84px; resize: vertical; font: 13.5px/1.45 var(--ui); padding: 6px 8px; border: 1px solid var(--line); border-radius: 7px; background: var(--bg); color: var(--text); }
 @media (pointer: coarse) {
   .rv-g { min-height: 40px; }
@@ -4259,6 +4558,7 @@ button.rel-title, a.rel-title { cursor: pointer; }
 .rv-add-row { display: grid; grid-template-columns: 96px minmax(0, 1fr); align-items: center; gap: 10px; font-size: 13.5px; }
 .rv-add-row > span:first-child { color: var(--muted); font: 600 11px var(--ui); letter-spacing: .06em; text-transform: uppercase; }
 .rv-add-row[hidden] { display: none; }
+.rv-add-row input:not([type="checkbox"]):not(.kw-edit input) { border: 1px solid var(--line); border-radius: 7px; background: var(--bg); color: var(--text); padding: 0 8px; }
 .rv-add-row input, .rv-add-row select { min-height: 34px; box-sizing: border-box; width: 100%; }
 .rv-add .rv-pair { display: flex; flex-wrap: nowrap; align-items: center; gap: 8px; }
 .rv-add .rv-pair input:first-child { flex: 1; width: auto; min-width: 0; }
@@ -4343,13 +4643,6 @@ button.rel-title, a.rel-title { cursor: pointer; }
 .rv-menu .rlw-tick + .lm-ct { margin-left: 8px; }
 .rv-menu .menu-head:empty { height: 0; padding: 0; margin: 4px 0; border-top: 1px solid var(--line); }
 
-/* A text box's handle, to move it (while the text tool's on). */
-.ll-tgrip { display: none; position: absolute; left: -13px; top: -13px; width: 22px; height: 22px; place-items: center; border-radius: 50%; background: var(--accent); color: var(--accent-ink); box-shadow: 0 1px 3px rgba(0, 0, 0, .3); cursor: move; touch-action: none; z-index: 3; }
-.ll-tgrip svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.ll-tgrip::after { content: ''; position: absolute; inset: -8px; }
-.viewer[data-markup="text"] .freeTextEditor.selectedEditor > .ll-tgrip, .viewer[data-markup="text"] .freeTextEditor.ll-moving > .ll-tgrip { display: grid; }
-@media (hover: hover) { .viewer[data-markup="text"] .freeTextEditor:hover > .ll-tgrip { display: grid; } }
-@media (pointer: coarse) { .ll-tgrip { width: 30px; height: 30px; left: -17px; top: -17px; } .ll-tgrip svg { width: 17px; height: 17px; } }
 
 /* Editorial: the referees' reports, above the letter. */
 .rp-referees { margin-bottom: 6px; }
@@ -4476,3 +4769,81 @@ button.rel-title, a.rel-title { cursor: pointer; }
 ::highlight(ci-cited) { text-decoration: underline dotted; text-decoration-color: var(--accent); text-decoration-thickness: 1.5px; }
 /* (A list to choose from, nearly solid, as the menus.) */
 :root[data-glass] .ci-list:not(.ci-strip), :root[data-glass] .ci-sel { background: color-mix(in srgb, var(--panel) 90%, transparent); }
+/* a PDF on its way to its publication (library.js, PDFUP) */
+.btn.pdf-coming, .btn.pdf-coming:hover { background: var(--panel); border-color: var(--line); color: var(--muted); }
+.btn.pdf-coming.stuck { color: var(--warn); }
+.pdf-coming .spin { flex: none; width: 13px; height: 13px; box-sizing: border-box; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: spin .8s linear infinite; }
+@media (prefers-reduced-motion: reduce) { .pdf-coming .spin { animation-duration: 3s; } }
+
+/* Your own citation style (ownstyle.js): the kinds of work, the parts of
+   one in a line, and the list as it will look. */
+/* (Opened from Settings, and over it.) */
+#sheet.os-mode { z-index: 66; }
+#sheet.os-mode .setup-card { width: min(1080px, 100%); }
+.os-set { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; padding: 4px 0 12px; }
+.os-set label { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--muted); font: 13.5px var(--ui); }
+.os-set input, .os-set select { width: auto; min-height: 34px; margin: 0; padding: 5px 10px; color: var(--text); font: 14px var(--ui); }
+.os-main { display: grid; grid-template-columns: 190px minmax(0, 1fr); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.os-types { padding: 8px; border-right: 1px solid var(--line); background: var(--side); }
+.os-types button { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-height: 34px; padding: 0 10px; border: 0; border-radius: 8px; background: none; color: var(--text); font: 13.5px var(--ui); text-align: left; cursor: pointer; }
+.os-types button:last-child { margin-top: 9px; }
+.os-types button[aria-pressed="true"] { background: var(--accent-soft); font-weight: 600; }
+.os-types i { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
+.os-work { min-width: 0; padding: 14px 16px 18px; }
+.os-work h3 { margin: 0 0 2px; font: 600 15px var(--ui); }
+.os-work .hint { margin: 0 0 10px; }
+.os-line { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 5px; min-height: 62px; padding: 15px 12px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); }
+.os-line.over { border-color: var(--accent); }
+/* (A part and its punctuation keep together on a line.) */
+.os-u { display: inline-flex; align-items: center; gap: 4px; min-width: 0; max-width: 100%; }
+.os-chip { position: relative; display: inline-flex; align-items: center; max-width: 100%; min-height: 34px; box-sizing: border-box; padding: 3px 11px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel); color: var(--text); font: 14.5px/1.35 var(--serif); cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.os-chip small { position: absolute; left: 11px; top: -8px; padding: 0 4px; border-radius: 4px; background: var(--bg); color: var(--muted); font: 11px/1.3 var(--ui); white-space: nowrap; }
+.os-v { max-width: min(330px, 56vw); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.os-chip.on { border-color: var(--accent); background: var(--accent-soft); }
+.os-chip.on small { color: var(--accent); }
+.os-chip.words { border-style: dashed; }
+.os-chip.none .os-v { color: var(--muted); font: italic 13px var(--ui); }
+.os-set .btn:disabled { opacity: .5; cursor: default; }
+.os-chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.os-chip.lifted { opacity: .25; }
+.os-chip.os-ghost { position: fixed; z-index: 99; box-shadow: var(--shadow); pointer-events: none; cursor: grabbing; }
+.os-chip.os-ghost.off { opacity: .45; }
+.os-pt { color: var(--accent); font: 600 16px/1 var(--serif); white-space: pre; }
+.os-gap { flex: none; width: 3px; height: 30px; border-radius: 2px; background: var(--accent); }
+.os-ed { display: grid; gap: 10px; margin-top: 10px; padding: 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); }
+.os-r { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.os-r > b { flex: none; width: 118px; font: 600 13px var(--ui); }
+.os-r label { display: flex; align-items: center; gap: 6px; margin: 0; color: var(--muted); font: 13px var(--ui); }
+.os-r input { width: 180px; min-height: 32px; margin: 0; padding: 3px 9px; font: 15px var(--serif); }
+.os-r input.os-p { width: 74px; }
+.os-forms { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
+.os-forms button { max-width: 100%; min-height: 32px; padding: 3px 11px; overflow: hidden; text-overflow: ellipsis; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--text); font: 13.5px var(--serif); cursor: pointer; }
+.os-forms button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); }
+.os-seg.seg { width: auto; grid-template-columns: none; grid-auto-flow: column; }
+.os-seg button { padding-inline: 11px; }
+.os-foot { display: flex; flex-wrap: wrap; gap: 8px; }
+.os-stock { display: flex; flex-wrap: wrap; gap: 4px 22px; margin-top: 14px; padding-top: 4px; border-top: 1px solid var(--line); }
+.os-stock h4 { margin: 8px 0 7px; font: 600 11px var(--ui); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.os-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.os-stock .os-chip { font: 13.5px var(--ui); background: var(--bg); }
+.os-stock .os-chip.used { opacity: .5; }
+.os-prev { padding: 10px 0 20px; }
+.os-prev h3 { margin: 8px 8px 6px; font: 600 11px var(--ui); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.os-ref { display: block; width: 100%; margin: 0 0 3px; padding: 5px 8px 5px 32px; border: 0; border-radius: 8px; background: none; color: var(--text); font: 15px/1.5 var(--serif); text-align: left; text-indent: -24px; overflow-wrap: anywhere; cursor: pointer; }
+.os-ref.cite { padding-left: 8px; text-indent: 0; }
+.os-ref[aria-pressed="true"] { background: var(--accent-soft); }
+@media (hover: hover) { .os-types button:not([aria-pressed="true"]):hover, .os-ref:not([aria-pressed="true"]):hover, .os-forms button:not([aria-pressed="true"]):hover { background: var(--side-hover); } }
+@media (pointer: coarse) {
+  .os-chip { min-height: 44px; padding-inline: 14px; }
+  .os-types button, .os-forms button { min-height: 44px; }
+  .os-set input, .os-set select, .os-r input { min-height: 44px; font-size: 16px; }
+}
+@media (max-width: 699px) {
+  .os-main { grid-template-columns: minmax(0, 1fr); }
+  .os-types { display: flex; gap: 4px; overflow-x: auto; border-right: 0; border-bottom: 1px solid var(--line); scrollbar-width: none; }
+  .os-types button { flex: none; width: auto; white-space: nowrap; }
+  .os-types button:last-child { margin-top: 0; }
+  .os-r > b { width: 100%; }
+}
+/* In Settings: yours, first, each with Edit. */
+.cite-st .cite-edit { flex: none; margin-left: 10px; }

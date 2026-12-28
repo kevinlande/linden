@@ -277,7 +277,13 @@
   /* ---- the document's style: APA (engine.js), or a CSL style (citeproc-js) */
   // The style kept with the document; its file and the engine fetched the
   // first time and kept (the style's file on this device), as Linden does.
-  const STYLES = [['apa', 'APA 7th'], ['chicago-author-date', 'Chicago author-date'], ['modern-language-association', 'MLA 9th'], ['harvard-cite-them-right', 'Harvard']];
+  // (Those that cite by author: footnotes and numbers aren't written here.
+  // Each an independent style: not a journal's that follows another.)
+  const STYLES = [['apa', 'APA 7th'], ['chicago-author-date', 'Chicago author-date'], ['modern-language-association', 'MLA 9th'], ['harvard-cite-them-right', 'Harvard'],
+    ['american-sociological-association', 'ASA (sociology)'], ['american-political-science-association', 'APSA (politics)'], ['american-anthropological-association', 'AAA (anthropology)'],
+    ['unified-style-sheet-for-linguistics', 'Unified linguistics'], ['mind-and-language', 'Mind & Language'], ['the-british-journal-for-the-philosophy-of-science', 'BJPS'],
+    ['the-journal-of-neuroscience', 'J. Neuroscience'], ['elsevier-harvard', 'Elsevier Harvard'], ['springer-basic-author-date', 'Springer Basic'],
+    ['apa-6th-edition', 'APA 6th'], ['chicago-author-date-17th-edition', 'Chicago 17th']];
   const CSL_RAW = 'https://raw.githubusercontent.com/citation-style-language/';
   const CSLW = { lib: null, engines: new Map(), loading: new Map() };
   async function cslText(path, key) {
@@ -1640,7 +1646,7 @@
         let text = '';
         const note = a.subtype === 'Highlight' && isNoteOpacity(a.opacity);
         if (a.quadPoints && a.quadPoints.length && !note) {
-          items = items || (await page.getTextContent()).items;
+          items = items || await textItems(page);
           text = textInQuads(items, a.quadPoints);
         }
         const c = a.color;

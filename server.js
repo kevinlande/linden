@@ -17,7 +17,7 @@
   window.LIBLANDE_PAGES = true;
   // (Which version each part of the app is from: index.html checks they
   // match. build.py fills it in.)
-  (window.LIBLANDE_PARTS = window.LIBLANDE_PARTS || {}).server = '2026-12-26.01';
+  (window.LIBLANDE_PARTS = window.LIBLANDE_PARTS || {}).server = '2026-12-28.10';
   const CLIENT_ID = '789682218462-98mjugngb46ttd01ucp9dcj71ufspjgn.apps.googleusercontent.com';
   // Google Drive, in one of two ways (docs/drive-file-plan.md):
   // full: all of Drive (your .bib, papers and LibLande folder wherever
@@ -240,7 +240,7 @@
   }
   function chooserCard(step) {
     const opt = (attr, key, title, sub, who) => '<button type="button" class="access-opt" ' + attr + '="' + key + '"><b>' + title + '</b><span>' + sub + '</span>' + (who ? '<span class="access-for">' + who + '</span>' : '') + '</button>';
-    const links = '<div class="access-links"><a href="start.html" target="_blank" rel="noopener">Getting started</a><a href="privacy.html#access" target="_blank" rel="noopener">' + (step === 'where' ? 'Privacy Policy' : 'What each allows') + '</a></div>';
+    const links = '<div class="access-links"><a href="https://www.kevinlande.com/linden/start.html" target="_blank" rel="noopener">Getting started</a><a href="privacy.html#access" target="_blank" rel="noopener">' + (step === 'where' ? 'Privacy Policy' : 'What each allows') + '</a></div>';
     // (The first step, where the library is: the splash, the whole window,
     // what Linden is and a look at it, then Google or Dropbox.)
     chooserEl.className = step === 'where' ? 'access-wrap splash-wrap' : 'access-wrap';
@@ -262,7 +262,7 @@
   // Reviews in turn, every 5 s: paused by its pause button, by a tap on
   // the switch, while the pointer or focus is on it, and while the page is
   // hidden; never turning with Reduce motion.
-  const SPLASH = '<div class="sp-wrap"><main class="sp-main"><img class="sp-icon" src="icon.png" onerror="this.style.visibility=\'hidden\'" alt=""><h1 id="accessTitle">Linden</h1><p class="sp-lede">Organize, annotate and cite your papers, all in one place. Built for academics.</p><ul class="sp-feat"><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h6l2 2h8v12H4z"/></svg><div><b>Your library stays yours</b><span>A plain BibTeX file and a folder of PDFs in your Google Drive or Dropbox, which other apps can open too.</span></div></li><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6zM9 12h7M9 16h5"/><path d="M8.5 8.5h4" stroke-width="3" opacity=".45"/></svg><div><b>Marks saved in the PDF itself</b><span>Highlights, comments and handwriting go into the PDF, so other PDF apps show them too.</span></div></li><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4H6.5A1.5 1.5 0 0 0 5 5.5v14A1.5 1.5 0 0 0 6.5 21h11a1.5 1.5 0 0 0 1.5-1.5v-14A1.5 1.5 0 0 0 17.5 4H15"/><rect x="9" y="2.5" width="6" height="3" rx="1"/><path d="M8.5 13l2.5 2.5 4.5-5"/></svg><div><b>Built for giving feedback</b><span>Organize the manuscripts and drafts you&rsquo;re reviewing, and streamline your referee reports and feedback.</span></div></li><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7h4v4c0 3-1.5 5-4 6M14 7h4v4c0 3-1.5 5-4 6"/></svg><div><b>Cite as you write</b><span>From your library, in your notes and in Word.</span></div></li><li><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg><div><b>Nothing to install</b><span>It runs in your browser on a Mac, an iPad or a phone, and offline with the papers you&rsquo;ve opened.</span></div></li></ul><button class="sp-go" type="button" data-where="google"><span class="sp-g"><svg width="14" height="14" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9 3.5l6.7-6.7C35.6 2.4 30.2 0 24 0 14.6 0 6.6 5.4 2.7 13.3l7.8 6C12.4 13.6 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.5 5.8c4.4-4 7.1-10 7.1-17.5z"/><path fill="#FBBC05" d="M10.5 28.7c-.5-1.4-.8-3-.8-4.7s.3-3.2.8-4.7l-7.8-6C1 16.6 0 20.2 0 24s1 7.4 2.7 10.7l7.8-6z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.5-5.8c-2.1 1.4-4.8 2.3-8.4 2.3-6.3 0-11.6-4.1-13.5-9.8l-7.8 6C6.6 42.6 14.6 48 24 48z"/></svg></span>Sign in with Google</button><button class="sp-go" type="button" data-where="dropbox"><span class="sp-g"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path fill="#0061FF" d="M6 2 0 5.8l6 3.8 6-3.8zM18 2l-6 3.8 6 3.8 6-3.8zM0 13.4l6 3.8 6-3.8-6-3.8zM18 9.6l-6 3.8 6 3.8 6-3.8zM6 18.4l6 3.8 6-3.8-6-3.8z"/></svg></span>Sign in with Dropbox</button><p class="sp-try">Or look round first, without signing in:<br><a href="?try">Try it with a sample library</a><a href="?try=tour">Take the tour</a></p><p class="sp-alt">New to Linden? <a href="start.html" target="_blank" rel="noopener">How it works</a></p></main><section class="sp-look" aria-label="A look at Linden"><div class="sp-look-head"><div class="sp-sw" role="group" aria-label="Show"><button type="button" aria-pressed="false" data-v="rd">Reader</button><button type="button" aria-pressed="true" data-v="lib">Library</button><button type="button" aria-pressed="false" data-v="rv">Reviews</button></div><button type="button" class="sp-pause" aria-label="Pause" title="Pause"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="2" width="3.5" height="12" rx="1"/><rect x="9.5" y="2" width="3.5" height="12" rx="1"/></svg></button></div><div class="sp-win" role="img" aria-label="A simple drawing of Linden: the library\'s list of papers, a paper open with highlights and notes beside it, and drafts under review with a report."><div aria-hidden="true"><div class="sp-bar"><i></i><i></i><i></i><span>Linden</span></div><div class="sp-view sp-lib sp-on" data-view="lib"><div class="sp-side"><small>Library</small><div>All</div><div>Reading list</div><div>Inbox</div><small>Groups</small><div class="sp-on">Perception</div><div>Attention</div><div>Teaching</div></div><div class="sp-list"><div class="sp-row sp-h"><span></span><span>Author</span><span>Year</span><span>Title</span></div><div class="sp-row"><span class="sp-pdf sp-kept"></span><span>Alder</span><span>2019</span><span>Seeing as and seeing that</span></div><div class="sp-row sp-sel"><span class="sp-pdf sp-kept"></span><span>Birch &amp; Rowan</span><span>2021</span><span>Colour constancy and the visual field</span></div><div class="sp-row"><span class="sp-pdf"></span><span>Cedar</span><span>2016</span><span>What the eye tells the mind</span></div><div class="sp-row"><span class="sp-pdf"></span><span>Elm et al.</span><span>2023</span><span>Ensemble perception</span></div><div class="sp-row"><span class="sp-pdf sp-kept"></span><span>Hazel</span><span>2018</span><span>Attention without awareness</span></div><div class="sp-det"><b>Colour constancy and the visual field</b><span>Birch, A. &amp; Rowan, K. (2021). <i>Journal of Perception</i>, 12(3), 201&ndash;230.</span></div></div></div><div class="sp-view sp-rd" data-view="rd"><div><div class="sp-page"><div class="sp-t"></div><div class="sp-l"></div><div class="sp-l" style="width:92%"></div><div class="sp-l sp-hl"></div><div class="sp-l sp-hl" style="width:70%"></div><div class="sp-l"></div><div class="sp-l sp-u" style="width:85%"></div><div class="sp-l"></div><div class="sp-l" style="width:60%"></div><div class="sp-l"></div><div class="sp-l" style="width:88%"></div><span class="sp-pin"></span><svg class="sp-ink" viewBox="0 0 80 26"><path d="M3 18c8-12 12 6 20-4s10 8 18-2 12 6 18-4 10 4 18 0" fill="none" stroke="#2f6fd0" stroke-width="2" stroke-linecap="round"/></svg></div></div><div class="sp-notes"><small>Notes</small><blockquote>&ldquo;A surface can look the same colour in shadow and in sunlight&rdquo; (p. 204)</blockquote><p>Compare <span class="sp-cite">Alder (2019)</span> on seeing as.</p></div></div><div class="sp-view sp-rv" data-view="rv"><div class="sp-list"><div class="sp-row sp-h"><span></span><span>Title</span><span>Name</span><span>Kind</span><span>Due</span></div><div class="sp-row sp-sel"><span class="sp-pdf sp-kept"></span><span>Chapter 3: Seeing in the dark</span><span>R. Ash</span><span class="sp-kind">Supervision</span><span class="sp-due sp-soon">in 2 days</span></div><div class="sp-row"><span class="sp-pdf"></span><span>Looking and seeing</span><span>Mind &amp; Language</span><span class="sp-kind sp-pr">Peer review</span><span class="sp-due">Feb 3</span></div><div class="sp-row"><span class="sp-pdf"></span><span>Draft for the workshop</span><span>J. Oak</span><span class="sp-kind">Feedback</span><span class="sp-due">Mar 10</span></div><div class="sp-rep"><h4>Main comments</h4><p>1. Section 2 would be easier to follow with a short overview of the argument. <span class="sp-pg">p. 12</span></p><p>2. The objection here deserves a reply, or a note on why it&rsquo;s set aside. <span class="sp-pg">p. 15</span></p></div></div></div></div></div><p class="sp-cap">Your references, grouped and searchable.</p></section><footer class="sp-foot">Free and open source, with no server: your files stay in your Drive or Dropbox. <a href="privacy.html" target="_blank" rel="noopener">Privacy Policy</a></footer></div>';
+  const SPLASH = '<div class="sp-wrap"><main class="sp-main"><img class="sp-icon" src="icon.png" onerror="this.style.visibility=\'hidden\'" alt=""><h1 id="accessTitle">Linden</h1><p class="sp-lede">Organize, annotate and cite your papers, all in one place. Built for academics.</p><ul class="sp-feat"><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h6l2 2h8v12H4z"/></svg><div><b>Your library stays yours</b><span>A plain BibTeX file and a folder of PDFs in your Google Drive or Dropbox, which other apps can open too.</span></div></li><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6zM9 12h7M9 16h5"/><path d="M8.5 8.5h4" stroke-width="3" opacity=".45"/></svg><div><b>Marks saved in the PDF itself</b><span>Highlights, comments and handwriting go into the PDF, so other PDF apps show them too.</span></div></li><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4H6.5A1.5 1.5 0 0 0 5 5.5v14A1.5 1.5 0 0 0 6.5 21h11a1.5 1.5 0 0 0 1.5-1.5v-14A1.5 1.5 0 0 0 17.5 4H15"/><rect x="9" y="2.5" width="6" height="3" rx="1"/><path d="M8.5 13l2.5 2.5 4.5-5"/></svg><div><b>Built for giving feedback</b><span>Organize the manuscripts and drafts you&rsquo;re reviewing, and streamline your referee reports and feedback.</span></div></li><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7h4v4c0 3-1.5 5-4 6M14 7h4v4c0 3-1.5 5-4 6"/></svg><div><b>Cite as you write</b><span>From your library, in your notes and in Word.</span></div></li><li><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg><div><b>Nothing to install</b><span>It runs in your browser on a Mac, an iPad or a phone, and offline with the papers you&rsquo;ve opened.</span></div></li></ul><button class="sp-go" type="button" data-where="google"><span class="sp-g"><svg width="14" height="14" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9 3.5l6.7-6.7C35.6 2.4 30.2 0 24 0 14.6 0 6.6 5.4 2.7 13.3l7.8 6C12.4 13.6 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.5 5.8c4.4-4 7.1-10 7.1-17.5z"/><path fill="#FBBC05" d="M10.5 28.7c-.5-1.4-.8-3-.8-4.7s.3-3.2.8-4.7l-7.8-6C1 16.6 0 20.2 0 24s1 7.4 2.7 10.7l7.8-6z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.5-5.8c-2.1 1.4-4.8 2.3-8.4 2.3-6.3 0-11.6-4.1-13.5-9.8l-7.8 6C6.6 42.6 14.6 48 24 48z"/></svg></span>Sign in with Google</button><button class="sp-go" type="button" data-where="dropbox"><span class="sp-g"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path fill="#0061FF" d="M6 2 0 5.8l6 3.8 6-3.8zM18 2l-6 3.8 6 3.8 6-3.8zM0 13.4l6 3.8 6-3.8-6-3.8zM18 9.6l-6 3.8 6 3.8 6-3.8zM6 18.4l6 3.8 6-3.8-6-3.8z"/></svg></span>Sign in with Dropbox</button><p class="sp-try">Or look round first, without signing in:<br><a href="?try">Try it with a sample library</a><a href="?try=tour">Take the tour</a></p><p class="sp-alt">New to Linden? <a href="https://www.kevinlande.com/linden/start.html" target="_blank" rel="noopener">How it works</a></p></main><section class="sp-look" aria-label="A look at Linden"><div class="sp-look-head"><div class="sp-sw" role="group" aria-label="Show"><button type="button" aria-pressed="false" data-v="rd">Reader</button><button type="button" aria-pressed="true" data-v="lib">Library</button><button type="button" aria-pressed="false" data-v="rv">Reviews</button></div><button type="button" class="sp-pause" aria-label="Pause" title="Pause"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="2" width="3.5" height="12" rx="1"/><rect x="9.5" y="2" width="3.5" height="12" rx="1"/></svg></button></div><div class="sp-win" role="img" aria-label="A simple drawing of Linden: the library\'s list of papers, a paper open with highlights and notes beside it, and drafts under review with a report."><div aria-hidden="true"><div class="sp-bar"><i></i><i></i><i></i><span>Linden</span></div><div class="sp-view sp-lib sp-on" data-view="lib"><div class="sp-side"><small>Library</small><div>All</div><div>Reading list</div><div>Inbox</div><small>Groups</small><div class="sp-on">Perception</div><div>Attention</div><div>Teaching</div></div><div class="sp-list"><div class="sp-row sp-h"><span></span><span>Author</span><span>Year</span><span>Title</span></div><div class="sp-row"><span class="sp-pdf sp-kept"></span><span>Alder</span><span>2019</span><span>Seeing as and seeing that</span></div><div class="sp-row sp-sel"><span class="sp-pdf sp-kept"></span><span>Birch &amp; Rowan</span><span>2021</span><span>Colour constancy and the visual field</span></div><div class="sp-row"><span class="sp-pdf"></span><span>Cedar</span><span>2016</span><span>What the eye tells the mind</span></div><div class="sp-row"><span class="sp-pdf"></span><span>Elm et al.</span><span>2023</span><span>Ensemble perception</span></div><div class="sp-row"><span class="sp-pdf sp-kept"></span><span>Hazel</span><span>2018</span><span>Attention without awareness</span></div><div class="sp-det"><b>Colour constancy and the visual field</b><span>Birch, A. &amp; Rowan, K. (2021). <i>Journal of Perception</i>, 12(3), 201&ndash;230.</span></div></div></div><div class="sp-view sp-rd" data-view="rd"><div><div class="sp-page"><div class="sp-t"></div><div class="sp-l"></div><div class="sp-l" style="width:92%"></div><div class="sp-l sp-hl"></div><div class="sp-l sp-hl" style="width:70%"></div><div class="sp-l"></div><div class="sp-l sp-u" style="width:85%"></div><div class="sp-l"></div><div class="sp-l" style="width:60%"></div><div class="sp-l"></div><div class="sp-l" style="width:88%"></div><span class="sp-pin"></span><svg class="sp-ink" viewBox="0 0 80 26"><path d="M3 18c8-12 12 6 20-4s10 8 18-2 12 6 18-4 10 4 18 0" fill="none" stroke="#2f6fd0" stroke-width="2" stroke-linecap="round"/></svg></div></div><div class="sp-notes"><small>Notes</small><blockquote>&ldquo;A surface can look the same colour in shadow and in sunlight&rdquo; (p. 204)</blockquote><p>Compare <span class="sp-cite">Alder (2019)</span> on seeing as.</p></div></div><div class="sp-view sp-rv" data-view="rv"><div class="sp-list"><div class="sp-row sp-h"><span></span><span>Title</span><span>Name</span><span>Kind</span><span>Due</span></div><div class="sp-row sp-sel"><span class="sp-pdf sp-kept"></span><span>Chapter 3: Seeing in the dark</span><span>R. Ash</span><span class="sp-kind">Supervision</span><span class="sp-due sp-soon">in 2 days</span></div><div class="sp-row"><span class="sp-pdf"></span><span>Looking and seeing</span><span>Mind &amp; Language</span><span class="sp-kind sp-pr">Peer review</span><span class="sp-due">Feb 3</span></div><div class="sp-row"><span class="sp-pdf"></span><span>Draft for the workshop</span><span>J. Oak</span><span class="sp-kind">Feedback</span><span class="sp-due">Mar 10</span></div><div class="sp-rep"><h4>Main comments</h4><p>1. Section 2 would be easier to follow with a short overview of the argument. <span class="sp-pg">p. 12</span></p><p>2. The objection here deserves a reply, or a note on why it&rsquo;s set aside. <span class="sp-pg">p. 15</span></p></div></div></div></div></div><p class="sp-cap">Your references, grouped and searchable.</p></section><footer class="sp-foot">Free and open source, with no server: your files stay in your Drive or Dropbox. <a href="privacy.html" target="_blank" rel="noopener">Privacy Policy</a></footer></div>';
   const SPLASH_CAP = { lib: 'Your references, grouped and searchable, with a reading list and an inbox.', rd: 'Highlights, comments and handwriting on the page; your notes beside it.', rv: 'Drafts you\u2019re reviewing, when each is due, and your report.' };
   let splashTimer = 0;
   function splashStop() { clearInterval(splashTimer); splashTimer = 0; }
@@ -738,6 +738,7 @@
         error: null,
         reading: { items: r.items || [], done: r.done || [], seeded: !!r.seeded, syncedKeys: r.syncedKeys || null },
         direct: true,
+        smallBib: !!w.s.smallBib,
         prefs,
       };
       if (buildErr) { st.error = buildErr; buildErr = null; }
@@ -826,7 +827,7 @@
       const folder = await dataFolder();
       const record = folder ? await builder.readJson(folder, ZOTERO_FILE) : null;
       return { connected: true, key: z.key, user: { id: z.userID, name: z.username || '' }, bibName: z.bibName || '',
-        thisLibrary: !z.bibId || z.bibId === s.bibId, record: record && record.entries ? record : null };
+        two: !!z.two, auto: !!z.auto, pdfs: !!z.pdfs, thisLibrary: !z.bibId || z.bibId === s.bibId, record: record && record.entries ? record : null };
     },
     // The key saved for the open library ({ key, userID, username }), or
     // removed (null), and with it what was linked.
@@ -841,6 +842,21 @@
         const folder = await dataFolder();
         if (folder && await fileIn(folder, ZOTERO_FILE)) await builder.writeFile(folder, ZOTERO_FILE, JSON.stringify({ v: 1, entries: {} }), 'application/json');
       }
+      return { ok: true };
+    },
+    // Changes brought in from Zotero too, or not: for every device.
+    async setZoteroTwo(on) {
+      await builder.updateSettings(s => { if (s.zotero) { if (on) s.zotero.two = true; else delete s.zotero.two; } });
+      return { ok: true };
+    },
+    // Those changes made in the .bib without asking, or reviewed first.
+    async setZoteroAuto(on) {
+      await builder.updateSettings(s => { if (s.zotero) { if (on) s.zotero.auto = true; else delete s.zotero.auto; } });
+      return { ok: true };
+    },
+    // A link to each work's PDF put on its item in Zotero, or not.
+    async setZoteroPdfs(on) {
+      await builder.updateSettings(s => { if (s.zotero) { if (on) s.zotero.pdfs = true; else delete s.zotero.pdfs; } });
       return { ok: true };
     },
     // base: the keys the sync started from; links another device made
@@ -873,6 +889,8 @@
     // The open library's works, read from its .bib, for a sync, with the
     // .bib's stamp (which zoteroCheck compares).
     async zoteroBib() {
+      // (With the edits just made.)
+      if (freshOutbox().length && online() && !signInWanted()) { try { await flushOutbox(); } catch (e) { /* tried */ } }
       const w = await builder.look({});
       if (!w.configured) throw new Error('No library is set up.');
       return { name: w.bib.name, stamp: w.bib.modifiedTime, entries: parseBib_(await builder.textAt(w.bib.id, w.bib.modifiedTime))[0] };
@@ -885,18 +903,18 @@
       if (!z || !z.key) return { connected: false };
       const thisLibrary = !z.bibId || z.bibId === s.bibId;
       const bib = thisLibrary ? await builder.meta(s.bibId, 'id,modifiedTime') : null;
-      return { connected: true, thisLibrary, bibStamp: bib ? bib.modifiedTime : null };
+      return { connected: true, two: !!z.two, thisLibrary, bibStamp: bib ? bib.modifiedTime : null };
     },
     // The PDFs' highlights, indexed for searching (LibLande/marks.json:
     // see marksindex.js): read whole; written as changes onto what's there.
     // The Inbox (LibLande/inbox.json: see inbox.js): read whole; written as
     // changes onto what's there, each item kept at its latest change.
-    getInbox() { return edits.getInbox(); },
+    getInbox(stamp) { return edits.getInbox(stamp); },
     putInbox(changes) { return edits.putInbox(changes); },
     // Reviews (LibLande/reviews.json: see reviews.js), and where their PDFs
     // are kept: LibLande/Reviews/Drafts (students' and colleagues'),
     // Reviews/Peer reviews, Reviews/Editorial.
-    getReviews() { return edits.getReviews(); },
+    getReviews(stamp) { return edits.getReviews(stamp); },
     putReviews(changes) { return edits.putReviews(changes); },
     async getReviewUploadInfo(req) {
       return { folderId: (await reviewFolder(req && req.kind)).id, token: await getToken() };
@@ -915,6 +933,18 @@
       return { ok: true };
     },
     // An Inbox PDF let go: to Drive's trash (only one in LibLande/Inbox/Papers).
+    // Files' sizes and SHA-256 sums, as Google Drive has them (to tell
+    // whether a PDF is the one a publication has): {id: {size, sha256}}.
+    async fileSums(ids) {
+      const out = {}, queue = (ids || []).slice();
+      await Promise.all(Array.from({ length: 5 }, async () => {
+        while (queue.length) {
+          const id = queue.shift();
+          try { const f = await storage().meta(id, 'size,sha256Checksum'); out[id] = { size: f.size, sha256: f.sha256Checksum || '' }; } catch (e) { /* not told */ }
+        }
+      }));
+      return out;
+    },
     async trashInboxFile(req) {
       const inbox = await subFolder(await dataFolder(), 'Inbox', true);
       const papers = await subFolder(inbox.id, 'Papers', true);
@@ -944,6 +974,7 @@
     // kept in settings.json. A library built from other ones goes to the
     // Drive trash, and is built again.
     async saveSettings(bibLink, papersLink) {
+      await allSaved();
       const bibId = idFromLink(bibLink);
       if (!bibId) throw new Error('Paste the link to your .bib file. In Google Drive, right-click the file and choose Share, then Copy link.');
       let bib;
@@ -968,6 +999,7 @@
     // from now on; or one used before, back again (edits.js).
     // (parent: the folder it goes in; none, the top of My Drive or Dropbox.)
     async createLibrary(name, parent) {
+      await allSaved();
       const made = await edits.createLibrary({ name, parent });
       lastBuilt = null; window.LIBLANDE_BUILT = null;
       return Object.assign(await SERVER.getStatus(), { created: made });
@@ -975,15 +1007,18 @@
     // A new library from a Zotero export (or another .bib): its PDFs
     // uploaded and filed, its entries linked to them (edits.js).
     async importLibrary(req) {
+      await allSaved();
       const made = await edits.importLibrary(req);
       lastBuilt = null; window.LIBLANDE_BUILT = null;
       return Object.assign(await SERVER.getStatus(), { imported: made });
     },
-    copyToLibrary(req) { return edits.copyToLibrary(req); },
+    // What's in a .bib, to match PDFs to (pdfmatch.js).
+    importPlan(text) { return edits.importPlan(text); },
+    copyToLibrary: inOrder(req => edits.copyToLibrary(req)),
     // The Trash (edits.js): LibLande/trash.json and LibLande/Trash.
     getTrash() { return edits.getTrash(); },
-    trashEntry(req) { return edits.trashEntry(req); },
-    restoreEntry(req) { return edits.restoreEntry(req); },
+    trashEntry: inOrder(req => edits.trashEntry(req)),
+    restoreEntry: inOrder(req => edits.restoreEntry(req)),
     trashThing(req) { return edits.trashThing(req); },
     untrashThing(req) { return edits.untrashThing(req); },
     forgetTrash(req) { return edits.forgetTrash(req); },
@@ -1015,6 +1050,7 @@
     },
     async forgetLibrary(bibId) { await edits.forgetLibrary({ bibId }); return SERVER.getStatus(); },
     async switchLibrary(bibId, papersId) {
+      await allSaved();
       try { await edits.useLibrary({ bibId, papersId }); } catch (e) {
         // (Limited access: a library whose .bib Linden wasn't given.)
         if (access === 'limited' && (e.status === 404 || e.status === 403)) throw new Error('Linden hasn\u2019t been given that library\u2019s .bib. Add it with Add an existing library, in Settings \u203a Library.');
@@ -1032,12 +1068,23 @@
       if (req.uploadId) { const e = new Error('You\u2019re offline.'); e.offline = true; throw e; }
       return { queued: true, key: req.key, hash: null, file: null };
     }),
-    attachPdf(req) { return edits.attachPdf(req); },
+    // (The publication it's for first, if that was only just added.)
+    attachPdf: inOrder(req => edits.attachPdf(req), true),
+    allSaved: () => allSaved(),
+    // The .bib kept small, without the bookmarks a Mac app adds to its
+    // links (slimBib_ in Build.gs), or not. On: made smaller now.
+    async setSmallBib(on, req) {
+      if (!on) { await builder.updateSettings(s => { delete s.smallBib; }); return { on: false }; }
+      await allSaved();
+      const res = await edits.slimBib(req || {});
+      await builder.updateSettings(s => { s.smallBib = true; });
+      return Object.assign({ on: true }, res);
+    },
     createGroup: later('createGroup', () => ({ queued: true })),
     readingOps: later('readingOps', req => ({ queued: true, reading: offlineLists.reading(req) })),
     renameKey: later('renameKey', req => ({ queued: true, hash: null, gh: null, reading: offlineLists.renameKey(req.key, String(req.newKey).trim()) })),
-    saveEntries(req) { return edits.saveEntries(req); },
-    changeGroup(req) { return edits.changeGroup(req); },
+    saveEntries: inOrder(req => edits.saveEntries(req)),
+    changeGroup: inOrder(req => edits.changeGroup(req), true),
     // Details for a DOI, from Crossref (as Code.gs's lookupDoi).
     lookupDoi(input) { return lookupDoi(input); },
     // An export's folder, LibLande/Exports/<name>, with references.bib and
@@ -1177,8 +1224,61 @@
   };
   window.liblandeDiscardStuck = id => { store.set('outboxStuck', store.get('outboxStuck', []).filter(x => x.id !== id)); window.dispatchEvent(new CustomEvent('liblande-waiting', {})); return true; };
   window.liblandeSendNow = () => { laterAt = 0; return flushOutbox(); };
-  function keepForLater(name, args) {
-    freshOutbox().push({ name, args, at: Date.now(), id: Date.now().toString(36) + Math.random().toString(36).slice(2, 8) });
+  // Edits saved at once (soon): kept here first, shown as made, and sent a
+  // moment later, what's made meanwhile with them, in one save. The tab
+  // that made one sends it (another only after a minute), as it's the one
+  // that must hear what the publication became.
+  // (The same tab still when the page is loaded again.)
+  const TAB = (() => {
+    const make = Math.random().toString(36).slice(2, 10);
+    try { const was = sessionStorage.getItem('liblande.pages.tab'); if (!was) sessionStorage.setItem('liblande.pages.tab', make); return was || make; } catch (e) { return make; }
+  })();
+  const SOON = 1000, FRESH = 60 * 1000;
+  const inHand = x => !!x.soon && Date.now() - x.at < FRESH;
+  let soonTimer = 0;
+  const sendSoon = () => {
+    clearTimeout(soonTimer);
+    // (One made just as a send was ending: sent after it.)
+    soonTimer = setTimeout(() => {
+      soonTimer = 0;
+      flushOutbox().catch(() => {}).then(() => { if (!soonTimer && online() && !signInWanted() && Date.now() >= laterAt && freshOutbox().some(x => x.soon && x.tab === TAB)) sendSoon(); });
+    }, SOON);
+  };
+  document.addEventListener('visibilitychange', () => { if (document.hidden && soonTimer && freshOutbox().some(x => x.tab === TAB)) flushOutbox().catch(() => {}); });
+  // What this page's own saves made of a publication (its fingerprint
+  // before: after), so a change made before the page heard is checked
+  // against what the last one left. Under '', the static groups'. (For
+  // this page only: one opened again may show the library as it was.)
+  const moved = new Map();
+  let movedN = 0;
+  // (Publications this page added: what each was when it was made.)
+  const born = new Map();
+  const became = (key, from, to) => { if (from && to && from !== to) moved.set(key + '\n' + from, { to, n: ++movedN }); };
+  const forward = (key, h) => {
+    for (let n = 0; h;) { const m = moved.get(key + '\n' + h); if (!m || m.n <= n) break; h = m.to; n = m.n; }
+    return h;
+  };
+  const forwardReq = req => {
+    if (!req || typeof req !== 'object') return req;
+    const one = r => (r && r.key && r.expectHash ? Object.assign({}, r, { expectHash: forward(r.key, r.expectHash) }) : r);
+    const out = one(req) === req ? Object.assign({}, req) : one(req);
+    if (out.expectGroupsHash) out.expectGroupsHash = forward('', out.expectGroupsHash);
+    ['items', 'removes'].forEach(k => { if (Array.isArray(out[k])) out[k] = out[k].map(one); });
+    return out;
+  };
+  // Everything else that reads or changes the .bib: after the edits kept.
+  // must: not at all while some are still waiting (another library opened,
+  // say, which they aren't for).
+  function inOrder(fn, must) {
+    return async (...args) => {
+      if (freshOutbox().length && online() && !signInWanted()) { try { await flushOutbox(); } catch (e) { /* tried */ } }
+      if (must && freshOutbox().length) throw new Error('Changes to your library are still being saved. Try again in a moment.');
+      return fn(...(args.length ? [forwardReq(args[0])].concat(args.slice(1)) : args));
+    };
+  }
+  const allSaved = inOrder(() => null, true);
+  function keepForLater(name, args, soon) {
+    freshOutbox().push(Object.assign({ name, args, at: Date.now(), id: Date.now().toString(36) + Math.random().toString(36).slice(2, 8) }, soon ? { soon: true, tab: TAB } : {}));
     store.set('outbox', outbox);
     // (Not kept: this device's storage is full. Said, not left to seem saved.)
     if (!store.get('outbox', []).some(x => x.id === outbox[outbox.length - 1].id)) {
@@ -1188,12 +1288,26 @@
       throw e;
     }
     window.dispatchEvent(new CustomEvent('liblande-waiting', { detail: { waiting: outbox.length } }));
+    return outbox[outbox.length - 1].id;
   }
   // (Made in Drive first: anything kept from before, so the order holds.)
   // (A sign-in wanted and not come: as offline, for changes.)
   const signInWanted = () => !!window.LIBLANDE_SIGNIN_WAIT;
   function later(name, offline) {
     return async (...args) => {
+      // (An edit to be saved at once: soon, from the page.)
+      if (args[0] && args[0].soon) {
+        const req = Object.assign({}, args[0]);
+        delete req.soon;
+        args = [req].concat(args.slice(1));
+        // (One to a publication just added has nothing to be checked
+        // against till that's made: see onto, below.)
+        if (name === 'saveEntry' && !req.expectHash && born.has(req.key)) req.expectHash = born.get(req.key);
+        const adding = freshOutbox().some(x => x.name === 'addToMain' && x.args[0].key === req.key);
+        if (online() && !signInWanted() && req.where !== 'inbox' && (name === 'addToMain' ? !req.uploadId : req.expectHash || adding)) {
+          try { const id = keepForLater(name, args, true); sendSoon(); return { queued: true, soon: true, id }; } catch (e) { /* no room for it here: saved now, as below */ }
+        }
+      }
       if (online() && !signInWanted() && freshOutbox().length) { try { await flushOutbox(); } catch (e) { /* tried */ } }
       // (The answer first: a change that can't be kept offline says so,
       // and isn't kept.)
@@ -1204,7 +1318,7 @@
       };
       if (!online() || signInWanted() || freshOutbox().length) return keep();
       try {
-        const res = await edits[name](...args);
+        const res = await edits[name](...[forwardReq(args[0])].concat(args.slice(1)));
         offlineLists.update(res);
         return res;
       } catch (e) {
@@ -1258,9 +1372,41 @@
   function flushOutbox() {
     if (flushing) return flushing;
     if (!freshOutbox().length || !online() || signInWanted()) return Promise.resolve();
+    if (outbox.every(x => inHand(x) && x.tab !== TAB)) return Promise.resolve();
+    clearTimeout(soonTimer); soonTimer = 0;
     const work = async () => {
-      let saved = 0;
-      const failed = [], hashes = {};
+      let saved = 0, late = 0, stamp = null, groupsNow = null;
+      const failed = [], hashes = {}, done = [], alone = new Set();
+      const idsOf = x => x.ids || [x.id];
+      const isDone = x => { const n = idsOf(x).length; saved += n; if (!inHand(x)) late += n; done.push(...idsOf(x)); };
+      // (Edits to fields only, one after another: sent as one save.)
+      const plain = x => {
+        const r = x.name === 'saveEntry' && x.args && x.args[0], g = (r && r.groups) || {};
+        return !!r && !!x.id && r.where !== 'inbox' && !!r.expectHash && !(g.add || []).length && !(g.remove || []).length && !(g.create || []).length && !alone.has(x.id);
+      };
+      // Those at the front of the queue, the ones to the same publication
+      // made one: kept so in the queue before they're sent, so that a send
+      // cut short finds them made when it's tried again.
+      const together = () => {
+        const run = [];
+        for (const x of outbox) { if (!plain(x)) break; run.push(x); }
+        if (run.length < 2) return null;
+        const by = new Map(), last = run[run.length - 1].args[0];
+        let n = 0;
+        for (const x of run) {
+          const r = x.args[0], was = by.get(r.key), h = forward(r.key, r.expectHash);
+          if (was && was.args[0].expectHash !== h) break;
+          n++;
+          const req = Object.assign({}, was ? was.args[0] : {}, r, { expectHash: h, set: Object.assign({}, was ? was.args[0].set : {}, r.set) });
+          if (was && was.args[0].type && !r.type) req.type = was.args[0].type;
+          by.set(r.key, Object.assign({}, was || x, { args: [req], ids: (was ? was.ids : []).concat(idsOf(x)), soon: x.soon && (!was || was.soon) }));
+        }
+        const list = [...by.values()];
+        list.forEach(x => { x.args[0].modified = last.modified; });
+        store.set('outbox', list.concat(outbox.slice(n)));
+        freshOutbox();
+        return list.length > 1 && outbox.length >= list.length ? list : null;
+      };
       // (The static groups as well: changes kept here were each made on
       // what the ones before made, but each says the groups were as last
       // read, before them all. So once one is made, the groups it left are
@@ -1270,10 +1416,45 @@
       // elsewhere that only reports them. Kept with the queue, so a flush
       // cut short goes on from it.)
       let gh = store.get('outboxGh', null);
+      // (The edits still to go to the same publication: checked against
+      // what this one made, kept so, should the flush be cut short. One
+      // to a publication added here has none to check against till then.)
+      const onto = x => {
+        const r = x.args && x.args[0], h = r && typeof r === 'object' && r.key && x.name === 'saveEntry' && r.where !== 'inbox' && hashes[r.key];
+        if (!h) return x;
+        const to = r.expectHash ? forward(r.key, r.expectHash) : h;
+        if (to === r.expectHash) return x;
+        const c = JSON.parse(JSON.stringify(x));
+        c.args[0].expectHash = to;
+        return c;
+      };
       while (freshOutbox().length) {
+        const list = together();
+        if (list) {
+          try {
+            const last = list[list.length - 1].args[0];
+            const res = await edits.saveEntries({ items: list.map(x => { const r = x.args[0]; return Object.assign({ key: r.key, set: r.set, expectHash: r.expectHash }, r.type ? { type: r.type } : {}); }),
+              modified: last.modified, backupName: last.backupName });
+            const made = new Set();
+            list.forEach(x => {
+              const r = x.args[0], to = res.hashes[r.key];
+              // (Not made: sent by itself, which finds it made before, or says why.)
+              if (!to) { alone.add(x.id); return; }
+              made.add(x.id); isDone(x);
+              became(r.key, r.expectHash, to); hashes[r.key] = to;
+            });
+            if (res.stamp) stamp = res.stamp;
+            store.set('outbox', freshOutbox().filter(x => !made.has(x.id)).map(onto));
+            freshOutbox();
+          } catch (e) {
+            if (passingTrouble(e)) { tryLater(); break; }
+            list.forEach(x => alone.add(x.id));
+          }
+          continue;
+        }
         const item = outbox[0], req = item.args[0];
         const asked = req && typeof req === 'object' ? req.expectGroupsHash || null : null;
-        if (req && typeof req === 'object' && req.key && hashes[req.key] && req.expectHash === hashes[req.key].from) req.expectHash = hashes[req.key].to;
+        if (req && typeof req === 'object' && req.key && req.expectHash) req.expectHash = forward(req.key, req.expectHash);
         if (asked && gh) {
           if (gh.from == null) gh.from = asked;
           if (asked === gh.from) req.expectGroupsHash = gh.to;
@@ -1281,32 +1462,24 @@
         try {
           const res = await edits[item.name](...item.args);
           offlineLists.update(res);
-          if (item.name === 'saveEntry' && res && res.hash && req.expectHash) hashes[req.key] = { from: req.expectHash, to: res.hash };
+          if (/^(saveEntry|addToMain)$/.test(item.name) && res && res.hash && req.where !== 'inbox') { became(req.key, req.expectHash, res.hash); hashes[req.key] = res.hash; if (item.name === 'addToMain') born.set(req.key, res.hash); }
+          if (res && res.stamp && req.where !== 'inbox') stamp = res.stamp;
           const now = res && (res.groupsHash || res.gh);
-          if (now && (asked || /group/i.test(item.name))) { gh = gh ? Object.assign(gh, { to: now }) : { from: asked, to: now }; store.set('outboxGh', gh); }
-          saved++;
+          if (now && (asked || /group/i.test(item.name))) { gh = gh ? Object.assign(gh, { to: now }) : { from: asked, to: now }; store.set('outboxGh', gh); became('', asked, now); groupsNow = now; }
+          isDone(item);
         } catch (e) {
           if (passingTrouble(e)) { tryLater(); break; }
-          failed.push({ name: item.name, key: req && req.key || (typeof req === 'string' ? req : ''), reason: e.message });
+          failed.push({ name: item.name, key: req && req.key || (typeof req === 'string' ? req : ''), reason: e.message, ids: idsOf(item) });
           store.set('outboxStuck', store.get('outboxStuck', []).concat([Object.assign({}, item, { reason: e.message, stuckAt: Date.now() })]).slice(-50));
         }
         // (Taken off as itself: the list as it is now, which another tab
         // may have added to meanwhile.)
         const same = x => (item.id ? x.id === item.id : x.at === item.at && x.name === item.name);
-        // (The edits still to go to the same publication: checked against
-        // what this one made, kept so, should the flush be cut short.)
-        const onto = x => {
-          const r = x.args && x.args[0], h = r && typeof r === 'object' && r.key && hashes[r.key];
-          if (!h || r.expectHash !== h.from) return x;
-          const c = JSON.parse(JSON.stringify(x));
-          c.args[0].expectHash = h.to;
-          return c;
-        };
         store.set('outbox', freshOutbox().filter(x => !same(x)).map(onto));
         outbox = store.get('outbox', []);
       }
       if (!outbox.length) store.set('outboxGh', null);
-      if (saved || failed.length) window.dispatchEvent(new CustomEvent('liblande-outbox', { detail: { saved, failed, waiting: outbox.length } }));
+      if (saved || failed.length) window.dispatchEvent(new CustomEvent('liblande-outbox', { detail: { saved, failed, waiting: outbox.length, late, done, hashes, stamp, gh: groupsNow } }));
     };
     const locked = navigator.locks && navigator.locks.request ? navigator.locks.request('liblande-outbox', work) : work();
     flushing = Promise.resolve(locked).finally(() => { flushing = null; });
@@ -1505,7 +1678,13 @@
         const w = reg.installing;
         if (w) w.addEventListener('statechange', () => { if (w.state === 'installed' && navigator.serviceWorker.controller) ready(w); });
       });
-      document.addEventListener('visibilitychange', () => { if (!document.hidden && navigator.onLine) reg.update().catch(() => {}); });
+      // (The window's focus too: on a Mac one behind another window isn't
+      // hidden, so an app left open never looked. And each half hour.)
+      let looked = Date.now();
+      const look = ms => { if (document.hidden || !navigator.onLine || Date.now() - looked < ms) return; looked = Date.now(); reg.update().catch(() => {}); };
+      document.addEventListener('visibilitychange', () => look(10000));
+      window.addEventListener('focus', () => look(60000));
+      setInterval(() => look(30 * 60000), 60000);
     }).catch(e => console.warn('Offline support didn\u2019t start:', e));
     // (Switched: the page opened again, once, from the new version.)
     let switched = false;

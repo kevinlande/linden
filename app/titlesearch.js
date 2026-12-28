@@ -3,9 +3,9 @@
 // make a new one's cite key: pages/word/index.html gives it what it uses
 // from the rest. Its page wiring is only for Linden's Add.)
 // (One of the app's scripts, which share one scope, loaded in order by
-// index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, commentsview, abstract, tour, tryit, start.)
+// index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, ownstyle, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, commentsview, abstract, pdfmatch, tour, tryit, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/titlesearch.js'] = '2026-12-26.01';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/titlesearch.js'] = '2026-12-28.10';
 /* ------------------------------------------------------------ title search */
 // A title (with an author or a year, if you like) typed in Add's lookup
 // box, instead of a DOI: candidates from Crossref (articles, chapters, and
@@ -48,6 +48,14 @@ const tsDecode = v => {
   return s;
 };
 const tsClean = v => tsDecode(v).replace(/<[^>]+>/g, '').replace(/[{}]/g, '').replace(/\s+/g, ' ').trim();
+// A title and its subtitle as one: no full stop left at the end (but "et
+// al." and "U.S." keep theirs), and no colon after a question mark. (As
+// in pages/lookup.js, which the tests' page doesn't have.)
+const tsJoin = (title, sub) => {
+  const bare = s => { s = String(s || '').trim().replace(/([?!]):(?=\s)/g, '$1'); return /[^.\s]\.$/.test(s) && !/(?:^|[\s.(])(?:\p{L}|al|etc|vs|jr|sr|inc|co|ltd|vol|no|st|ed|eds)\.$/iu.test(s) ? s.slice(0, -1) : s; };
+  const a = bare(title), b = bare(sub);
+  return !b ? a : !a ? b : a + (/[?!:][\u201d\u2019"']?$/.test(a) ? ' ' : ': ') + b;
+};
 // A book review, by its title: the book's title in italics ("G. Evans,
 // <i>The Varieties of Reference</i>"), "... by Gareth Evans" at the end,
 // "Reviewed by", or its number of pages ("418 pp.").
@@ -79,7 +87,7 @@ async function tsCrossref(q, signal) {
     const p = list => (list || []).map(a => a.family ? (a.given ? a.family + ', ' + a.given : a.family) : a.name || '').map(tsClean).filter(Boolean);
     const year = ((w.issued || {})['date-parts'] || [[]])[0][0];
     const authors = p(w.author);
-    return { src: 'Crossref', doi: w.DOI, title: tsClean(w.title[0] + ((w.subtitle || [])[0] ? ': ' + w.subtitle[0] : '')), review: types[w.type] === 'article' && tsReview(w.title[0]),
+    return { src: 'Crossref', doi: w.DOI, title: tsJoin(tsClean(w.title[0]), tsClean((w.subtitle || [])[0])), review: types[w.type] === 'article' && tsReview(w.title[0]),
       people: authors.length ? authors : p(w.editor), eds: !authors.length && !!(w.editor || []).length,
       year: year ? String(year) : '', venue: tsClean((w['container-title'] || [])[0] || (types[w.type] === 'book' ? w.publisher : '')), type: types[w.type] };
   });
@@ -103,7 +111,7 @@ function tsOaWork(w) {
   if (type === 'article' && src.type === 'conference') type = 'inproceedings';
   const people = (w.authorships || []).map(a => tsPerson((a.author || {}).display_name)).filter(Boolean);
   const venue = tsClean(src.display_name || ''), b = w.biblio || {};
-  const f = { title: tsClean(w.display_name), author: people.join(' and '), year: w.publication_year ? String(w.publication_year) : '',
+  const f = { title: tsJoin(tsClean(w.display_name)), author: people.join(' and '), year: w.publication_year ? String(w.publication_year) : '',
     url: (w.primary_location || {}).landing_page_url || '' };
   if (type === 'article') Object.assign(f, { journal: venue, volume: b.volume || '', number: b.issue || '', pages: [b.first_page, b.last_page].filter(Boolean).join('--') });
   else if (type === 'incollection' || type === 'inproceedings') f.booktitle = venue;
@@ -122,7 +130,7 @@ async function tsOpenLibrary(q, signal) {
     const people = (d.author_name || []).map(tsPerson).filter(Boolean);
     const isbns = (ed.isbn || []).map(i => String(i).replace(/[^\dXx]/g, ''));
     const edYear = (/\d{4}/.exec((ed.publish_date || [])[0] || '') || [''])[0];
-    const f = { title: tsClean(d.title + (d.subtitle ? ': ' + d.subtitle : '')), author: people.join(' and '),
+    const f = { title: tsJoin(tsClean(d.title), tsClean(d.subtitle)), author: people.join(' and '),
       year: d.first_publish_year ? String(d.first_publish_year) : edYear, publisher: tsClean((ed.publisher || [])[0] || ''),
       address: tsClean((ed.publish_place || [])[0] || ''), isbn: isbns.find(i => i.length === 13) || isbns[0] || '' };
     return { src: 'Open Library', doi: '', title: f.title, people, year: f.year, venue: f.publisher, type: 'book', fields: f };

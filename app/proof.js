@@ -1,8 +1,8 @@
 ﻿// Linden: the Proof tool: corrections marked on a PDF (replace, delete, insert, an instruction), in red and numbered, saved as the standard marks other readers and proofing systems read; listed in Annotations, copied as a list or put in a report.
 // (One of the app's scripts, which share one scope, loaded in order by
-// index.html: files, library, apa, csl, marks, reader, save, proof, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, tour, zotero, retractions, tryit, start.)
+// index.html: files, library, apa, csl, marks, reader, save, proof, contents, bookmarks, pdflib, editing, cite, ownstyle, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, pdfmatch, tour, zotero, retractions, tryit, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/proof.js'] = '2026-12-26.01';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/proof.js'] = '2026-12-28.10';
 /* ------------------------------------------------------------ proof corrections */
 // (docs/proof-plan.md.) The page's own text is never changed. While being
 // made, a correction is Linden's own kind of mark, as underlines are: a

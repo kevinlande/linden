@@ -1,8 +1,8 @@
 ﻿// Linden: the Trash: what's deleted in Linden (publications, Inbox items, replaced PDFs), kept 45 days to put back.
 // (One of the app's scripts, which share one scope, loaded in order by
-// index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, commentsview, abstract, tour, tryit, start.)
+// index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, ownstyle, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, commentsview, abstract, pdfmatch, tour, tryit, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/trash.js'] = '2026-12-26.01';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/trash.js'] = '2026-12-28.10';
 /* ------------------------------------------------------------ the Trash */
 // Kept in Drive (LibLande/trash.json, the files in LibLande/Trash: see
 // pages/edits.js), the same on every device. A publication moved to the
@@ -100,10 +100,19 @@ function trAskPub(list) {
 }
 async function trRunPub(keys) {
   closeSheet();
+  const done = await trMove(keys);
+  if (!done.length) return;
+  const what = done.length === 1 ? '\u201c' + shortTitle(done[0].title || done[0].key) + '\u201d' : done.length + ' publications';
+  toast('Moved ' + what + ' to the Trash', 8000, { label: 'Undo', run: async () => { for (const x of done) await trRestore(x.id, true); } });
+}
+// (Those moved, as their Trash items; it stops, saying so, at one that can't be.)
+async function trMove(keys) {
   const done = [];
   for (const k of keys) {
     const e = BYKEY.get(k);
     if (!e) continue;
+    // (Its PDF first, or it would be left with nothing to go with.)
+    if (PDFUP.jobs.some(j => j.key === k && !j.stuck)) { toast('The PDF of \u201c' + shortTitle(e.f.title || k) + '\u201d is still uploading. Try again in a moment.', 5000); break; }
     toast('Moving \u201c' + shortTitle(e.f.title || k) + '\u201d to the Trash\u2026', 0, null, true);
     try {
       // (Not a PDF another publication links too, as a duplicate does: it stays.)
@@ -115,17 +124,14 @@ async function trRunPub(keys) {
       if (res.reading) setReading(res.reading);
       if (res.trash) trSet(res.trash); else trLoad(true);
       done.push(res.item);
-    } catch (err) { toast('Couldn\u2019t move \u201c' + shortTitle(e.f.title || k) + '\u201d to the Trash: ' + errText(err), 8000); return finish(); }
+    } catch (err) { toast('Couldn\u2019t move \u201c' + shortTitle(e.f.title || k) + '\u201d to the Trash: ' + errText(err), 8000); break; }
   }
-  finish();
-  function finish() {
-    if (!done.length) return;
+  if (done.length) {
     if (done.some(x => x.key === state.selKey)) state.selKey = null;
     init(DATA, true);
     afterWrite();
-    const what = done.length === 1 ? '\u201c' + shortTitle(done[0].title || done[0].key) + '\u201d' : done.length + ' publications';
-    toast('Moved ' + what + ' to the Trash', 8000, { label: 'Undo', run: async () => { for (const x of done) await trRestore(x.id, true); } });
   }
+  return done;
 }
 
 /* ---- Restore, Delete now, Empty */

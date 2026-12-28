@@ -165,6 +165,8 @@ function latexToUnicode_(s) {
   s = s.split('$').join('');
   s = s.split('---').join('\u2014').split('--').join('\u2013');
   s = s.split('``').join('\u201c').split("''").join('\u201d');
+  // (A single quotation, as BibDesk writes one. Not `code`, in notes.)
+  s = s.replace(/(^|[^\w`])`(?=[^\s`])([^`\n]{0,300}?[^\s`])'(?![\w'])/g, '$1\u2018$2\u2019');
   s = s.split('~').join('\u00a0');
   s = s.replace(/\\([A-Za-z]+)\s?/g, '$1');
   s = s.replace(/[{}]/g, '');
@@ -362,6 +364,8 @@ function buildLibrary_(text, driveIds, opts) {
     : p.indexOf(prefix + '/') === 0;
 
   const stats = { files: 0, ids: 0, missing: 0 };
+  // (bm: how much of the .bib is bookmarks: see slimBib_.)
+  const bm = text.length - slimBib_(text).length;
   const entries = parsed[0].map(([typ, key, fields, start, end]) => {
     const disp = {}, rawKept = {};
     let hasRaw = false;
@@ -372,7 +376,7 @@ function buildLibrary_(text, driveIds, opts) {
       disp[name] = shown;
       if (shown !== raw) { rawKept[name] = raw; hasRaw = true; }
     });
-    const e = { k: key, t: typ, f: disp, h: fingerprint_(text.slice(start, end)) };
+    const e = { k: key, t: typ, f: disp, h: bm ? entryMark_(text.slice(start, end)) : fingerprint_(text.slice(start, end)) };
     if (hasRaw) e.r = rawKept;
     if ('author' in fields) e.a = parseNames_(fields.author);
     if ('editor' in fields) e.e = parseNames_(fields.editor);
@@ -397,7 +401,7 @@ function buildLibrary_(text, driveIds, opts) {
   });
 
   return {
-    data: { built: opts.built, source: opts.source, groups: staticGroups_(parsed[1]), gh: fingerprint_(groupsComment_(parsed[1])), entries: entries },
+    data: Object.assign({ built: opts.built, source: opts.source, groups: staticGroups_(parsed[1]), gh: fingerprint_(groupsComment_(parsed[1])), entries: entries }, { bm: bm }),
     stats: stats,
   };
 }
@@ -622,6 +626,27 @@ function bdskFileBytes_(relPath) {
   return out;
 }
 
+// The .bib without the bookmarks BibDesk keeps beside each linked PDF's
+// path (a Mac's own note of the file, over half of a big .bib): the links
+// themselves stay, holding only the path. Every other byte is as it was.
+// (YnBsaXN0MDDR: a property list of one thing, which is the path already.)
+function slimBib_(text) {
+  return text.replace(/(\n[ \t]*bdsk-file-\d+\s*=\s*\{)(YnBsaXN0MDD(?!R)[A-Za-z0-9+\/=\s]*)(\})/gi, (all, open, value, close) => {
+    try {
+      const read = v => plistRelativePath_(Array.from(atob(v.replace(/\s+/g, '')), c => c.charCodeAt(0)));
+      const path = read(value);
+      if (!path) return all;
+      const slim = btoa(bdskFileBytes_(path).map(b => String.fromCharCode(b & 0xff)).join(''));
+      return slim.length < value.length && read(slim) === path ? open + slim + close : all;
+    } catch (e) { return all; }
+  });
+}
+// An entry's fingerprint, whether its links have their bookmarks or not
+// (BibDesk puts them back when it saves: not a change to the entry).
+const entryMark_ = entryText => fingerprint_(slimBib_(entryText));
+// (A library built before that has the fingerprint of the text as it is.)
+const markIs_ = (entryText, mark) => entryMark_(entryText) === mark || fingerprint_(entryText) === mark;
+
 // Insert a new entry after the last entry in the file (so before BibDesk's
 // groups comment at the end).
 function appendEntry_(text, entryText) {
@@ -719,4 +744,4 @@ function checkRename_(before, after, oldKey, newKey) {
   return b;
 }
 
-;if (self.document) (self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {}).build = '2026-12-26.01';
+;if (self.document) (self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {}).build = '2026-12-28.10';

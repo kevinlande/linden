@@ -1,8 +1,8 @@
 ﻿// Linden: Reviews: drafts you're asked to comment on (as a referee, as the editor, for a colleague or a student), kept apart from the library.
 // (One of the app's scripts, which share one scope, loaded in order by
-// index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, commentsview, abstract, tour, tryit, start.)
+// index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, ownstyle, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, commentsview, abstract, pdfmatch, tour, tryit, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reviews.js'] = '2026-12-26.01';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reviews.js'] = '2026-12-28.10';
 /* ------------------------------------------------------------ Reviews */
 // See docs/reviews-plan.md. A third side of the switch (Reader | Library
 // | Reviews), there when Settings > Reviews is on. Each draft is kept in
@@ -210,7 +210,8 @@ function rvBar() {
   const seen = store.get('rvSeen', []);
   if (seen.includes(x.id)) return;
   store.set('rvSeen', seen.concat(x.id).slice(-300));
-  setTimeout(() => { if (V.entry && V.entry.review && V.entry.review.id === x.id) rvShowSide('report'); }, 0);
+  // (There as the draft opened, not opened by you: Escape is the paper's.)
+  setTimeout(() => { if (V.entry && V.entry.review && V.entry.review.id === x.id) { rvShowSide('report'); SIDE.at = 0; } }, 0);
   if (!store.get('rvApartSaid', false)) {
     store.set('rvApartSaid', true);
     toast('Drafts you review stay out of your library: their notes and report are kept in Reviews.', 6000);
@@ -263,7 +264,7 @@ const rpShown = () => !!(RP.host && RP.host.isConnected && RP.id && !RP.pop && !
 // it would be too narrow, or where it's been moved, kept for the screen
 // held this way, wide or tall. On a phone or an iPad held in the hand,
 // always the sidebar.
-const rpWhereKey = () => innerWidth > innerHeight ? 'reportWhereWide' : 'reportWhereTall';
+const rpWhereKey = () => innerWidth > screenH() ? 'reportWhereWide' : 'reportWhereTall';
 function rpWhere() {
   if (handheld()) return 'side';
   const chosen = store.get(rpWhereKey(), null);
@@ -276,6 +277,7 @@ const rpAtBottom = () => !!(RP.bottom && !$('#vPeek').hidden);
 // (Below the page: the panel your notes use there, showing the report.)
 function rpBottom() {
   const panel = $('#vPeek');
+  peekGone();
   if (panel.classList.contains('notes') && RN.where === 'bottom' && RN.ed) { rnFlush(); RN.ed = null; }
   PEEK.token++;
   PEEK.dest = null;
@@ -285,8 +287,8 @@ function rpBottom() {
   $('#vPeekNotes').hidden = false;
   $('#vSplitBtn').setAttribute('aria-pressed', 'false');
   if (panel.hidden) {
-    peekHeight(store.get('peekH', 1 / 3) < 0.4 ? 0.45 : store.get('peekH', 1 / 3));
-    panel.hidden = false; panel.classList.add('entering'); void panel.offsetWidth; panel.classList.remove('entering');
+    peekHeight(peekShare());
+    peekIn();
   }
   RP.bottom = true;
   rpMount($('#vPeekNotes'));
@@ -340,13 +342,10 @@ function rpMount(host, x0) {
   // (In the reader: a button to move it below the page, or back beside it.)
   const at = host.id === 'vPeekNotes' ? 'bottom' : host.id === 'vSideBody' ? 'side' : null;
   const mv = at && !handheld() ? fb('move', RN_MOVE[at === 'bottom' ? 'side' : 'bottom'][0].replace('your notes', 'the report'), RN_MOVE[at === 'bottom' ? 'side' : 'bottom'][1]) : '';
-  const tb = (k, cls, icon, label, title) => '<button type="button" class="btn ' + cls + '" data-rp="' + k + '" title="' + esc(title) + '">' + icon + '<span>' + label + '</span></button>';
-  let h = '<div class="rn-tools rp-fmt">' + NV_TOP(fb, '<span class="rn-sep"></span>') + NV_LISTS(fb, fi) + NV_CITE() +
-    // (Saved at the right, before where it goes, as in the notes.)
-    '<span class="rn-state rp-state" aria-live="polite" data-ok>Saved</span>' +
-    (popped || handheld() ? '' : mv + fb('pop', 'Pop out', POP_ICON)) + '</div><div class="rp"><div class="rp-tools">' +
-    tb('copy', '', ICON.copy, 'Copy', 'Copy the report: formatted (for email or Word) and as plain text (for a journal\u2019s form)') +
-    tb('pdf', 'quiet', ICON.download, 'PDF', 'The report as a PDF, to send or upload (never what\u2019s for the editor)') + '</div>';
+  const go = (k, icon, label, title) => '<button type="button" class="rp-do" data-rp="' + k + '" title="' + esc(title) + '">' + icon + '<span>' + label + '</span></button>';
+  let h = '<div class="rn-tools rp-fmt">' + NV_BAR(fb, fi) + '<span class="rn-state rp-state" aria-live="polite" data-ok>Saved</span>' +
+    go('copy', ICON.copy, 'Copy', 'Copy the report: formatted (for email or Word) and as plain text (for a journal\u2019s form)') +
+    go('pdf', ICON.download, 'PDF', 'The report as a PDF, to send or upload (never what\u2019s for the editor)') + '</div><div class="rp">';
   // (A later round or version: your last report on it, folded, read only;
   // a point ticked off as addressed (kept with that one, never copied).)
   if (prev && rpHasText(rpBody(prev))) h += '<details class="rp-prev"' + (RP.prevOpen ? ' open' : '') + '><summary>' + ICON.chev + '<span>Your ' + (rvStepWord(prev.kind) === 'round' ? 'round ' : 'feedback on version ') + esc(rvStepNo(prev)) + (rvStepWord(prev.kind) === 'round' ? ' report' : '') +
@@ -364,7 +363,10 @@ function rpMount(host, x0) {
   h += '</div>';
   // (As in your notes: the paper's highlights and comments, to insert, each
   // a point with its page; kept at the foot as the report scrolls.)
-  if (at || popped) h += '<div class="rp-ins"><div class="rn-marks rp-marks" hidden></div><div class="rn-foot"><button type="button" class="linkish" data-rp-marks aria-expanded="false">Insert highlights, comments or corrections</button></div></div>';
+  // (And where the report is: moved, or popped out.)
+  const place = popped || handheld() ? '' : mv + fb('pop', 'Pop out', POP_ICON);
+  if (at || popped || place) h += '<div class="rp-ins">' + (at || popped ? '<div class="rn-marks rp-marks" hidden></div>' : '') + '<div class="rn-foot">' + place +
+    (at || popped ? '<button type="button" class="linkish" data-rp-marks aria-expanded="false" title="Insert highlights, comments or corrections">Insert highlights or comments</button>' : '') + '</div></div>';
   RP.marks = null;
   host.innerHTML = h;
   rpPrevFill(host);
@@ -390,7 +392,7 @@ function rpMount(host, x0) {
 }
 const RP_CITE_ICON = '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4c-3.5 4-3.5 12 0 16M16 4c3.5 4 3.5 12 0 16M10 12h4"/></svg>';
 // Pop out: the report large, in a window over the reader; the sidebar's
-// Report tab says where it is. Closed (x or Esc), it's back in the sidebar.
+// Report tab says where it is. Closed (Done or Esc), it's back in the sidebar.
 function rpPopOut() {
   const x = RP.id && RV.items[RP.id];
   if (!x || RP.pop) return;
@@ -398,7 +400,7 @@ function rpPopOut() {
   const wrap = document.createElement('div');
   wrap.className = 'np-wrap rp-pop';
   wrap.innerHTML = '<div class="np-scrim" data-rp-popx></div><div class="np" role="dialog" aria-modal="true" aria-label="Report on ' + esc(x.title || 'the draft') + '">' +
-    '<div class="np-head"><button type="button" class="tb-btn np-x" data-rp-popx aria-label="Close" title="Close (Esc)">' + ICON.x + '</button><h2>Report<small>' + esc(x.title || '') + '</small></h2></div>' +
+    '<div class="np-head"><h2>Report<small>' + esc(x.title || '') + '</small></h2><button type="button" class="btn primary np-done" data-rp-popx title="Done (Esc)">Done</button></div>' +
     '<div class="rp-popbody"></div></div>';
   document.body.appendChild(wrap);
   const side = RP.host;
@@ -784,7 +786,7 @@ function rpRenderRefs() {
   const x = RP.id && RV.items[RP.id], box = RP.host && RP.host.querySelector('.rp-refs');
   if (!x || !box) return;
   const st = rpStyle(x), refs = rpRefs(x);
-  const opts = CITE_COMMON.map(c => [c[0], c[1]]);
+  const opts = [...OWN.list.map(s => [s.id, s.name]), ...CITE_COMMON.map(c => [c[0], c[1]])];
   [st, CITE.id].forEach(id => { if (!opts.some(o => o[0] === id)) opts.push([id, citeTitle(id)]); });
   box.innerHTML = '<h4>References</h4>' +
     '<label class="rp-dec rp-style"><span>Style</span><select data-rp-style>' + opts.map(([v, n]) => '<option value="' + esc(v) + '"' + (v === st ? ' selected' : '') + '>' + esc(n) + '</option>').join('') + '</select></label>' +
@@ -991,7 +993,7 @@ function rpQuoteBefore(tag) {
 // The highlight (or underline) on a page whose words are these: one
 // marked here, or one in the PDF.
 async function rpMarkEl(n, quote) {
-  const page = await V.doc.getPage(n), items = (await page.getTextContent()).items, idx = n - 1;
+  const page = await V.doc.getPage(n), items = await textItems(page), idx = n - 1;
   const words = qp => { try { return quoteText(textInQuads(items, qp)); } catch (err) { return ''; } };
   const same = t => t && (rpHas(t, quote) || rpHas(quote, t));
   for (const ed of V.ui ? [...V.ui.getEditors(idx)] : []) {
@@ -1082,7 +1084,7 @@ function rvMerge(r) {
 function rvLoad(force) {
   if (!gs || !reviewsOn() || (!force && Date.now() - RV.loadedAt < 60 * 1000)) return Promise.resolve();
   RV.loadedAt = Date.now();
-  return callServer('getReviews').then(r => { if (rvMerge(r)) rvRender(); rvSendSoon(); }, () => { RV.loadedAt = 0; });
+  return callServer('getReviews', force ? '' : RV.stamp).then(r => { if (rvMerge(r)) rvRender(); RV.stamp = (r && r.stamp) || ''; rvSendSoon(); }, () => { RV.loadedAt = 0; });
 }
 
 /* ---- on or off: for your account, and on this device */
@@ -1573,6 +1575,7 @@ function rvRenderDetail() {
   const share = x.fileId && !x.trashed ? shareRow(sa, 's', ICON.share, 'Share\u2026', 'Share a clean copy (no annotations)') + shareRow(sa, 'd', ICON.download, 'Download', 'Download a clean copy (no annotations)') +
     (j ? '' : '<div class="menu-head">With the report</div>' + shareRow(sa, 'rs', ICON.share, 'Share with the report\u2026', 'With the report, and a clean copy of the draft') + shareRow(sa, 'rd', ICON.download, 'Download with the report', 'With the report, and a clean copy of the draft')) : '';
   const more = (x.fileId ? '<div class="menu-head">PDF in LibLande \u203a Reviews \u203a ' + esc(rvFolderName(x.kind)) + '</div>' : mi('attach', ICON.clip, 'Attach a PDF\u2026')) +
+    rvLibItem(x, mi) +
     mi('newstep', ICON.plus, 'New ' + word + '\u2026', 'The next ' + word + ': Add, filled in from this one') +
     mi('join', RV_LINE_ICON, 'Join with\u2026', 'Make it a ' + word + ' of another draft (or drag it onto one)') +
     (line.length > 1 ? mi('unline', RV_LINE_ICON, 'Take out of the ' + word + 's', 'Show it as a draft of its own') : '') +
@@ -1588,7 +1591,7 @@ function rvRenderDetail() {
     '<details class="menu act-more"><summary class="btn" title="More" aria-label="More"><svg class="i dots" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="18" cy="12" r="1.4"/></svg><span>More</span></summary><div class="menu-list" role="menu">' + more + '</div></details>' +
     '</div>' +
     '<div class="d-meta"><label class="q-read"><input type="checkbox" data-rv-done' + (x.done ? ' checked' : '') + '> Archived' + (rvArchiveTrash() && rvJournal(x.kind) && (x.fileId || x.trashed) ? ' <span class="muted">(its PDF to the Trash)</span>' : '') + '</label></div>' +
-    rvWritten(x) +
+    rvWritten(x) + rvLibLine(x) +
     (RV.up.get(x.id) ? '<p class="rv-file">' + esc(RV.up.get(x.id)) + '</p>' : '') +
     '</aside></div>';
   det.innerHTML = h;
@@ -1649,7 +1652,7 @@ function rvReaderFresh() {
     RVN.reader = null;
     if (r && r.host.isConnected) rnMount(r.host, e, r.where);
     else Object.assign(RN, { ed: null, host: null, e: null });
-  } else if (rnFor(e) && RN.host) { RN.ed = null; rnMount(RN.host, e, RN.where); }
+  } else if (rnFor(e) && RN.host) { rnFlush(); RN.ed = null; rnMount(RN.host, e, RN.where); }
   if (RP.host && (!RP.host.isConnected || RP.host.closest('#rvDet')) && !RP.pop) { RP.host = null; if (rpAtBottom()) rpMount($('#vPeekNotes')); else if (SIDE.tab === 'report' && sideOpen()) rpMount($('#vSideBody')); }
 }
 // (Open to change: one field at a time.)
@@ -1805,9 +1808,11 @@ async function rvFromDrive() {
 // folder meanwhile.
 // Add: a sheet with the draft's details, its PDF chosen (or dropped on it,
 // or on the list), or none yet. Added, its PDF goes to its kind's folder.
-const RVA = { after: null, file: null, wrap: null, auto: '' };
+const RVA = { after: null, file: null, wrap: null, auto: '', abs: '', pdf: null };
 function rvAddFile(file) {
   if (file && !/\.pdf$/i.test(file.name || '') && file.type !== 'application/pdf') { toast('Only PDFs can be added as drafts.', 4000); return; }
+  // (Add to library has its own PDF: a file dropped on it is left alone.)
+  if (RVA.wrap && RVA.wrap.querySelector('.rv-lib')) return;
   if (RVA.wrap && RVA.wrap.isConnected) { rvAddSetFile(file); return; }
   rvAddSheet(file);
 }
@@ -1838,7 +1843,8 @@ function rvAddSheet(file, after, edit, focus) {
     '<div class="rv-add-row rv-add-j"><span>Manuscript</span><span class="rv-pair"><input name="ms" placeholder="Number" aria-label="Manuscript number" autocomplete="off"><label for="rvAddRound">Round</label><input id="rvAddRound" class="rv-round" name="round" inputmode="numeric" aria-label="Round"></span></div>' +
     '<label class="rv-add-row"><span>Due</span><input type="date" name="due"></label>' +
     (edit ? '<label class="rv-add-row rv-add-j"><span class="rv-add-dl">Decision</span><select name="decision"></select></label>' : '') +
-    '<label class="rv-add-row rv-add-abs"><span>Abstract</span><textarea name="abstract" rows="4" placeholder="Optional"></textarea></label>' +
+    '<div class="rv-add-row rv-add-abs"><span><label for="rvAddAbs">Abstract</label></span><div><textarea name="abstract" id="rvAddAbs" rows="4" placeholder="Optional"></textarea>' +
+      '<div class="rv-abs-get"><button type="button" class="btn" data-rva-abs>Get it from the PDF</button><span class="abs-src" role="status"></span></div></div></div>' +
     // (Not a <label>: a click on it would press the first chip's x.)
     '<div class="rv-add-row"><span>Groups</span>' + groupEditor('id="rvAddGroups"', 'id="rvAddGroup"') + '</div>' +
     (after ? '<p class="rv-add-line">Joined to \u201c' + esc(after.title || 'Untitled draft') + '\u201d as ' + word + ' ' + esc(next) + '. Its notes and report start empty; ' + word + ' ' + esc(rvStepNo(after)) + '\u2019s stay with it.</p>' : '') +
@@ -1847,7 +1853,8 @@ function rvAddSheet(file, after, edit, focus) {
   RVA.wrap = wrap;
   RVA.after = after ? after.id : null;
   RVA.file = null;
-  RVA.auto = '';
+  RVA.auto = RVA.abs = '';
+  RVA.pdf = edit && rvEntry(edit).files ? rvEntry(edit).files[0] : null;
   const form = wrap.querySelector('form');
   const kindNow = () => {
     const k = form.kind.value, j = rvJournal(k);
@@ -1873,6 +1880,8 @@ function rvAddSheet(file, after, edit, focus) {
     form.round.value = next;
   }
   if (!edit) rvAddSetFile(file);
+  rvAbsLine();
+  form.abstract.addEventListener('input', () => rvAbsLine());
   grpWire(form.querySelector('#rvAddGroups'), rvGroups().filter(g => in0.includes(g.id)).map(g => g.name), () => rvGroups().map(g => g.name));
   form.addEventListener('submit', async ev => {
     ev.preventDefault();
@@ -1907,6 +1916,7 @@ function rvAddSheet(file, after, edit, focus) {
     if (ev.target.closest('[data-rva-x]')) { rvAddClose(); return; }
     if (ev.target.closest('[data-rva-pick]')) { RVA.attach = null; $('#rvFile').click(); }
     if (ev.target.closest('[data-rva-drive]')) rvFromDrive();
+    if (ev.target.closest('[data-rva-abs]')) rvAbsGet();
   });
   wrap.addEventListener('keydown', ev => { if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); rvAddClose(); } });
   // (A PDF dropped anywhere while Add is open is its PDF. Edit takes none.)
@@ -1935,16 +1945,46 @@ function rvAddSetFile(file) {
     ? ICON.doc + '<span class="rv-add-fn">' + esc(file.name || 'Draft.pdf') + '</span><button type="button" class="btn quiet" data-rva-pick>Change\u2026</button>'
     : '<button type="button" class="btn" data-rva-pick>' + ICON.doc + '<span>Choose a PDF\u2026</span></button>' + (gs && driveHere() ? '<button type="button" class="btn" data-rva-drive>' + ICON.drive + '<span>From Google Drive\u2026</span></button>' : '') + '<span class="rv-add-or">or drop one here; or add it without one</span>';
   if (!file) return;
+  // (The abstract got from another PDF goes with it, unless it's been changed.)
+  RVA.pdf = file;
+  if (RVA.abs && form.abstract.value === RVA.abs) form.abstract.value = '';
+  RVA.abs = '';
+  rvAbsLine();
   if (!RVA.after && (!form.title.value.trim() || form.title.value === RVA.auto)) form.title.value = RVA.auto = rvTitleOf(file.name);
   loadPdfLib().then(P => file.arrayBuffer().then(b => P.PDFDocument.load(b, { ignoreEncryption: true, updateMetadata: false }))).then(doc => {
     const t = String(doc.getTitle() || '').trim();
-    if (t && t.length > 3 && RVA.file === file && form.title.value === RVA.auto) form.title.value = RVA.auto = t;
+    if (t && t.length > 3 && !/^(?:untitled\b|microsoft word\b|document\d*$)/i.test(t) && RVA.file === file && form.title.value === RVA.auto) form.title.value = RVA.auto = t;
   }).catch(() => {});
+}
+// Its abstract, got from its PDF: offered while there's a PDF and none is
+// written. Only ever read here: a draft is never looked for online.
+function rvAbsLine(say) {
+  const line = RVA.wrap && RVA.wrap.querySelector('.rv-abs-get');
+  if (!line) return;
+  const b = line.querySelector('button');
+  b.hidden = !RVA.pdf || !!RVA.wrap.querySelector('form').abstract.value.trim();
+  line.querySelector('span').textContent = say || '';
+}
+async function rvAbsGet() {
+  const wrap = RVA.wrap, pdf = RVA.pdf, box = wrap && wrap.querySelector('form').abstract, b = wrap && wrap.querySelector('[data-rva-abs]');
+  if (!pdf || b.disabled) return;
+  b.disabled = true;
+  rvAbsLine('Reading the PDF\u2026');
+  const r = await absFromPdfs([pdf]);
+  b.disabled = false;
+  if (RVA.wrap !== wrap || RVA.pdf !== pdf) return;
+  // (Typed in meanwhile: left as it is.)
+  if (box.value.trim()) { rvAbsLine(); return; }
+  if (!r.text) { rvAbsLine(r.scan ? 'The PDF is a scan, with no text to read.' : r.err ? 'The PDF couldn\u2019t be read just now.' : 'None found in the PDF.'); return; }
+  const on = document.activeElement === b;
+  box.value = RVA.abs = r.text;
+  rvAbsLine('From the PDF' + (r.page ? ', page ' + r.page : '') + ': check it before you ' + (RVA.file ? 'add' : 'save') + '.');
+  if (on || document.activeElement === document.body) box.focus({ preventScroll: true });
 }
 function rvAddClose() {
   if (RVA.wrap) RVA.wrap.remove();
   RVA.wrap = null;
-  RVA.file = null;
+  RVA.file = RVA.pdf = null;
   RVA.after = null;
 }
 // (after: the line's latest, for New round: the new one joined after it.)
@@ -2038,6 +2078,280 @@ function rvJoinPick(x) {
   if (det) det.open = false;
   rvMenu('rvJoinMenu', 'Join with', [{ head: 'Make it a ' + rvStepWord(x.kind) + ' of\u2026' }].concat(list.map(y => ({ k: y.id, icon: '<span class="rv-dot ' + (RV_KINDS[y.kind] || RV_KINDS.colleague).cls + '" aria-hidden="true"></span>', title: y.title || 'Untitled draft', sub: [y.name, rvLineOf(y).length > 1 ? rvStepChip(y) : ''].filter(Boolean).join(' \u00b7 ') }))), at, id => rvJoin(RV.items[id], RV.items[x.id]), { cls: 'rv-join-menu' });
 }
+/* ---- a draft added to the library */
+// Add to library (a Feedback or Supervision draft's More): an Unpublished
+// publication made from it, its PDF a copy (with your marks, or clean),
+// your notes with it if you like; the report stays here. The draft keeps
+// the cite key it was given (x.lib: { k, b: the library's .bib }), so a
+// later version updates the same publication. A journal's manuscript is
+// confidential, so it's never added: Find it published looks for the
+// published paper by its title, the only thing sent, and adds that.
+const rvLibHas = y => {
+  const e = y && y.lib && BYKEY.get(y.lib.k), b = LIBS.current && LIBS.current.bibId;
+  return e && !e.ib && (!y.lib.b || !b || y.lib.b === b) ? e : null;
+};
+// The publication a draft's line was added as, and the version it's from.
+function rvLibOf(x) {
+  for (const y of rvLineOf(x).slice().reverse()) { const e = rvLibHas(y); if (e) return { e, from: y }; }
+  return null;
+}
+// The draft a publication came from (the latest version added).
+function rvDraftOf(e) {
+  if (!e || e.ib || !reviewsOn()) return null;
+  const l = rvLive().filter(y => y.lib && y.lib.k === e.k && rvLibHas(y) === e);
+  return l.sort((a, b) => (b.lib.at || 0) - (a.lib.at || 0))[0] || null;
+}
+// (Its cite key changed in the library.)
+function rvLibRekey(from, to) { rvLive().forEach(y => { if (y.lib && y.lib.k === from && rvLibSame(y)) rvSet(y, { lib: Object.assign({}, y.lib, { k: to }) }); }); }
+const rvLibSame = y => !y.lib.b || !LIBS.current || y.lib.b === LIBS.current.bibId;
+// In a publication's details: where it came from.
+function rvFromLine(e) {
+  const x = rvDraftOf(e);
+  if (!x) return '';
+  return '<p class="rv-lib-line"><span>From Reviews' + (rvLineOf(x).length > 1 ? ', version ' + esc(rvStepNo(x)) : '') + (x.done ? ' (archived)' : '') + '</span><button type="button" class="linkish" data-rv-draft="' + esc(x.id) + '">Show the draft</button></p>';
+}
+// In a draft's: that it's in the library.
+function rvLibLine(x) {
+  const l = rvJournal(x.kind) ? null : rvLibOf(x);
+  if (!l) return '';
+  return '<p class="rv-lib-line"><span>' + (l.from === x ? 'In your library' : 'Version ' + esc(rvStepNo(l.from)) + ' is in your library') + '</span><button type="button" class="linkish" data-rv-act="libshow">Show it</button></p>';
+}
+function rvLibItem(x, mi) {
+  if (!gs) return '';
+  if (rvJournal(x.kind)) return '<button type="button" role="menuitem" class="mi" data-rv-act="findpub">' + ICON.search + '<span class="op-text"><span>Find it published\u2026</span><span class="rv-mi-sub">By its title; nothing else is sent</span></span></button>';
+  const l = rvLibOf(x);
+  return l && l.from === x ? mi('libshow', ICON.lib, 'Show it in your library') : mi('tolib', ICON.lib, 'Add to library\u2026', 'As an unpublished manuscript');
+}
+// Shown in the library, or in Reviews.
+function rvShowInLib(e) {
+  if (!$('#reviews').hidden) hideReviews();
+  if (!state.view.some(x => x.k === e.k)) {
+    if (state.q) { $('#q').value = ''; state.q = ''; }
+    if (state.group !== 'all') setGroup('all'); else refresh(false);
+  }
+  state.selKey = e.k;
+  paint();
+  renderDetail();
+  revealSelected();
+  if (phoneMQ.matches) go('detail');
+}
+function rvShowDraft(id) {
+  const x = RV.items[id];
+  if (!x || x.gone || !reviewsOn()) return;
+  if (RV.q) rvSearch(false);
+  RV.view = x.done ? 'done' : 'all';
+  RV.base = RV.view;
+  store.set('rvView', RV.view); store.set('rvBase', RV.base);
+  RV.sel = id;
+  if (x.line && !rvIsLatest(x)) { RV_OPEN.add(x.line); store.set('rvOpenLines', [...RV_OPEN]); }
+  showReviews();
+}
+detailEl.addEventListener('click', ev => { const b = ev.target.closest('[data-rv-draft]'); if (b) rvShowDraft(b.dataset.rvDraft); });
+
+// Whose it is, in full: the name kept with the draft, if it has a surname;
+// or one on its first page that starts with it.
+const rvFullName = s => /\S\s+\S/.test(String(s || '').trim());
+async function rvAuthorFrom(x) {
+  const first = String(x.name || '').trim();
+  if (!first || /[,;&]/.test(first)) return '';
+  const fl = rvEntry(x).files && rvEntry(x).files[0];
+  if (!fl) return '';
+  const look = async doc => (await (await doc.getPage(1)).getTextContent()).items.map(i => (i.str || '') + (i.hasEOL ? '\n' : '')).join('');
+  let text = '';
+  if (V.doc && V.file && V.file.id === fl.id) text = await look(V.doc);
+  else {
+    const task = openPdf(await loadPdfJs(), { data: (await getPdfBytes(fl)).slice(0) });
+    try { text = await look(await task.promise); } finally { task.destroy(); }
+  }
+  const m = new RegExp('(?:^|[^\\p{L}])(' + first.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?:[ \\t]+\\p{Lu}[\\p{L}.\u2019\'-]*){1,3})', 'u').exec(text.slice(0, 4000));
+  return m ? m[1].replace(/[ \t]+/g, ' ').trim() : '';
+}
+function rvLibSheet(x, apart) {
+  if (!gs || rvJournal(x.kind)) return;
+  if (sheet) { toast('Save or cancel what\u2019s open first.', 3000); return; }
+  const had = apart ? null : rvLibOf(x);
+  if (had && had.from === x) { rvShowInLib(had.e); return; }
+  rvAddClose();
+  const e = had && had.e, pdf = !!(x.fileId && !x.trashed), n = rvLineOf(x).length > 1 ? ' of version ' + rvStepNo(x) : '';
+  const old = e && readablePdfs(e)[0];
+  const row = (label, body, cls) => '<div class="rv-add-row' + (cls ? ' ' + cls : '') + '"><span>' + label + '</span><div>' + body + '</div></div>';
+  const tick = (name, on, words, sub) => '<label class="rv-lib-ck"><input type="checkbox" name="' + name + '"' + (on ? ' checked' : '') + '><span>' + words + (sub ? '<small>' + sub + '</small>' : '') + '</span></label>';
+  const which = '<div class="seg rv-lib-seg" role="radiogroup" aria-label="Its PDF">' + [['marks', 'With my marks'], ['clean', 'Clean copy']].concat(e ? [] : [['none', 'No PDF']])
+    .map(o => '<button type="button" role="radio" data-rvl-pdf="' + o[0] + '" aria-checked="' + (o[0] === 'marks') + '">' + o[1] + '</button>').join('') + '</div><small class="rv-lib-said"></small>';
+  const year = String(new Date(x.added || Date.now()).getFullYear()), notes = String(x.notes || '').trim();
+  let h;
+  if (e) {
+    const diff = [];
+    if (pdf) diff.push(tick('pdf', true, 'Its PDF becomes version ' + esc(rvStepNo(x)), old ? esc(old.n) + ', with any marks on it, goes to the Trash for ' + TR_DAYS + ' days' : '') + '<div class="rv-lib-in">' + which + '</div>');
+    if (x.title && norm(x.title) !== norm(shownValue(e.f.title || ''))) diff.push(tick('title', true, 'Its title: \u201c' + esc(x.title) + '\u201d', 'Now \u201c' + esc(e.f.title || '') + '\u201d'));
+    if (year > String(e.f.year || '')) diff.push(tick('year', true, 'Its year: ' + esc(year), e.f.year ? 'Now ' + esc(e.f.year) : ''));
+    if (x.abstract && x.abstract.trim() !== String(e.f.abstract || '').trim()) diff.push(tick('abstract', !e.f.abstract, 'Its abstract', e.f.abstract ? 'The new one is different' : ''));
+    h = '<p class="rv-add-line">Version ' + esc(rvStepNo(had.from)) + ' of this draft is in your library. This is version ' + esc(rvStepNo(x)) + '.</p>' +
+      '<div class="rv-lib-have"><b>' + esc(e.f.title || e.k) + '</b><small>' + esc([e.authorsShort, e.f.year, e.k].filter(Boolean).join(' \u00b7 ')) + '</small></div>' +
+      '<div class="rv-lib-list">' + diff.join('') + (x.done ? '' : tick('archive', true, 'Archive the draft in Reviews', 'Its versions and their reports are kept there')) + '</div>' +
+      '<p class="rv-add-line">Its cite key, groups, keywords and notes stay as they are.</p>' +
+      '<div><button type="button" class="linkish" data-rvl-apart>Add as a separate publication instead</button></div>';
+  } else {
+    h = '<label class="rv-add-row"><span>Title</span><input name="title" autocomplete="off"></label>' +
+      row('<label for="rvlWho">Authors</label>', '<input name="who" id="rvlWho" autocomplete="off" placeholder="First Last and First Last"><small class="rv-lib-who" role="status"></small>', 'rv-lib-top') +
+      '<label class="rv-add-row"><span>Year</span><input name="year" inputmode="numeric" class="rv-lib-year" autocomplete="off"></label>' +
+      '<label class="rv-add-row"><span>Note</span><input name="note" autocomplete="off"></label>' +
+      (pdf ? row('PDF' + esc(n), which, 'rv-lib-top rv-lib-pdf') : '') +
+      (notes || !x.done ? row('Also', (notes ? tick('notes', true, 'Copy my notes', 'The report stays in Reviews') : '') + (x.done ? '' : tick('archive', true, 'Archive the draft in Reviews', rvLineOf(x).length > 1 ? 'Its versions and their reports are kept there' : 'It\u2019s kept there, with its report')), 'rv-lib-top') : '') +
+      '<div class="rv-lib-apa"><small>How it will be cited (APA)</small><p></p></div>';
+  }
+  const wrap = document.createElement('div');
+  wrap.className = 'rv-add-wrap';
+  wrap.innerHTML = '<div class="np-scrim" data-rva-x></div><form class="rv-add rv-lib" role="dialog" aria-modal="true" aria-labelledby="rvLibH" novalidate>' +
+    '<div class="sheet-head rv-add-head"><button type="button" class="tb-btn sheet-x" data-rva-x aria-label="Cancel" title="Cancel (Esc)">' + ICON.x + '</button><h2 id="rvLibH">' + (e ? 'Already in your library' : 'Add to library') + '</h2><button type="submit" class="btn primary sheet-go">' + (e ? 'Update' : 'Add') + '</button></div>' +
+    h + '<p class="rv-lib-err" role="alert" hidden></p></form>';
+  document.body.appendChild(wrap);
+  RVA.wrap = wrap;
+  RVA.file = RVA.pdf = RVA.after = null;
+  const form = wrap.querySelector('form'), box = form.elements, says = s => { const p = form.querySelector('.rv-lib-err'); p.hidden = !s; p.textContent = s || ''; if (s) p.scrollIntoView({ block: 'nearest' }); };
+  let how = 'marks', warned = '';
+  const setHow = k => {
+    how = k;
+    form.querySelectorAll('[data-rvl-pdf]').forEach(b => b.setAttribute('aria-checked', String(b.dataset.rvlPdf === k)));
+    const s = form.querySelector('.rv-lib-said');
+    if (s) s.textContent = { marks: 'Your highlights and comments go with it.', clean: 'Without your highlights and comments.', none: 'Its details only.' }[k];
+  };
+  const valsNow = () => {
+    const v = { title: box.title.value.trim(), author: namesFromList(box.who.value) || box.who.value.trim(), year: box.year.value.trim(), note: box.note.value.trim() || 'Unpublished manuscript' };
+    Object.keys(v).forEach(k => { if (!v[k]) delete v[k]; });
+    return v;
+  };
+  const cite = () => {
+    const v = valsNow(), p = form.querySelector('.rv-lib-apa p');
+    try { p.innerHTML = apaCitationOf(newEntry('unpublished', 'x', v, '', false)).html; } catch (err) { p.textContent = ''; }
+  };
+  setHow('marks');
+  if (!e) {
+    box.title.value = x.title || '';
+    box.who.value = String(x.name || '').trim();
+    box.year.value = year;
+    box.note.value = 'Unpublished manuscript';
+    cite();
+    form.addEventListener('input', () => { warned = ''; says(''); cite(); });
+    if (pdf && x.name && !rvFullName(x.name)) {
+      const was = box.who.value;
+      absWithin(rvAuthorFrom(x), 30000).then(w => {
+        if (!w || RVA.wrap !== wrap || box.who.value !== was) return;
+        box.who.value = w;
+        form.querySelector('.rv-lib-who').textContent = 'From its first page. In Reviews it\u2019s under \u201c' + was + '\u201d.';
+        cite();
+      }).catch(() => {});
+    }
+  }
+  form.addEventListener('submit', async ev => {
+    ev.preventDefault();
+    const go = form.querySelector('.sheet-go');
+    if (go.disabled) return;
+    const on = k => !!(box[k] && box[k].checked);
+    let vals = null;
+    if (e) {
+      vals = {};
+      if (on('title')) vals.title = x.title;
+      if (on('year')) vals.year = year;
+      if (on('abstract')) vals.abstract = x.abstract;
+      if (!Object.keys(vals).length && !on('pdf')) { says('Nothing is ticked to change.'); return; }
+    } else {
+      vals = valsNow();
+      if (!vals.title) { box.title.focus(); says('Add its title.'); return; }
+      if (!vals.author) { box.who.focus(); says('Add who wrote it.'); return; }
+      if (x.abstract) vals.abstract = x.abstract;
+      if (notes && on('notes')) vals.annote = notes;
+      // (As Add does: said once, then a second press adds it.)
+      const mine = dupKeys({ f: vals, a: parseNamesLite(vals.author) }), same = ENTRIES.find(y => dupKeys(y).some(k => mine.includes(k)));
+      if (same && warned !== same.k) { warned = same.k; says('This looks like \u201c' + (same.f.title || same.k) + '\u201d (' + [same.authorsShort, same.f.year].filter(Boolean).join(', ') + '), already in your library. Press Add again to add it anyway.'); return; }
+    }
+    if (Object.values(vals).some(v => !balanced(v))) { says('There are unbalanced braces { } in it: check the title, abstract and notes.'); return; }
+    const want = pdf && how !== 'none' && (!e || on('pdf')), archive = on('archive'), kind = how;
+    if (want && isOffline()) { says('Its PDF needs a connection. ' + (e ? 'Try again once you\u2019re back online.' : 'Choose No PDF to add it now, or try again once you\u2019re back online.')); return; }
+    // (Its PDF first: nothing is added if it can't be had.)
+    let file = null;
+    if (want) {
+      go.disabled = true; go.classList.add('busy');
+      const was = go.textContent;
+      go.textContent = 'Getting its PDF\u2026';
+      try {
+        let bytes = await rvDraftBytes(x);
+        if (kind === 'clean') bytes = (await cleanPdf(bytes)).bytes;
+        file = new File([bytes.slice(0)], (x.fileName || rvTitleOf(x.title) || 'Draft').replace(/(\.pdf)?$/i, '.pdf'), { type: 'application/pdf' });
+      } catch (err) { says('Couldn\u2019t get its PDF: ' + errText(err)); }
+      go.disabled = false; go.classList.remove('busy'); go.textContent = was;
+      if (!file || RVA.wrap !== wrap) return;
+    }
+    rvAddClose();
+    if (e) rvLibUpdate(x.id, e.k, vals, file, old, archive);
+    else rvLibAdd(x.id, vals, file, archive);
+  });
+  wrap.addEventListener('click', ev => {
+    const s = ev.target.closest('[data-rvl-pdf]');
+    if (s) { setHow(s.dataset.rvlPdf); return; }
+    if (ev.target.closest('[data-rva-x]')) rvAddClose();
+    else if (ev.target.closest('[data-rvl-apart]')) rvLibSheet(x, true);
+  });
+  wrap.addEventListener('keydown', ev => {
+    if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); rvAddClose(); return; }
+    // (The arrows, along its PDF's choices.)
+    const s = ev.target.closest('[data-rvl-pdf]'), d = { ArrowRight: 1, ArrowLeft: -1 }[ev.key];
+    if (!s || !d) return;
+    ev.preventDefault();
+    const l = [...form.querySelectorAll('[data-rvl-pdf]')], b = l[(l.indexOf(s) + d + l.length) % l.length];
+    setHow(b.dataset.rvlPdf); b.focus();
+  });
+  (e ? form.querySelector('.sheet-go') : box.who).focus();
+}
+// (Its line archived with it, as Archived does; those moved, to undo.)
+async function rvLibArchive(x) {
+  const l = rvLineOf(x).filter(y => !y.done).map(y => y.id);
+  for (const id of l) await rvDone(RV.items[id], true, true);
+  return l;
+}
+async function rvLibAdd(id, vals, file, archive) {
+  const e = await addAtOnce({ type: 'unpublished', vals, groups: [], pdf: file, toRead: false, quiet: true }, '\u201c' + shortTitle(vals.title) + '\u201d', null);
+  const x = RV.items[id];
+  if (!e || !x) return;
+  const y = rvSet(x, { lib: { k: e.k, b: LIBS.current ? LIBS.current.bibId : '', at: Date.now() } });
+  const gone = archive ? await rvLibArchive(y) : [];
+  if (!sheet && $('#viewer').hidden) rvShowInLib(e);
+  toast('Added to your library' + (gone.length ? ', and archived in Reviews' : '') + (file ? '. Its PDF is uploading.' : '.'), 8000, { label: 'Undo', run: () => rvLibUndo(id, e.k, gone) });
+}
+// Undone: out of the library (to the Trash), and the draft as it was.
+async function rvLibUndo(id, k, gone) {
+  // (Its PDF not sent yet: not sent. On its way: waited for, or it would be
+  // filed with nothing to go with.)
+  const mine = () => PDFUP.jobs.filter(j => j.key === k);
+  if (!PDFUP.busy) for (const j of mine()) await pdfDrop(j);
+  if (mine().some(j => !j.stuck)) toast('Waiting for its PDF to finish uploading\u2026', 0, null, true);
+  for (let t = 0; t < 240 && mine().some(j => !j.stuck); t++) await new Promise(r => setTimeout(r, 500));
+  const done = await trMove([k]);
+  if (!done.length) return;
+  const x = RV.items[id];
+  if (x) rvSet(x, { lib: undefined });
+  for (const g of gone) { const y = RV.items[g]; if (y && y.done) await rvDone(y, false, true); }
+  toast('Undone: it\u2019s out of your library, and in the Trash for ' + TR_DAYS + ' days', 4000);
+}
+async function rvLibUpdate(id, k, vals, file, old, archive) {
+  const e = BYKEY.get(k), x = RV.items[id];
+  if (!e || !x) return;
+  try { if (Object.keys(vals).length) await writeEdit(e, vals, [], []); }
+  catch (err) { toast('Couldn\u2019t update it: ' + errText(err), 8000, null, false, 'problem'); return; }
+  if (file) pdfSend(e, file, Object.assign({ quiet: true }, old ? { replace: true, replaceId: old.id, oldName: old.n } : {}));
+  const y = rvSet(x, { lib: { k, b: LIBS.current ? LIBS.current.bibId : '', at: Date.now() } });
+  const no = rvStepNo(y), gone = archive ? await rvLibArchive(y) : [];
+  if (!sheet && $('#viewer').hidden) rvShowInLib(BYKEY.get(k) || e);
+  toast('Updated from version ' + no + (gone.length ? ', and archived in Reviews' : '') + (file ? '. Its new PDF is uploading.' : '.'), 5000);
+}
+// The published paper, looked for in Add by the draft's title alone.
+function rvFindPublished(x) {
+  if (!String(x.title || '').trim()) { toast('Add its title first.', 3000); return; }
+  if (sheet) { toast('Save or cancel what\u2019s open first.', 3000); return; }
+  if (isOffline()) { toast('Looking for it needs a connection.', 3500); return; }
+  hideReviews();
+  relAddFrom({ search: x.title.trim() });
+}
 // + 's menu: From a file (a PDF, then Add), or without one.
 function rvAddMenu(btn) {
   if (RVM.el && RVM.el.id === 'rvAddMenu') { rvMenuClose(); return; }
@@ -2124,6 +2438,9 @@ function rvAct(k, x) {
   else if (k === 'done') rvDoneLine(x, !x.done);
   else if (k === 'newstep') rvAddSheet(null, rvLatest(x));
   else if (k === 'join') rvJoinPick(x);
+  else if (k === 'tolib') rvLibSheet(x);
+  else if (k === 'libshow') { const l = rvLibOf(x); if (l) rvShowInLib(l.e); }
+  else if (k === 'findpub') rvFindPublished(x);
   else if (k === 'unline') rvUnjoin(x);
   else if (k === 'untrash') rvUntrashPdfs(x).then(ok => { if (ok) toast('Its PDF is restored.', 3000); });
 }

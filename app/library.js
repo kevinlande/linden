@@ -1,8 +1,8 @@
 ﻿// Linden: the library: data, the reading list, groups, search, the list and the details.
 // (One of the app's scripts, which share one scope, loaded in order by
-// index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, commentsview, abstract, tour, tryit, start.)
+// index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, ownstyle, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, commentsview, abstract, pdfmatch, tour, tryit, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/library.js'] = '2026-12-26.01';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/library.js'] = '2026-12-28.10';
 const $ = s => document.querySelector(s);
 // The version, as the page gives it (index.html, the loading screen): the
 // one place the app's scripts take it from.
@@ -16,7 +16,13 @@ const coarseMQ = matchMedia('(pointer: coarse)');
 // A phone (or a slim column on an iPad): a touch screen under 500 points
 // on its short side. Too small for panels beside or below the paper: links
 // go straight there, notes fill the screen.
-const handheld = () => coarseMQ.matches && Math.min(innerWidth, innerHeight) < 500;
+// (screenH: the page's height with the keyboard down. Safari on the iPad
+// takes the on-screen keyboard off innerHeight, so an iPad held upright
+// looked wide, and one held wide looked like a phone, while typing.
+// seenBottom: where what can be seen ends, above the keyboard.)
+const screenH = () => Math.max(innerHeight, document.documentElement.clientHeight);
+const seenBottom = () => window.visualViewport ? visualViewport.offsetTop + visualViewport.height : innerHeight;
+const handheld = () => coarseMQ.matches && Math.min(innerWidth, screenH()) < 500;
 
 const ICON = {
   history: '<svg class="i" viewBox="0 0 24 24"><path d="M3.8 12a8.2 8.2 0 1 0 2.4-5.8"/><path d="M3.5 3.8v4.4h4.4"/><path d="M12 8v4.2l2.8 1.8"/></svg>',
@@ -195,6 +201,7 @@ function onThemeSet(ev) {
   // (themeToSave), the account's older one not winning meanwhile.
   if (window.LIBLANDE_PAGES && !window.LIBLANDE_TRY && !(V.dirty || V.bmDirty || V.drawing || V.saving)) {
     store.set('themeToSave', b.dataset.themeSet);
+    loadAgain();
     location.reload();
     return;
   }
@@ -290,7 +297,7 @@ const builtText = d => typeof d.built === 'number'
 function init(data, again) {
   // (A paper sent from its web page, or one to open, once the library's
   // open: see addFromLink, openFromLink and groupFromLink.)
-  if (!again) requestAnimationFrame(() => { addFromLink(); openFromLink(); groupFromLink(); });
+  if (!again) requestAnimationFrame(() => { addFromLink(); openFromLink(); groupFromLink(); readerAgain(); });
   DATA = data;
   overlayOffline(data);
   ENTRIES = data.entries;
@@ -493,9 +500,16 @@ function noteProgress(page, total) {
     if (noteProgress.t) { noteProgress.t = 0; saveProgress(); }
     DWELL.key = e.k; DWELL.acc = new Map(); DWELL.need = new Map();
   }
-  DWELL.page = page; DWELL.total = total; DWELL.t0 = Date.now();
+  DWELL.page = page; DWELL.total = total; DWELL.done = false;
   dwellNeed(page);
-  clearInterval(DWELL.timer);
+  dwellRun();
+}
+// (The clock, each second: stopped once the page has counted, and while
+// the paper or Linden is out of sight.)
+function dwellRun() {
+  clearInterval(DWELL.timer); DWELL.timer = 0;
+  if (!DWELL.page || DWELL.done || document.hidden || $('#viewer').hidden) return;
+  DWELL.t0 = Date.now();
   DWELL.timer = setInterval(dwellTick, 1000);
 }
 // (The time since last looked, to the page you're on, if Linden was in
@@ -508,11 +522,12 @@ function dwellFlush() {
   DWELL.t0 = now;
 }
 function dwellTick() {
-  if (!V.entry || V.entry.k !== DWELL.key) { clearInterval(DWELL.timer); return; }
+  if (!V.entry || V.entry.k !== DWELL.key) { clearInterval(DWELL.timer); DWELL.timer = 0; return; }
   dwellFlush();
   const pg = DWELL.page;
   // (Tests can make the times shorter.)
   if ((DWELL.acc.get(pg) || 0) >= (DWELL.need.get(pg) || 10000) * (window.LIBLANDE_DWELL_SCALE || 1)) {
+    clearInterval(DWELL.timer); DWELL.timer = 0; DWELL.done = true;
     countPage(V.entry, pg);
     if (FAR && FAR.page && V.file && FAR.file === V.file.id && pg !== FAR.page) farOver();
   }
@@ -547,11 +562,13 @@ function countPage(e, page) {
 }
 document.addEventListener('visibilitychange', () => {
   if (DWELL.timer) dwellFlush();
+  dwellRun();
   if (document.hidden && noteProgress.t) { noteProgress.t = 0; saveProgress(); }
 });
 // (Back to the library with progress or a place not yet sent: sent now,
 // and the list shows it.)
 new MutationObserver(() => {
+  dwellRun();
   if (!$('#viewer').hidden) return;
   if (noteProgress.t) { noteProgress.t = 0; saveProgress(); }
   if (notePosition.t) savePositions();
@@ -970,10 +987,13 @@ function papersPrefix() {
   return best;
 }
 
-function attachFile(e, file) {
+// (Asked of a book, what the PDF is: see chAskWhich in chapters.js.
+// `sure` once that's answered.)
+function attachFile(e, file, sure) {
   if (!gs || !e) return;
   if (!isPdf(file)) { toast('Only PDFs can be attached, and \u201c' + (file && file.name) + '\u201d isn\u2019t one.', 4000); return; }
   if (e.ib) { toast('This publication is in your Inbox. Move it into your library first.', 5000); return; }
+  if (!sure && chAskWhich(e, file)) return;
   if (e.files && e.files.length) {
     sheet = { mode: 'attach', entry: e, file };
     showSheet(`<h2>Attach a PDF</h2><p class="sheet-note">\u201c${esc(e.f.title || e.k)}\u201d already has ` +
@@ -985,37 +1005,188 @@ function attachFile(e, file) {
   runAttach(e, file, false);
 }
 
-async function runAttach(e, file, replace) {
-  toast('Uploading ' + file.name + '\u2026', 0);
+function runAttach(e, file, replace) {
+  const old = replace && e.files && e.files[0];
+  // (To a book with none of its chapters here, a few seconds are left to
+  // say it's a chapter's instead.)
+  const maybe = isBook(e) && !old && !chHere(e).length;
+  pdfSend(e, file, { replace: !!replace, replaceId: (old && old.id) || null, oldName: old ? old.n : '', held: maybe ? Date.now() + 9000 : 0 });
+  const j = PDFUP.jobs[PDFUP.jobs.length - 1];
+  toast((e.k === state.selKey ? 'Its PDF' : 'The PDF for \u201c' + shortTitle(e.f.title || e.k) + '\u201d') + ' is uploading. You can carry on.', maybe ? 8000 : 2600,
+    maybe ? { label: 'It\u2019s a chapter\u2026', run: () => chInstead(e, file, j) } : null);
+}
+/* ---- PDFs on their way */
+// A PDF attached, or added with a publication, goes in the background:
+// kept on this device first (so it isn't lost if Linden is closed),
+// uploaded, then filed and linked, one at a time. One that can't be is
+// said, and kept to try again (in the list the cloud opens). Each tab does
+// its own; one left by a tab that's gone is taken up by the next.
+const PDFUP = { jobs: [], busy: false, timer: 0, wait: 0, tab: Math.random().toString(36).slice(2, 10) };
+const PDF_DB = 'linden-pdfs';
+if (navigator.locks && navigator.locks.request) navigator.locks.request('linden-tab-' + PDFUP.tab, () => new Promise(() => {})).catch(() => {});
+function pdfStore(mode, fn) {
+  return new Promise((ok, no) => {
+    if (window.LIBLANDE_TRY || !window.indexedDB) { no(new Error('not kept')); return; }
+    const r = indexedDB.open(PDF_DB, 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('jobs', { keyPath: 'id' });
+    r.onerror = () => no(r.error);
+    r.onsuccess = () => {
+      const db = r.result, tx = db.transaction('jobs', mode), q = fn(tx.objectStore('jobs'));
+      tx.oncomplete = () => { db.close(); ok(q && q.result); };
+      tx.onerror = tx.onabort = () => { db.close(); no(tx.error || new Error('not kept')); };
+    };
+  });
+}
+const pdfPending = k => PDFUP.jobs.find(j => j.key === k && !j.stuck) || PDFUP.jobs.find(j => j.key === k) || null;
+// (In memory, not its bytes: those are read when they're wanted.)
+const pdfNote = async j => { if (!j.file) await pdfStore('readwrite', st => { const q = st.get(j.id); q.onsuccess = () => { if (q.result) st.put(Object.assign({}, j, { bytes: q.result.bytes })); }; return q; }).catch(() => {}); };
+// (The details drawn again, but not under a menu open in them, or a
+// field being written in: once that's done with.)
+let DETAIL_SOON = 0;
+function detailSoon() {
+  clearTimeout(DETAIL_SOON);
+  if (detailEl.querySelector('details.menu[open], .editing, textarea:focus, input:focus')) { DETAIL_SOON = setTimeout(detailSoon, 600); return; }
+  if (!sheet || sheet.mode !== 'edit') renderDetail();
+}
+function pdfShown() {
+  netBadge();
+  detailSoon();
+  if (sheet && sheet.mode === 'waiting') openWaiting();
+}
+async function pdfSend(e, file, opts) {
+  const j = Object.assign({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 8), key: e.k, title: e.f.title || e.k, name: file.name || 'paper.pdf', who: e.authorsShort || '', year: e.f.year || '', at: Date.now(), tab: PDFUP.tab, file }, opts || {});
+  PDFUP.jobs.push(j);
+  pdfShown();
   try {
-    const info = await callServer('getInboxUploadInfo');
-    const up = await uploadPdf(file, e.k + '.pdf', info);
-    toast('Filing it in your papers folder\u2026', 0);
-    const old = replace && e.files && e.files[0];
-    const now = bibdeskTime();
-    const res = await callServer('attachPdf', {
-      key: e.k, uploadId: up.id, replace: !!replace, replaceId: old && old.id ? old.id : null, avoid: unseenFolders(),
-      title: String(e.f.title || '').replace(/[{}]/g, '') + (old ? ' (' + old.n + ')' : ''), who: e.authorsShort || '', year: e.f.year || '',
-      expectHash: e.h || null, prefix: papersPrefix(), modified: now, backupName: fileTime(),
+    const bytes = await file.arrayBuffer();
+    await pdfStore('readwrite', st => st.put(Object.assign({}, j, { file: undefined, bytes })));
+    delete j.file;
+  } catch (err) { /* no room to keep it here: sent from memory, and closing is asked about */ }
+  pdfGo();
+}
+window.addEventListener('beforeunload', ev => { if (!window.LIBLANDE_TRY && PDFUP.jobs.some(j => j.file)) { ev.preventDefault(); ev.returnValue = ''; } });
+async function pdfDrop(j) {
+  PDFUP.jobs = PDFUP.jobs.filter(x => x !== j);
+  await pdfStore('readwrite', st => st.delete(j.id)).catch(() => {});
+}
+// Those kept here, with the ones other tabs left.
+async function pdfRead() {
+  let kept;
+  try { kept = await pdfStore('readonly', st => st.getAll()); } catch (err) { return; }
+  let tabs = null;
+  try { tabs = new Set((await navigator.locks.query()).held.map(l => l.name)); } catch (err) { /* told by their age */ }
+  const ids = new Set(kept.map(x => x.id));
+  // (One of this tab's gone: done, or let go, in another.)
+  PDFUP.jobs = PDFUP.jobs.filter(j => j.file || ids.has(j.id));
+  kept.forEach(x => {
+    if (PDFUP.jobs.some(j => j.id === x.id)) return;
+    if (x.tab !== PDFUP.tab && (tabs ? tabs.has('linden-tab-' + x.tab) : Date.now() - x.at < 5 * 60000)) return;
+    const j = Object.assign({}, x, { tab: PDFUP.tab });
+    delete j.bytes;
+    PDFUP.jobs.push(j);
+    pdfNote(j);
+  });
+}
+// (Not sent yet: it may be a chapter's, see runAttach.)
+const pdfHeld = j => !!j.held && j.held > Date.now();
+function pdfGo() {
+  clearTimeout(PDFUP.timer); PDFUP.timer = 0;
+  if (PDFUP.busy || !gs || !ENTRIES.length) return;
+  PDFUP.busy = true;
+  (async () => {
+    await pdfRead();
+    pdfShown();
+    for (let j; (j = PDFUP.jobs.find(x => !x.stuck && !pdfHeld(x)));) if (!(await pdfOne(j))) break;
+  })().catch(err => console.warn('PDFs:', err)).then(() => {
+    PDFUP.busy = false;
+    const go = PDFUP.jobs.filter(j => !j.stuck);
+    if (go.length && go.every(pdfHeld)) PDFUP.timer = setTimeout(pdfGo, Math.max(50, Math.min(...go.map(j => j.held)) - Date.now() + 50));
+    else if (go.length) {
+      PDFUP.wait = Math.min(PDFUP.wait ? PDFUP.wait * 2 : 8000, 5 * 60000);
+      PDFUP.timer = setTimeout(pdfGo, PDFUP.wait);
+    }
+  });
+}
+const pdfSoon = () => { if (PDFUP.jobs.some(j => !j.stuck)) { PDFUP.wait = 0; setTimeout(pdfGo, 800); } };
+window.addEventListener('online', pdfSoon);
+window.addEventListener('liblande-reach', ev => { if (ev.detail && ev.detail.ok) pdfSoon(); });
+// One sent. Answers whether to go on to the next (not, with no connection).
+async function pdfOne(j) {
+  if (isOffline()) return false;
+  try {
+    if (!j.upload) {
+      const bytes = j.file || ((await pdfStore('readonly', st => st.get(j.id))) || {}).bytes;
+      if (!bytes) { await pdfDrop(j); pdfShown(); return true; }
+      const info = await callServer('getInboxUploadInfo');
+      const up = await uploadPdf(new File([bytes], j.key + '.pdf', { type: 'application/pdf' }), j.key + '.pdf', info);
+      j.upload = up.id;
+      await pdfNote(j);
+    }
+    // (A publication just added, or edited, goes first.)
+    await callServer('allSaved');
+    if (!PDFUP.jobs.includes(j)) return true;
+    const res = await inTurn(async () => {
+      const e = BYKEY.get(j.key);
+      if (!e || e.ib) throw new Error('Its publication isn\u2019t in your library now.');
+      const req = { key: e.k, uploadId: j.upload, replace: !!j.replace, replaceId: j.replaceId || null, avoid: unseenFolders(), again: !!j.sent,
+        title: String(e.f.title || '').replace(/[{}]/g, '') + (j.oldName ? ' (' + j.oldName + ')' : ''), who: e.authorsShort || '', year: e.f.year || '',
+        expectHash: e.h || null, prefix: papersPrefix(), modified: bibdeskTime(), backupName: fileTime() };
+      j.sent = true;
+      await pdfNote(j);
+      const r = await callServer('attachPdf', req), now = BYKEY.get(j.key);
+      if (now) {
+        now.h = r.hash;
+        const files = (now.files || []).filter(f => f.id !== r.file.id);
+        now.files = r.replaced ? [r.file].concat(files.filter(f => f.id !== j.replaceId)) : files.concat([r.file]);
+        setFields(now, { 'date-modified': req.modified });
+      }
+      return r;
     });
-    e.h = res.hash;
+    PDFUP.wait = 0;
+    await pdfDrop(j);
     if (res.trash) trSet(res.trash);
-    e.files = res.replaced ? [res.file].concat(e.files.slice(1)) : (e.files || []).concat([res.file]);
-    setFields(e, { 'date-modified': now });
     init(DATA, true);
-    toast('', 1);
-    showDone(e.f.title || e.k, 'PDF filed as ' + res.file.p);
+    pdfShown();
+    // (quiet: said by what sent it, with an Undo not to be covered.)
+    if (!j.quiet) toast('The PDF of \u201c' + shortTitle(j.title) + '\u201d is saved in ' + res.file.p.replace(/[/][^/]*$/, ''), 3500);
     afterWrite();
+    return true;
   } catch (err) {
-    toast('Couldn\u2019t attach the PDF: ' + errText(err), err && err.unseenFolder ? 12000 : 6000, err && err.unseenFolder ? { label: 'Add papers', run: addPapers } : null);
+    const why = errText(err);
+    if (isOffline() || (err && (err.offline || err.unsure || err.noAnswer)) || /can\u2019t be reached|didn\u2019t finish uploading|still being saved|updating your library right now|\(error (429|5\d\d)\)/i.test(why)) return false;
+    // (Changed in another app, or on another device: read again, once.)
+    if (/changed since/.test(why) && !j.reread) { j.reread = true; await rebuildNow(); return true; }
+    if (/not found|\b404\b/i.test(why)) delete j.upload;
+    j.stuck = why;
+    await pdfNote(j);
+    pdfShown();
+    toast('The PDF of \u201c' + shortTitle(j.title) + '\u201d couldn\u2019t be saved: ' + why, 12000,
+      (err && err.unseenFolder ? [{ label: 'Add papers', run: addPapers }] : []).concat([{ label: 'Try again', run: () => pdfAgain(j.id) }]));
+    return true;
   }
 }
+async function pdfAgain(id) {
+  const j = PDFUP.jobs.find(x => x.id === id);
+  if (!j) return;
+  delete j.stuck; delete j.reread;
+  await pdfNote(j);
+  PDFUP.wait = 0;
+  pdfShown();
+  pdfGo();
+}
+// (Its publication's new cite key.)
+function pdfRekey(from, to) { PDFUP.jobs.filter(j => j.key === from).forEach(j => { j.key = to; pdfNote(j); }); }
 
+// (A chapter's own Attach, in its book's details: that chapter, not the book.)
+let ATTACH_TO = null;
 $('#attachInput').addEventListener('change', ev => {
-  const file = ev.target.files[0], e = state.selKey && BYKEY.get(state.selKey);
+  const k = ATTACH_TO || state.selKey, file = ev.target.files[0], e = k && BYKEY.get(k);
+  ATTACH_TO = null;
   ev.target.value = '';
+  if (file && sheet && sheet.mode === 'chpages') closeSheet();
   if (file && e) attachFile(e, file);
 });
+$('#attachInput').addEventListener('cancel', () => { ATTACH_TO = null; });
 
 // Drag and drop: a PDF dropped on a row or on the publication's page is
 // attached to it; one dropped elsewhere on the list starts a new
@@ -1029,6 +1200,9 @@ function dropTarget(ev) {
   if (!$('#setup').hidden) return null;
   const r = t.closest('#rows [data-i]');
   if (r && state.view[+r.dataset.i]) return { kind: 'entry', el: r, e: state.view[+r.dataset.i] };
+  // (A chapter's row in its book's details: the chapter.)
+  const ch = t.closest('#detail [data-ch-row]'), che = ch && BYKEY.get(ch.dataset.chRow);
+  if (che) return { kind: 'chapter', el: ch, e: che };
   if (t.closest('#detail') && !state.picking && state.selKey && (BYKEY.get(state.selKey) || ibByKey(state.selKey))) {
     return { kind: 'entry', el: detailEl, e: BYKEY.get(state.selKey) || ibByKey(state.selKey) };
   }
@@ -1036,6 +1210,10 @@ function dropTarget(ev) {
   return null;
 }
 let dropEl = null;
+// Several files over the list, on a row or not: added, each to its own
+// publication (pdfmatch.js). (How many isn't told by every browser until
+// they're dropped.)
+const dropMany = (t, n) => (t && n > 1 && gs && (t.kind === 'new' || (t.kind === 'entry' && t.el !== detailEl)) ? { kind: 'many', el: $('#listwrap'), n } : t);
 function markDrop(t) {
   if (dropEl && (!t || dropEl !== t.el)) dropEl.classList.remove('drop-on');
   dropEl = t ? t.el : null;
@@ -1043,7 +1221,7 @@ function markDrop(t) {
   const hint = $('#dropHint');
   hint.hidden = !t;
   if (t) {
-    hint.textContent = t.kind === 'new' ? 'Drop to add a new publication'
+    hint.textContent = t.kind === 'many' ? 'Drop to add ' + t.n + ' PDFs, each to its publication or as a new one' : t.kind === 'new' ? 'Drop to add a new publication'
       : t.kind === 'form' ? 'Drop to use this PDF'
       : (t.e.inbox && t.e.files ? 'Replace its PDF in your Inbox' : 'Attach to \u201c' + (t.e.f.title || t.e.k) + '\u201d');
   }
@@ -1054,7 +1232,7 @@ document.addEventListener('dragover', ev => {
   if (!hasFiles(ev)) return;
   if (ev.defaultPrevented) { markDrop(null); return; }
   ev.preventDefault();
-  const t = dropTarget(ev);
+  const t = dropMany(dropTarget(ev), Array.from(ev.dataTransfer.items || []).filter(i => i.kind === 'file').length);
   ev.dataTransfer.dropEffect = t ? 'copy' : 'none';
   markDrop(t);
 });
@@ -1067,11 +1245,18 @@ document.addEventListener('drop', ev => {
   markDrop(null);
   const files = Array.from(ev.dataTransfer.files || []);
   if (!t || !files.length) return;
+  const folder = dropMany(t, 2) !== t ? paDropped(ev.dataTransfer) : null;
+  if (folder || dropMany(t, files.filter(isPdf).length) !== t) {
+    PA.to = addToInboxHere() ? 'inbox' : 'lib';
+    if (folder) folder.then(paStart); else paStart(files);
+    return;
+  }
   const file = files.find(isPdf);
   if (!file) { toast('That isn\u2019t a PDF.', 3000); return; }
   if (files.length > 1) toast('Using ' + file.name + ' (drop one PDF at a time).', 3000);
   if (t.kind === 'form') { setAddPdf(file); return; }
   if (t.kind === 'new') { openAdd(file, addToInboxHere()); return; }
+  if (t.kind === 'chapter') { attachFile(t.e, file); return; }
   if (state.selKey !== t.e.k) { state.selKey = t.e.k; paint(); renderDetail(); }
   // (One in the Inbox: its PDF, kept there.)
   if (t.e.inbox) { ibAttach(t.e.inbox, file); return; }
@@ -1087,6 +1272,7 @@ function clearAddPdf() {
   const note = $('#addPdfName');
   note.hidden = true;
   note.textContent = '';
+  if ($('#chPdf')) $('#chPdf').hidden = false;
   if (/DOI or ISBN in the PDF/.test($('#sheetStatus').textContent)) sheetMsg('');
   ibAddPdfNote();
 }
@@ -1101,6 +1287,8 @@ async function setAddPdf(file) {
   const note = $('#addPdfName');
   note.hidden = false;
   note.innerHTML = '<span>PDF: ' + esc(file.name) + '</span><button type="button" class="add-pdf-x" data-add-pdf-x title="Don\u2019t add this PDF" aria-label="Don\u2019t add this PDF">' + ICON.x + '</button>';
+  // (A chapter's: the book's details stay.)
+  if (sheet.chapterOf) { chPdfGiven(file); return; }
   if ($('#doiLookup').value.trim()) return;
   sheetMsg('Looking for a DOI or ISBN in the PDF\u2026');
   let id = null;
@@ -1614,9 +1802,13 @@ const secHead = (id, label) => `<button type="button" class="sec-h" data-fold="$
 const secFold = id => (SIDE_FOLD.has(id) ? ' folded' : '');
 // Tools: Cite Check and New papers always; Tidy keywords and Link
 // chapters when they've something new to do (how much), else under More
-// tools, which opens in place (\u2713: nothing to do).
+// tools, which opens in place (\u2713: nothing to do). From Zotero only while
+// there are changes made there to review, or to look over.
+ICON.zotSync = '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.3-4.5L4 8.5M4 4v4.5h4.5M4 13a8 8 0 0 0 14.3 4.5L20 15.5M20 20v-4.5h-4.5"/></svg>';
 function toolsHTML() {
   let h = `<div class="sec${secFold('tools')}" data-sec="tools">${secHead('tools', 'Tools')}<button type="button" class="grp" data-tool="mscheck" aria-label="Cite Check"${msToolTitle()}>${ICON.citecheck}<span class="nm">Cite Check</span>${msToolCount()}</button>`;
+  const zw = zotWaiting(), zn = zw || zotUnseen();
+  if (zn) h += `<button type="button" class="grp" data-tool="zotrev" aria-label="Changes from Zotero (${zn})" title="${zw ? 'Changes made in Zotero, to review' : 'Changes from Zotero made in your library: look them over'}">${ICON.zotSync}<span class="nm">From Zotero</span><span class="ct${zw ? ' np-ct' : ''}">${zn}</span></button>`;
   if (gs) {
     h += `<button type="button" class="grp" data-tool="newpapers" aria-label="New papers" title="New work citing you, or by authors and in journals you follow">${ICON.bell}<span class="nm">New papers</span>${npToolCount()}</button>`;
     const kt = ENTRIES.length ? ktToDo() : 0, lc = ENTRIES.length ? lcToDo() : 0;
@@ -1804,6 +1996,7 @@ $('#groups').addEventListener('click', ev => {
   if (lb && !lb.classList.contains('cur')) { closeDrawer(); const l = LIBS.list.find(x => x.bibId === lb.dataset.lib); if (l) switchLibraryTo(l); return; }
   if (ev.target.closest('[data-tools-more]')) { store.set('toolsMore', !store.get('toolsMore', false)); renderGroups(); const b = $('#groups [data-tools-more]'); if (b) b.focus(); return; }
   if (ev.target.closest('[data-tool="mscheck"]')) { closeDrawer(); openMsCheck(); return; }
+  if (ev.target.closest('[data-tool="zotrev"]')) { closeDrawer(); zotReview(); return; }
   if (ev.target.closest('[data-tool="newpapers"]')) { closeDrawer(); openNewPapers(); return; }
   if (ev.target.closest('[data-tool="kwtidy"]')) { closeDrawer(); openKwTidy(); return; }
   if (ev.target.closest('[data-tool="linkch"]')) { closeDrawer(); openLinkChapters(); return; }
@@ -2640,7 +2833,7 @@ function glassOver() {
   main.style.setProperty('--tb-h', t + 'px');
   main.style.setProperty('--bars-h', b + 'px');
   listOver = t + b;
-  if (typeof paint === 'function' && state.view) paint();
+  if (typeof paint === 'function' && state.view) { paint(); libRailSoon(); }
 }
 function rowAt(y) {
   const n = state.view.length;
@@ -2712,9 +2905,25 @@ const refreshSavedSoon = (ms = 2500) => { clearTimeout(refreshSaved.t); refreshS
 // as a tiny request to Google finds: at the start, on coming back to the
 // front, and then every two minutes (every 15 seconds while offline).
 const REACH = { ok: true, t: 0 };
+// Left alone: nothing pressed, typed or scrolled for five minutes. What's
+// looked at on a timer is then looked at less, to save battery, and at once
+// when it's used again.
+let usedAt = Date.now();
+const leftAlone = () => Date.now() - usedAt > 5 * 60 * 1000;
+['pointerdown', 'keydown', 'wheel'].forEach(t => window.addEventListener(t, () => {
+  const was = leftAlone();
+  usedAt = Date.now();
+  if (was) { reachCheck(); window.dispatchEvent(new CustomEvent('liblande-used-again')); }
+}, { capture: true, passive: true }));
 const isOffline = () => !navigator.onLine || !REACH.ok;
-async function reachCheck() {
+async function reachCheck(timed) {
   clearTimeout(REACH.t);
+  // (Its turn come round, but Drive has answered since the last: online.)
+  if (timed === true && REACH.ok && navigator.onLine && !document.hidden && Date.now() - (window.LIBLANDE_NET_OK_AT || 0) < 115000) {
+    reachTellWorker();
+    REACH.t = setTimeout(reachCheck, 120000, true);
+    return;
+  }
   REACH.at = Date.now();
   const my = REACH.seq = (REACH.seq || 0) + 1;
   let ok = navigator.onLine;
@@ -2732,7 +2941,7 @@ async function reachCheck() {
   // before, finishing after it, is let go.)
   if (my !== REACH.seq) return;
   reachSet(ok);
-  if (!document.hidden) REACH.t = setTimeout(reachCheck, ok ? 120000 : 15000);
+  if (!document.hidden) REACH.t = setTimeout(reachCheck, ok ? (leftAlone() ? 600000 : 120000) : 15000, true);
 }
 // Said to every part: the Drive layer (server.js), what waits to be sent
 // (when it can be), and the service worker (a paper kept here served at
@@ -2756,7 +2965,7 @@ try { if (navigator.serviceWorker) navigator.serviceWorker.addEventListener('con
 let reachSoon = 0;
 window.addEventListener('liblande-net-failed', () => { if (!reachSoon && !document.hidden) reachSoon = setTimeout(() => { reachSoon = 0; if (!document.hidden) reachCheck(); }, 1500); });
 // (And an answer from Drive, while it seemed out of reach: online, at once.)
-window.addEventListener('liblande-net-ok', () => { if (!REACH.ok && navigator.onLine) { REACH.seq = (REACH.seq || 0) + 1; reachSet(true); clearTimeout(REACH.t); REACH.t = setTimeout(reachCheck, 120000); } });
+window.addEventListener('liblande-net-ok', () => { if (!REACH.ok && navigator.onLine) { REACH.seq = (REACH.seq || 0) + 1; reachSet(true); clearTimeout(REACH.t); REACH.t = setTimeout(reachCheck, 120000, true); } });
 window.addEventListener('pageshow', () => reachCheck());
 window.addEventListener('focus', () => { if (Date.now() - (REACH.at || 0) > 20000) reachCheck(); });
 const showOnline = () => { document.body.classList.toggle('is-offline', isOffline()); setTimeout(() => netBadge(), 0); };
@@ -2767,13 +2976,14 @@ showOnline();
 reachCheck();
 const pickBox = e => `<span class="pickbox${state.picked.has(e.k) ? ' on' : ''}" aria-hidden="true">${state.picked.has(e.k) ? ICON.check : ''}</span>`;
 function rowHTML(e, i, top, h) {
-  const f = e.files && e.files[0], n = readablePdfs(e).length;
+  const f = e.files && e.files[0], n = readablePdfs(e).length, inBook = chReadable(e);
   // The file icon opens the PDF in the reader (a menu when there are
   // several); without a server (the local tests), or for a file not found in Drive, it
   // links to Google Drive.
   const file = state.picking ? pickBox(e) : n
     ? `<button type="button" class="fileicon${savedHere(e) ? ' saved' : ''}" data-open-pdf="${i}" title="${n > 1 ? 'Read one of its ' + n + ' PDFs' : 'Read ' + esc(f.n)}${savedHere(e) ? ' (kept on this device)' : pinnedHere(e) ? ' (to be kept on this device)' : ''}" aria-label="Read the PDF${savedHere(e) ? ' (kept on this device)' : ''}">${ICON.doc}${keptBadge(e)}</button>`
     : f ? `<a class="fileicon" href="${esc(driveUrl(f))}" target="_blank" rel="noopener" title="Open ${esc(f.n)}" aria-label="Open linked file">${ICON.doc}</a>`
+    : inBook ? `<button type="button" class="fileicon rd-book${savedHere(inBook) ? ' saved' : ''}" data-ch-read="${esc(e.k)}" title="Read in \u201c${esc(shortTitle(inBook.f.title || inBook.k))}\u201d" aria-label="Read in book">${ICON.read}</button>`
     : '';
   const ch = CHAPTER_ROWS.has(i);
   return `<div class="row${e.k === state.selKey ? ' sel' : ''}${e.inbox && ibStale(e.inbox) ? ' ib-stale' : ''}${state.picked.has(e.k) ? ' picked' : ''}${i % 2 ? ' odd' : ''}${NESTED.has(e.k) || ch ? ' child' : ''}${ch ? ' chap' : ''}" data-i="${i}"` +
@@ -2819,11 +3029,11 @@ function cardWait(e) {
   return x ? ` <span class="${staleRL(x) ? 'stale' : ''}">\u00b7 ${esc(waited(x, true))}</span>` : '';
 }
 function cardHTML(e, i, top, h) {
-  const ch = CHAPTER_ROWS.has(i), b = bookBits(e, i);
+  const ch = CHAPTER_ROWS.has(i), b = bookBits(e, i), inBook = !state.picking && chReadable(e);
   return `<div class="card${e.k === state.selKey && !state.picking ? ' sel' : ''}${state.picked.has(e.k) ? ' picked' : ''}${h < CARD_H[1] ? ' one' : ''}${NESTED.has(e.k) || ch ? ' child' : ''}${ch ? ' chap' : ''}" data-i="${i}" style="top:${top}px;height:${h}px">` +
     (state.picking ? pickBox(e) : '') + `<div class="t">${b.before}<span class="t-text">${esc(e.f.title || '(untitled)')}</span>${b.after}</div>` +
     `<div class="m"><span>${esc(e.authorsInit)}${e.f.year ? ' \u00b7 ' + esc(e.f.year) : ''}${rlTag(e)}${cardWait(e)}</span></div>` +
-    `<div class="m"><span class="v">${esc(e.venue)}</span>${!e.files ? '' : readablePdfs(e).length && !state.picking
+    `<div class="m"><span class="v">${esc(e.venue)}</span>${!e.files ? (inBook ? `<button type="button" class="pdf rd-book${savedHere(inBook) ? ' saved' : ''}" data-ch-read="${esc(e.k)}" aria-label="Read in book">${ICON.read}</button>` : '') : readablePdfs(e).length && !state.picking
       ? `<button type="button" class="pdf${savedHere(e) ? ' saved' : ''}" data-open-pdf="${i}" aria-label="Read the PDF${savedHere(e) ? ' (kept on this device)' : ''}">${keptBadge(e)}PDF${readablePdfs(e).length > 1 ? ' \u00b7 ' + readablePdfs(e).length : ''}</button>`
       : '<span class="pdf">PDF</span>'}</div>${snipRows() ? `<div class="card-snip">${mxSnip(e, state.q)}</div>` : ''}</div>`;
 }
@@ -2906,6 +3116,8 @@ listEl.addEventListener('scroll', () => {
 rowsEl.addEventListener('click', ev => {
   const bk = ev.target.closest('[data-book]');
   if (bk) { ev.stopPropagation(); ev.preventDefault(); toggleBook(bk.dataset.book); return; }
+  const cr = ev.target.closest('[data-ch-read]');
+  if (cr) { ev.stopPropagation(); ev.preventDefault(); chReadIn(BYKEY.get(cr.dataset.chRead)); return; }
   const b = ev.target.closest('[data-open-pdf]');
   if (!b) return;
   ev.stopPropagation();
@@ -3354,10 +3566,16 @@ function renderDetail() {
       btns.push(`<a class="btn${j === 0 ? ' primary act-read' : ''}" href="${esc(driveUrl(fl))}" target="_blank" rel="noopener" title="${esc(fl.p)}">${ICON.doc}<span>${fl.id ? 'Open PDF' : 'Find in ' + STORE_SHORT()}${num}</span></a>`);
     });
   }
-  if (gs && !e.ib) {
+  const coming = gs && !e.ib && pdfPending(e.k);
+  // (A chapter with no PDF: read in its book's. With one, in More.)
+  const inBook = chBookPdf(e), inBookTitle = inBook && 'In \u201c' + esc(shortTitle(inBook.f.title || inBook.k)) + '\u201d, at its first page', bookFirst = inBook && !e.files && !coming;
+  if (bookFirst) btns.push(`<button type="button" class="btn primary act-read" data-ch-read="${esc(e.k)}" title="${inBookTitle}">${ICON.read}<span>Read in book</span></button>`);
+  else if (inBook) more.push(`<button type="button" role="menuitem" data-ch-read="${esc(e.k)}" title="${inBookTitle}">${ICON.read}<span>Read in book</span></button>`);
+  if (coming) btns.push(`<button type="button" class="btn act-read pdf-coming${coming.stuck ? ' stuck' : ''}" data-pdf-coming title="${coming.stuck ? esc(coming.stuck) : 'Uploading to ' + STORE_NAME() + '. You can carry on.'}">${coming.stuck ? ICON.clip : '<i class="spin" aria-hidden="true"></i>'}<span>${coming.stuck ? 'PDF not saved\u2026' : 'Uploading PDF\u2026'}</span></button>`);
+  if (gs && !e.ib && !(coming && !e.files)) {
     // (With no PDF yet, attaching one is the main thing to do: a button.)
     if (e.files) more.push(`<button type="button" role="menuitem" data-attach title="Attach a PDF (or drop one here)">${ICON.clip}<span>Attach a PDF\u2026</span></button>`);
-    else btns.push(`<button type="button" class="btn primary act-read" data-attach title="Attach a PDF (or drop one here)">${ICON.clip}<span>Attach</span></button>`);
+    else btns.push(`<button type="button" class="btn${bookFirst ? '' : ' primary act-read'}" data-attach title="Attach a PDF (or drop one here)">${ICON.clip}<span>Attach</span></button>`);
   }
   // Find a PDF (see findpdf.js): with none yet, a button beside Attach;
   // with one, in More (a better copy, say).
@@ -3452,7 +3670,7 @@ function renderDetail() {
       (e.groups || []).map(g => `<button class="chip grp-chip" data-goto="${esc('s:' + g)}">${esc(g)}</button>`).join('') +
       e.kw.map(k => `<button class="chip" data-goto="${esc('k:' + k)}">${esc(k)}</button>`).join('') + kwAdd + `</div>` + kwsDetailRow(e);
   }
-  const vers = versionsHTML(e) + chaptersHTML(e);
+  const vers = versionsHTML(e) + chaptersHTML(e) + rvFromLine(e);
   let abs = '', body = '';
   // (Or a button to find one: see abstract.js.)
   abs = abstractHTML(e);
@@ -3674,6 +3892,9 @@ detailEl.addEventListener('click', ev => {
   // (Several selected: a PDF beside them opens its paper.)
   const rk = ev.target.closest('[data-read-key]'), re = rk && BYKEY.get(rk.dataset.readKey);
   if (re) { openPaper(re, re.files[+rk.dataset.read]); return; }
+  // (A chapter, in its book: from the book's details, that book, linked to it yet or not.)
+  const cr = ev.target.closest('[data-ch-read]'), cre = cr && BYKEY.get(cr.dataset.chRead);
+  if (cre) { const m = cr.closest('details'); if (m) m.open = false; const at = BYKEY.get(state.selKey); chReadIn(cre, at && at !== cre && readablePdfs(at).length ? at : null); return; }
   if (ev.target.closest('[data-join]')) { openJoin(pickedEntries()); return; }
   if (ev.target.closest('[data-bulk]')) { openBulk(); return; }
   if (ev.target.closest('[data-bulk-rl]')) { bulkReading(); return; }
@@ -3717,7 +3938,11 @@ detailEl.addEventListener('click', ev => {
     quickSet(e, { rating: rating || e.f.rating != null ? String(rating) : '' });
     return;
   }
-  if (e && ev.target.closest('[data-attach]')) { $('#attachInput').click(); return; }
+  if (ev.target.closest('[data-pdf-coming]')) { openWaiting(); return; }
+  if (e && ev.target.closest('[data-attach]')) { if (chAttachFrom(e)) return; ATTACH_TO = null; $('#attachInput').click(); return; }
+  const ca = ev.target.closest('[data-ch-attach]');
+  if (gs && ca && BYKEY.get(ca.dataset.chAttach) && chAttachFrom(BYKEY.get(ca.dataset.chAttach), e)) return;
+  if (gs && ca) { ATTACH_TO = ca.dataset.chAttach; $('#attachInput').click(); return; }
   const fp = ev.target.closest('[data-find-pdf]');
   if (e && fp) { const d = fp.closest('details'); if (d) d.open = false; findPdf(e, fp.dataset.findPdf); return; }
   const rl = ev.target.closest('[data-rl]');
@@ -3823,7 +4048,7 @@ function placeMenu(d) {
   const list = d.querySelector('.menu-list');
   if (!list) return;
   d.classList.remove('right', 'up');
-  list.style.maxHeight = list.style.overflowY = '';
+  list.style.maxHeight = list.style.overflowY = list.style.translate = '';
   let clip = d.parentElement;
   while (clip && clip !== document.body && !/(auto|scroll|hidden|clip)/.test(getComputedStyle(clip).overflowY)) clip = clip.parentElement;
   // (A fixed menu, or one in a strip too short to hold it, goes by the window.)
@@ -3831,6 +4056,9 @@ function placeMenu(d) {
   if (!c || c.height < 200) c = { top: 0, bottom: window.innerHeight, right: window.innerWidth };
   const top = Math.max(c.top, 0) + 8, bottom = Math.min(c.bottom, window.innerHeight) - 8, right = Math.min(c.right, window.innerWidth) - 8;
   if (list.getBoundingClientRect().right > right) d.classList.add('right');
+  // (Wider than there's room for on that side, as on a phone: moved across.)
+  const off = list.getBoundingClientRect().left;
+  if (off < 8) list.style.translate = (8 - off) + 'px 0';
   const scrolls = clip && clip !== document.body && clip.scrollHeight > clip.clientHeight;
   let s = d.getBoundingClientRect();
   // (Its button out of sight, opened from the keyboard say: brought into view.)
@@ -3856,7 +4084,12 @@ document.addEventListener('click', ev => {
   if (item) { const d = item.closest('details.menu'); setTimeout(() => { d.open = false; }, 0); }
 });
 document.addEventListener('keydown', ev => {
-  if (ev.key === 'Escape') document.querySelectorAll('details.menu[open]').forEach(d => { d.open = false; });
+  if (ev.key !== 'Escape') return;
+  // (Only the menu: not the paper behind it as well.)
+  const open = [...document.querySelectorAll('details.menu[open]')];
+  if (!open.length) return;
+  ev.preventDefault(); ev.stopImmediatePropagation();
+  open.forEach(d => { const back = d.contains(document.activeElement); d.open = false; if (back) { const s = d.querySelector('summary'); if (s) s.focus({ preventScroll: true }); } });
 });
 
 

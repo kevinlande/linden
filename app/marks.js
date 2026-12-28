@@ -1,8 +1,8 @@
 ﻿// Linden: A PDF's marks as text (which text a highlight covers, the kinds of mark), and notes' Markdown as HTML. Shared with Linden for Word (pages/word), which loads this file on its own.
 // (One of the app's scripts, which share one scope, loaded in order by
-// index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, commentsview, abstract, tour, tryit, start.)
+// index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, ownstyle, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, commentsview, abstract, pdfmatch, tour, tryit, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/marks.js'] = '2026-12-26.01';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/marks.js'] = '2026-12-28.10';
 /* ---- a PDF's marks */
 // A note is a highlight drawn this faint (see reader.js).
 const NOTE_OPACITY = 0.03;
@@ -12,34 +12,93 @@ const isNoteOpacity = op => op != null && Math.abs(op - NOTE_OPACITY) < 0.004;
 const MARK_NAMES = { Highlight: 'Highlight', Underline: 'Underline', StrikeOut: 'Strikethrough', Squiggly: 'Squiggly underline',
   Ink: 'Drawing', Text: 'Comment', FreeText: 'Text box', Square: 'Rectangle', Circle: 'Oval', Line: 'Line', Polygon: 'Shape',
   PolyLine: 'Lines', Stamp: 'Stamp', Caret: 'Insertion' };
+// A page's text, each run with the font family its letters are measured in
+// (the one the reader lays its text out in: see textInQuads).
+async function textItems(page) {
+  const tc = await page.getTextContent();
+  tc.items.forEach(it => { it.ff = ((tc.styles || {})[it.fontName] || {}).fontFamily || 'sans-serif'; });
+  return tc.items;
+}
+// Where each letter of a run starts, from 0 to 1 along it (and its end, 1).
+let RULER = null;
+function letterEdges(it) {
+  if (it.le) return it.le;
+  const s = it.str, n = s.length;
+  if (RULER === null) { try { RULER = document.createElement('canvas').getContext('2d') || false; } catch (err) { RULER = false; } }
+  const out = [0];
+  let whole = 0;
+  if (RULER) { RULER.font = '40px ' + (it.ff || 'sans-serif'); whole = RULER.measureText(s).width; }
+  for (let i = 1; i < n; i++) out.push(whole > 0 ? RULER.measureText(s.slice(0, i)).width / whole : i / n);
+  out.push(1);
+  return (it.le = out);
+}
+// A mark's ends put right, by a letter: a word it takes all but one letter
+// of is taken whole, and one letter of the next word is left out. (Letters
+// in order, each {c, in}; other parts of words are as they were marked.)
+function snapEnds(all) {
+  const L = c => /[\p{L}\p{M}]/u.test(c || '');
+  for (const dir of [1, -1]) {
+    let i = dir > 0 ? all.findIndex(x => x.in && x.c.trim()) : all.length - 1;
+    if (dir < 0) while (i >= 0 && !(all[i].in && all[i].c.trim())) i--;
+    if (i < 0 || !all[i] || !L(all[i].c)) continue;
+    let out = 0, inn = 0;
+    for (let k = i - dir; all[k] && !all[k].in && L(all[k].c); k -= dir) out++;
+    for (let k = i; all[k] && all[k].in && L(all[k].c); k += dir) inn++;
+    if (out === 1 && inn >= 2) all[i - dir].in = true;
+    else if (out >= 2 && inn === 1 && all.some((x, k) => x.in && x.c.trim() && k !== i)) all[i].in = false;
+  }
+  return all;
+}
+// (Spaces a PDF puts before a comma or full stop, and punctuation left
+// over from the sentence before.)
+const tidySpaces = t => t.replace(/([\p{L}\p{N})\]\u2019\u201d]) +([,.])(?![.\d])/gu, '$1$2').replace(/^[\s,;:)\]]+(?=\S)/, '').replace(/^\.\s+/, '').replace(/[\s(\[]+$/, '');
+// The words under a mark's boxes: the letters whose middles are in them.
 function textInQuads(items, qp) {
-  const rects = [];
+  const lines = [];
   for (let i = 0; i + 7 < qp.length; i += 8) {
     const xs = [qp[i], qp[i + 2], qp[i + 4], qp[i + 6]], ys = [qp[i + 1], qp[i + 3], qp[i + 5], qp[i + 7]];
-    rects.push([Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]);
+    const r = { x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys) }, l = lines[lines.length - 1];
+    // (Two boxes side by side are one line.)
+    if (l && r.x0 >= l.x1 - 2 && Math.min(l.y1, r.y1) - Math.max(l.y0, r.y0) > Math.min(l.y1 - l.y0, r.y1 - r.y0) * 0.5) {
+      l.boxes.push(r); l.x1 = r.x1; l.y0 = Math.min(l.y0, r.y0); l.y1 = Math.max(l.y1, r.y1);
+    } else lines.push(Object.assign({ boxes: [r] }, r));
   }
-  const out = [], used = new Set();
-  for (const [x0, y0, x1, y1] of rects) {
-    const line = [];
+  const used = new Set(), all = [];
+  for (const l of lines) {
+    const runs = [];
     for (const it of items) {
       // (A line's words once, though the boxes of two lines overlap.)
       if (!it.str || !it.transform || used.has(it)) continue;
-      const x = it.transform[4], y = it.transform[5], w = it.width || 0, h = it.height || Math.hypot(it.transform[2], it.transform[3]);
-      const cy = y + h / 2;
-      if (cy < y0 || cy > y1 || x + w < x0 || x > x1 || w <= 0) continue;
-      const a = Math.max(0, Math.round((x0 - x) / w * it.str.length)), b = Math.min(it.str.length, Math.round((x1 - x) / w * it.str.length));
-      if (b > a) { line.push([x, it.str.slice(a, b)]); used.add(it); }
+      const x = it.transform[4], y = it.transform[5], w = it.width || 0, h = it.height || Math.hypot(it.transform[2], it.transform[3]), cy = y + h / 2;
+      if (w <= 0 || cy < l.y0 || cy > l.y1 || x + w < l.x0 - h || x > l.x1 + h) continue;
+      const e = letterEdges(it), cs = [];
+      let any = false;
+      for (let i = 0; i < it.str.length; i++) {
+        const mid = x + (e[i] + e[i + 1]) / 2 * w, inn = l.boxes.some(b => mid >= b.x0 && mid <= b.x1 && cy >= b.y0 && cy <= b.y1);
+        any = any || inn;
+        cs.push({ c: it.str[i], in: inn });
+      }
+      if (any) used.add(it);
+      runs.push({ x, end: x + w, h, cs });
     }
-    line.sort((p, q) => p[0] - q[0]);
-    out.push(line.map(p => p[1]).join(''));
+    runs.sort((p, q) => p.x - q.x);
+    let end = null;
+    for (const r of runs) {
+      const last = all[all.length - 1];
+      if (end !== null && r.x - end > r.h * 0.2 && last && last.c.trim() && r.cs[0].c.trim()) all.push({ c: ' ', in: last.in && r.cs[0].in });
+      all.push(...r.cs);
+      end = r.end;
+    }
+    all.push({ c: '\n', in: true });
   }
-  return joinBroken(out.join(' ').replace(/\s+/g, ' ').trim(), items.map(it => (it.str || '') + (it.hasEOL ? '\n' : '')).join(''));
+  const text = snapEnds(all).filter(x => x.in).map(x => x.c).join('');
+  return tidySpaces(joinBroken(text.replace(/\s+/g, ' ').trim(), items.map(it => (it.str || '') + (it.hasEOL ? '\n' : '')).join('')));
 }
 // A word broken at a line's end ("na- ture"), joined: "nature", or
 // "sense-data" when the page has it so elsewhere, unbroken.
 function joinBroken(t, pageText) {
   const page = norm(pageText || '');
-  return t.replace(/(\p{L}+)[-\u2010] (\p{Ll}+)/gu, (m, a, b) => page.includes(norm(a + '-' + b)) ? a + '-' + b : a + b);
+  return t.replace(/(\p{L}+)[-\u2010\u00ad] (\p{Ll}+)/gu, (m, a, b) => page.includes(norm(a + '-' + b)) ? a + '-' + b : a + b).replace(/\u00ad/g, '');
 }
 
 /* ---- Markdown, the little of it notes need */

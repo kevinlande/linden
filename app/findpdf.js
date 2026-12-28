@@ -1,8 +1,8 @@
 ﻿// Linden: Find a PDF: a publication's free copy, or the article through your library's proxy, opened in a new tab.
 // (One of the app's scripts, which share one scope, loaded in order by
-// index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, commentsview, abstract, tour, tryit, start.)
+// index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, ownstyle, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, commentsview, abstract, pdfmatch, tour, tryit, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/findpdf.js'] = '2026-12-26.01';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/findpdf.js'] = '2026-12-28.10';
 /* ------------------------------------------------------------ find a PDF */
 // For a publication: its free copy, found through OpenAlex (which carries
 // Unpaywall's open-access data, and needs no email), or the article
@@ -129,7 +129,7 @@ $('#sheetBody').addEventListener('click', ev => {
 // Then: save the PDF, and drop it on the publication (or Attach it).
 function afterFind(e, what) {
   toast(what + ' Save the PDF, then drop it on the publication, or Attach it.', 10000,
-    gs && !e.ib ? { label: 'Attach\u2026', run: () => { if (state.selKey !== e.k) return; $('#attachInput').click(); } } : null);
+    gs && !e.ib ? { label: 'Attach\u2026', run: () => { if (state.selKey !== e.k) return; ATTACH_TO = null; $('#attachInput').click(); } } : null);
 }
 
 // Settings: the proxies, each a name and an address, with the link an

@@ -1,8 +1,8 @@
 ﻿// Linden: the PDF reader: pages, marks, tools, saving, the sidebar.
 // (One of the app's scripts, which share one scope, loaded in order by
-// index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, commentsview, abstract, tour, tryit, start.)
+// index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, ownstyle, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, commentsview, abstract, pdfmatch, tour, tryit, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reader.js'] = '2026-12-26.01';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reader.js'] = '2026-12-28.10';
 // A press in the margin's comments (commentsview.js) isn't on the page: no
 // tool, tap or gesture of the pages' starts from one.
 (() => {
@@ -89,8 +89,42 @@ addStreamIteration();
 //   (POINTERS_DOWN); and a new stroke with nothing else touching the screen
 //   starts afresh, the stale one's listeners, drawing and pointer kind
 //   cleared.
+// - Safari lets go of a signal made by AbortSignal.any while things still
+//   listen by it, so aborting it later does nothing: the highlighter's
+//   listeners outlived it, and a drag in a margin drew a yellow streak
+//   instead of scrolling. A signal of our own does the same job, held by
+//   those it's made from (__llAnySignal).
+// - A new text box is moved into its place among the page's marks just
+//   after it's made, which takes the keyboard from it, and Safari doesn't
+//   give it back without a tap. Moved once it's written, instead
+//   (__llWriting).
+// - A drawing deleted and brought back by Undo was no longer told of zooming,
+//   and its line kept its old width on screen: told again, and set right.
 // Loaded as it is if a later PDF.js doesn't have that code, or the copy
 // can't be made.
+window.__llAnySignal = list => {
+  const own = new AbortController();
+  const gone = list.find(s => s.aborted);
+  if (gone) own.abort(gone.reason);
+  else for (const s of list) s.addEventListener('abort', () => own.abort(s.reason), { once: true, signal: own.signal });
+  return own.signal;
+};
+window.__llWriting = ed => {
+  const div = ed && ed.div;
+  if (!div || !div.querySelector('[contenteditable="true"]')) return false;
+  if (!ed.llMoveWaits) {
+    ed.llMoveWaits = true;
+    const written = () => setTimeout(() => {
+      if (div.isConnected && div.contains(document.activeElement)) return;
+      div.removeEventListener('focusout', written);
+      ed.llMoveWaits = false;
+      if (div.isConnected && !div.querySelector('[contenteditable="true"]')) ed.moveInDOM();
+    }, 0);
+    div.addEventListener('focusout', written);
+  }
+  return true;
+};
+const pdfSignalFix = src => src.replace(/\bAbortSignal\.any\(/g, '(globalThis.__llAnySignal||AbortSignal.any.bind(AbortSignal))(');
 const POINTERS_DOWN = new Map();
 window.addEventListener('pointerdown', ev => { POINTERS_DOWN.set(ev.pointerId, Date.now()); }, true);
 ['pointerup', 'pointercancel'].forEach(t => window.addEventListener(t, ev => { POINTERS_DOWN.delete(ev.pointerId); }, true));
@@ -98,7 +132,9 @@ window.addEventListener('pointerdown', ev => { POINTERS_DOWN.set(ev.pointerId, D
 // a lift counts as lifted: iPadOS doesn't always say.)
 window.__llOthersDown = id => { const now = Date.now(); for (const [p, t] of POINTERS_DOWN) if (p !== id && now - t < 60000) return true; return false; };
 function pdfJsFix(src) {
-  let out = src.replace(/if\((\w+)\.#(\w+)\.isCancellable\(\)\)\{\1\.#\2\./g, 'if($1.#$2?.isCancellable()){$1.#$2.');
+  let out = pdfSignalFix(src).replace(/(moveEditorInDOM\((\w+)\)\{if\(!\2\.isAttachedToDOM)\)return;/, '$1||globalThis.__llWriting&&globalThis.__llWriting($2))return;');
+  out = out.replace(/(rebuild\(\)\{if\(this\.parent\)\{super\.rebuild\(\);if\(null!==this\.div\)\{this\.#[\w$]+\(\);this\.#[\w$]+\(this\._drawOutlines\.box\);)/, '$1this._uiManager.addShouldRescale(this);this.onScaleChanging();');
+  out = out.replace(/if\((\w+)\.#(\w+)\.isCancellable\(\)\)\{\1\.#\2\./g, 'if($1.#$2?.isCancellable()){$1.#$2.');
   out = out.replace(/(window\.addEventListener\("pointer(?:up|cancel)",(\w+)=>\{CurrentPointers\.isSamePointerIdOrRemove\(\2\.pointerId\)&&this\._endDraw(?:ingSession\(\)|\(\2\))\},\{signal:\w+)\}/g, '$1,capture:!0}');
   out = out.replace(/(pointerdown\((\w+)\)\{this\.#\w+\.getMode\(\)===\w+\.HIGHLIGHT&&this\.enableTextSelection\(\);)if\(this\.#(\w+)\)\{this\.#\3=!1;return\}/,
     '$1if(this.#$3&&globalThis.__llOthersDown&&!globalThis.__llOthersDown($2.pointerId))this.#$3=!1;if(this.#$3){this.#$3=!1;return}');
@@ -123,7 +159,7 @@ function pdfJsFix(src) {
 // say) sent it up past the top of the page: "null is not an object
 // (evaluating 'anchor.previousSibling')". It stops at the top now.
 function pdfViewerFix(src) {
-  return src.replace(/while \(!(\w+)\.previousSibling\) \{\s*\1 = \1\.parentNode;\s*\}/, 'while (!$1.previousSibling) { $1 = $1.parentNode; if (!$1) return; }');
+  return pdfSignalFix(src).replace(/while \(!(\w+)\.previousSibling\) \{\s*\1 = \1\.parentNode;\s*\}/, 'while (!$1.previousSibling) { $1 = $1.parentNode; if (!$1) return; }');
 }
 async function importPdfViewer() {
   try {
@@ -153,6 +189,10 @@ async function importPdfJs() {
 }
 async function startPdfJs() {
   const lib = await importPdfJs();
+  // (Undo and Redo, by the button or the keys: the colours on a picked mark's
+  // toolbar show the one it has now.)
+  const UM = lib.AnnotationEditorUIManager && lib.AnnotationEditorUIManager.prototype;
+  if (UM) ['undo', 'redo'].forEach(k => { const was = UM[k]; if (was) UM[k] = function (...a) { const r = was.apply(this, a); setTimeout(barColours, 0); return r; }; });
   // A worker from another site isn't allowed, so start it from a copy.
   const r = await fetch(PDFJS + 'pdf.worker.min.mjs');
   if (!r.ok) throw new Error('worker ' + r.status);
@@ -508,7 +548,7 @@ function hlNamesSet(m) {
 // (Shown again wherever they show.)
 function hlNamesChanged() {
   hlNamesForm();
-  if ($('#vpPanel') && !$('#vpPanel').hidden) renderPanel();
+  if ($('#vpPanel') && !$('#vpPanel').hidden) optionsShow();
   if (typeof SIDE !== 'undefined' && V.doc && sideOpen() && SIDE.tab === 'marks') { SIDE.marks = null; showMarks(true); }
 }
 // Settings > Appearance: a box for each colour.
@@ -643,8 +683,7 @@ function ensureViewer(lib, VL) {
   });
   bus.on('scalechanging', e => {
     $('#vZoomLevel').textContent = Math.round(e.scale * 100) + '%';
-    zoomLabel(e.presetValue);
-
+    fitShown(e.presetValue);
   });
   const findCount = (mc, state) => {
     const el = $('#vFindCount');
@@ -662,7 +701,7 @@ function ensureViewer(lib, VL) {
   bus.on('textlayerrendered', srchMarkSoon);
   bus.on('updatetextlayermatches', srchMarkSoon);
   bus.on('pagechanging', e => {
-    $('#vPage').textContent = e.pageNumber + ' / ' + viewer.pagesCount;
+    pageShown(e.pageNumber, viewer.pagesCount);
     markCurrentThumb(true);
     railSoon();
     if (RAIL.lastPage && e.pageNumber !== RAIL.lastPage) showPagePill(e.pageNumber, viewer.pagesCount);
@@ -675,7 +714,7 @@ function ensureViewer(lib, VL) {
   bus.on('pagesloaded', e => {
     // (Search kept open as the same paper opened again: run on its text now.)
     if (SRCH.again && fsideOpen()) { SRCH.again = false; SRCH.pages = null; SRCH.doc = null; if (SRCH.q.trim().length > 1) { $('#vFindInput').value = SRCH.q.trim(); runFind(''); srchRun(); } }
-    $('#vPage').textContent = viewer.currentPageNumber + ' / ' + e.pagesCount; RAIL.lastPage = viewer.currentPageNumber; railSoon();
+    pageShown(viewer.currentPageNumber, e.pagesCount); RAIL.lastPage = viewer.currentPageNumber; railSoon();
     V.endPage = 0;
     endPageFor(V.doc, V.file).catch(err => console.warn('Where the references start:', err));
     ocrNotice(V.doc, V.file).catch(err => console.warn('Is it a scan:', err));
@@ -689,7 +728,7 @@ function ensureViewer(lib, VL) {
     V.selected = !!d.hasSelectedEditor; V.canUndo = !!d.hasSomethingToUndo; V.canRedo = !!d.hasSomethingToRedo;
     // (Nothing picked, however it was put down -- Add to notes, another
     // tool, Esc: no toolbar, glow or box left on a drawing.)
-    if (!V.selected) setTimeout(() => { if (!V.selected && document.querySelector('#vPages .bar-on, #vPages .ll-boxed, #vPages svg.ll-glow')) showBar(null); }, 0);
+    if (!V.selected) setTimeout(() => { if (!V.selected && document.querySelector('#vPages .bar-on, #vPages .ll-boxed')) showBar(null); }, 0);
     refreshAllPins();
     // PDF.js selects a highlight as soon as it's made; show just the
     // highlight instead. (Clicking an existing one still selects it.)
@@ -704,7 +743,7 @@ function ensureViewer(lib, VL) {
   };
   bus.on('annotationeditorstateschanged', onEditingStates);
   bus.on('editingstateschanged', onEditingStates);
-  bus.on('annotationeditormodechanged', () => { applyMarkParams(); refreshAllPins(); });
+  bus.on('annotationeditormodechanged', () => { applyMarkParams(); refreshAllPins(); modeSettle(); });
   // (No more pages drawn ahead than PDF.js's own next one: drawing more
   // ahead slowed Safari to seconds a page after each jump, as to a find
   // result, against a tenth of a second without. The blurry copies cover
@@ -721,10 +760,32 @@ function ensureViewer(lib, VL) {
   // A jump to a page (a link, the outline, a bookmark) lands below the bars
   // at the top while they're showing.
   const scrollTo = viewer.scrollPageIntoView.bind(viewer);
+  // (PDF.js calls it too as the pages change size, to stay where they
+  // are: no jump. Then the line just under the bars stays there; taking
+  // the bars off as well, the page slid down a little each time. Zoomed
+  // about a point, as by a pinch, PDF.js keeps that point itself.)
+  let scaleWas = 0;
   viewer.scrollPageIntoView = params => {
+    // (A link to a part of a page ("FitR"), or with a zoom of its own, goes
+    // there and leaves the zoom: it fitted that part, and the page no longer
+    // fitted the window when it was turned.)
+    const d = params && params.destArray, kind = d && d[1] && d[1].name;
+    if (kind === 'FitR') params = Object.assign({}, params, { destArray: [d[0], { name: 'XYZ' }, d[2], d[5], null] });
+    else if (kind === 'XYZ' && d[4] && ['auto', 'page-width', 'page-fit'].includes(viewer.currentScaleValue)) params = Object.assign({}, params, { destArray: [d[0], d[1], d[2], d[3], null] });
+    const bars = $('#viewer').classList.contains('bars-hidden') ? 0 : topH(), loc = viewer._location, a = params && params.destArray;
+    const same = !!(a && loc && params.allowNegativeOffset && a[1] && a[1].name === 'XYZ' && a[4] === null && params.pageNumber === loc.pageNumber && a[2] === loc.left && a[3] === loc.top);
+    const resized = same && scaleWas && scaleWas !== viewer.currentScale;
     scrollTo(params);
-    if (!$('#viewer').classList.contains('bars-hidden')) $('#vScroll').scrollTop -= topH();
+    if (!resized) $('#vScroll').scrollTop -= bars;
+    else if (!V.zoomAt) {
+      // (Worked out whole, not added to where PDF.js left it: at the top of
+      // the paper that's cut short at 0, and the page crept up.)
+      const pv = viewer.getPageView(params.pageNumber - 1), sc = $('#vScroll');
+      const y = pv.viewport.convertToViewportPoint(loc.left, loc.top)[1];
+      sc.scrollTop += pv.div.getBoundingClientRect().top + pv.div.clientTop - sc.getBoundingClientRect().top + y + bars * (viewer.currentScale / scaleWas - 1);
+    }
   };
+  bus.on('scalechanging', e => { scaleWas = e.scale; });
   // A link tapped on the page (not the outline) asks where to show its
   // destination first (see LINKTAP); on a phone, it goes there.
   const goTo = link.goToDestination.bind(link);
@@ -738,8 +799,9 @@ function ensureViewer(lib, VL) {
   Object.assign(V, { lib, viewer, bus, link, VL, find: findController });
 }
 // A page's highlights, together: among themselves each covers those under
-// it (the newer on top, its own colour: blue on a yellow highlight stays
-// blue), and together they're blended onto the page, so its words show
+// it (the smaller on top, or the newer of two of a size, in its own
+// colour: a blue word stays blue as a yellow highlight is made longer over
+// it), and together they're blended onto the page, so its words show
 // through. (PDF.js puts each straight on the page, blended onto it and on
 // those under it, so blue on yellow came out green.) They're moved into a
 // layer of their own as PDF.js adds them; PDF.js keeps hold of each, so
@@ -756,7 +818,8 @@ function hlGroup(svg) {
     const canvas = [...wrap.querySelectorAll(':scope > canvas')].pop();
     if (canvas) canvas.after(g); else wrap.prepend(g);
   }
-  g.append(svg);
+  const size = v => { const b = v.getBoundingClientRect(); return b.width * b.height; }, own = size(svg);
+  g.insertBefore(svg, [...g.children].find(v => size(v) < own * 0.98) || null);
 }
 const HL_GROUPER = new MutationObserver(list => {
   for (const m of list) for (const n of m.addedNodes) {
@@ -869,7 +932,7 @@ async function openReader(entry, file, pos) {
   syncReaderRL();
   ibBar();
   rvBar();
-  $('#vPage').textContent = '';
+  pageShown(0, 0);
   $('#vFind').hidden = true;
   // (Search, for the paper before: put away; the sidebar it stood in for,
   // kept as it is. The same paper opened again, as after it's made
@@ -888,6 +951,8 @@ async function openReader(entry, file, pos) {
   autoReset();
   V.savedSinceOpen = false;
   toggleSide(!sidePhone() && store.get('readerSide', false));
+  // (There as the paper opened, not opened since: see panelBack.)
+  SIDE.at = 0;
   showPalette();
   setTool('read');
   saveUI();
@@ -953,8 +1018,8 @@ async function openReader(entry, file, pos) {
     const before = V.doc !== doc ? V.doc : null;
     V.doc = doc;
     prsHook(doc);
-    PRESS.file = null;
-    prsRead(data).then(map => { if (map.size && V.doc === doc) { PRESS.file = { doc, map }; PRESS.any = true; prsSoon(); } }).catch(err => console.warn(err));
+    PRESS.file = null; TURN.file = null;
+    prsRead(data).then(map => { if (map.turn.size && V.doc === doc) { TURN.file = { doc, map: map.turn }; TURN.any = true; } if (map.size && V.doc === doc) { PRESS.file = { doc, map }; PRESS.any = true; prsSoon(); } }).catch(err => console.warn(err));
     // (Which file it is: V.file can change before V.doc does.)
     V.docOf = file.id;
     // (PDF.js 6 counts the PDF's own marks as changes when it puts them on
@@ -1390,6 +1455,28 @@ function rememberTab() {
   Object.assign(t, { page: V.viewer.currentPageNumber, scale: V.viewer.currentScaleValue, top: sc.scrollTop, left: sc.scrollLeft });
   saveTabs();
 }
+// (Kept too as the page goes: loaded again for a new version, say, or the
+// app put away, which an iPad may close unseen. Not while a paper is still
+// being taken back to its place.)
+const placeKept = () => { if (!V.restore) rememberTab(); };
+document.addEventListener('visibilitychange', () => { if (document.hidden) placeKept(); });
+window.addEventListener('pagehide', placeKept);
+// The app loaded again by itself (for a new version, or a theme): back to
+// the paper that was in front, where it was.
+const AGAIN_KEY = 'liblande.readerAgain';
+function loadAgain() {
+  placeKept();
+  try { if (!$('#viewer').hidden && V.doc) sessionStorage.setItem(AGAIN_KEY, '1'); } catch (err) { /* the library, then */ }
+}
+async function readerAgain() {
+  let was = null;
+  try { was = sessionStorage.getItem(AGAIN_KEY); sessionStorage.removeItem(AGAIN_KEY); } catch (err) { was = null; }
+  if (!was) return;
+  // (A draft's or an Inbox paper's list can come a moment after the library.)
+  const front = () => PTABS.list[Math.max(PTABS.active, 0)];
+  for (let i = 0; i < 20 && front() && !tabEntry(front()); i++) await new Promise(r => setTimeout(r, 250));
+  if (front() && tabEntry(front()) && $('#viewer').hidden && !sheet) showViewer();
+}
 function loadActiveTab() {
   const t = PTABS.list[PTABS.active];
   if (t && t.blank) { showStart(); return; }
@@ -1484,6 +1571,18 @@ function openPaper(entry, file, page) {
   } else if (page) Object.assign(PTABS.list[i], { page, top: null, left: null });
   switchPaperTab(i);
 }
+// Once that file is open in the reader, laid out, and at the place it opens
+// at (or going elsewhere in it would come first): its document. Null if
+// another was opened instead, or it took too long.
+async function readerReady(fileId) {
+  for (let i = 0; i < 400; i++) {
+    await new Promise(r => setTimeout(r, 150));
+    const t = PTABS.list[PTABS.active];
+    if (!t || t.fileId !== fileId) { if (i > 20) return null; continue; }
+    if (V.doc && V.file && V.file.id === fileId && V.viewer && V.viewer.pdfDocument === V.doc && V.viewer.pagesCount && !V.restore) return V.doc;
+  }
+  return null;
+}
 function showViewer() {
   if (!PTABS.list.length) { showStart(); return; }
   if (PTABS.active < 0) PTABS.active = 0;
@@ -1511,7 +1610,7 @@ function showStart() {
   $('#viewer').classList.add('start');
   $('#vSideBtn').disabled = true;
   $('#vTitle').textContent = 'New tab';
-  $('#vPage').textContent = '';
+  pageShown(0, 0);
   $('#vStart').hidden = false;
   $('#viewer').hidden = false;
   if (fromLibrary) sideSweep(true);
@@ -1898,29 +1997,30 @@ $('#vScroll').addEventListener('pointerdown', ev => {
   commitTextBox();
   try { V.ui.unselectAll(); } catch (err) { /* nothing picked up */ }
 }, true);
-// A text box's handle (at its corner, while the text tool's on): dragged,
-// the box moves, even while it's being written in, and to another page;
-// undone as one move. (PDF.js's own way, dragging the box itself, works
-// only once it's put down and picked up again.)
-const TGRIP_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M3 12h18M12 3l-3 3M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3"/></svg>';
+// A text box's frame, as a drawing's: its edges move it, even while it's
+// being written in, and to another page, undone as one move (PDF.js's own
+// way, dragging the box itself, works only once it's put down and picked up
+// again); its corners change the size of its text (textSizeDown).
 function textGrip(div) {
-  if (div.querySelector(':scope > .ll-tgrip')) return;
-  const g = document.createElement('span');
-  g.className = 'll-tgrip';
-  g.title = 'Drag to move';
-  g.innerHTML = TGRIP_SVG;
-  div.appendChild(g);
+  if (div.querySelector(':scope > .ll-tframe')) return;
+  const f = document.createElement('div');
+  f.className = 'll-tframe';
+  ['t', 'r', 'b', 'l'].forEach(e => { const g = document.createElement('span'); g.className = 'll-tgrip ' + e; f.append(g); });
+  corners(f);
+  div.appendChild(f);
 }
 $('#vScroll').addEventListener('pointerdown', ev => {
   const g = ev.target.closest && ev.target.closest('.ll-tgrip');
   if (!g || !V.ui || ev.button > 0) return;
-  const div = g.parentElement, ed = div && V.ui.getEditor(div.id);
+  const div = g.closest('.freeTextEditor'), ed = div && V.ui.getEditor(div.id);
   if (!ed) return;
   ev.stopPropagation();
   ev.preventDefault();
   if (!ed.isSelected) V.ui.setSelected(ed);
   V.ui.setUpDragSession();
   let x = ev.clientX, y = ev.clientY;
+  // (Where the caret is, being written in.)
+  const sel = getSelection(), caret = sel.rangeCount && div.contains(sel.anchorNode) ? [sel.anchorNode, sel.anchorOffset, sel.focusNode, sel.focusOffset] : null;
   try { g.setPointerCapture(ev.pointerId); } catch (err) { /* fine without */ }
   div.classList.add('ll-moving');
   const move = e => {
@@ -1936,15 +2036,28 @@ $('#vScroll').addEventListener('pointerdown', ev => {
     g.removeEventListener('pointerup', end);
     g.removeEventListener('pointercancel', end);
     div.classList.remove('ll-moving');
-    if (V.ui.endDragSession()) markDrawing();
+    // (A box still being written for the first time: where it's put is part
+    // of making it, not a step of its own, which Undo would come to once the
+    // box had gone.)
+    const fresh = !!div.querySelector('[contenteditable="true"]') && V.doc && V.doc.annotationStorage.getRawValue(ed.id) === undefined;
+    if (fresh) V.ui.addCommands = c => { c.cmd(); };
+    let moved = false;
+    try { moved = V.ui.endDragSession(); } finally { if (fresh) delete V.ui.addCommands; }
+    if (moved) markDrawing();
     // (Being written in: the caret back in it.)
     const box = div.querySelector('[contenteditable="true"]');
-    if (box) box.focus({ preventScroll: true });
+    if (box) {
+      box.focus({ preventScroll: true });
+      if (caret && box.contains(caret[0]) && box.contains(caret[2])) { try { getSelection().setBaseAndExtent(...caret); } catch (err) { /* its text changed */ } }
+    }
   };
   g.addEventListener('pointermove', move);
   g.addEventListener('pointerup', end);
   g.addEventListener('pointercancel', end);
 }, true);
+// (The tool to show as on: yours, not Comment while it's only borrowed to
+// open a comment in the PDF: see openPin.)
+const toolSeen = () => (V.toolBack != null && V.tool === 'comment' ? V.toolBack : V.tool);
 function setTool(tool) {
   // A passage selected while reading, and the highlighter, underline or
   // strike-through pressed: those words marked so, at once (the tool stays
@@ -1982,13 +2095,15 @@ function setTool(tool) {
   hideRegionMenu();
   if (!$('#vComment').hidden) closeComment(true);
   proofClose();
+  // (Its options are in the top bar with it: not a tool on, and they hidden.)
+  if (tool !== 'read' && !V.toolBack && paletteDock() === 'top' && $('#viewer').classList.contains('bars-hidden') && !$('#vPalette').hidden) barsHidden(false);
   $('#viewer').dataset.markup = tool;
   $('#viewer').dataset.hl = MARK.hlMode;
   // (Nothing stays picked up under the eraser: a mark just drawn with the
   // pen is still selected, and would move with the Pencil.)
   if (tool === 'eraser' && V.ui) { try { V.ui.unselectAll(); } catch (err) { /* nothing selected */ } }
   eraserTouch(tool !== 'read');
-  document.querySelectorAll('#vPalette [data-tool]').forEach(b => b.setAttribute('aria-pressed', String(toolOn(b.dataset.tool, tool))));
+  document.querySelectorAll('#vPalette [data-tool]').forEach(b => b.setAttribute('aria-pressed', String(toolOn(b.dataset.tool, toolSeen()))));
   if (tool !== 'read') store.set('lastTool', tool);
   paletteOptions();
   if (!V.viewer || !V.doc) return;
@@ -2004,6 +2119,29 @@ function setTool(tool) {
       V.viewer.annotationEditorMode = { mode };
     }
   } catch (err) { /* not ready yet; the mode is set again on the next tap */ }
+  modeSettle();
+}
+// PDF.js takes a moment to turn a tool on or off (longer on an iPad), and
+// takes no notice of a change made meanwhile: a tool put down quickly left
+// it still in that tool's mode, a finger's drag drawing; one picked up
+// again quickly could be on here and off there. So once changes settle,
+// the two are made to agree. (Not while a mark borrows the highlighter,
+// nor a tool on that a save has put by for a moment.)
+let MODE_T = 0;
+function modeSettle(n = 0) {
+  clearTimeout(MODE_T);
+  MODE_T = setTimeout(() => {
+    if (!V.viewer || !V.doc || !V.ui || !V.ui.getMode) return;
+    const T = V.lib.AnnotationEditorType, tool = V.tool, at = V.viewer.annotationEditorMode;
+    const want = tool === 'highlight' ? T.HIGHLIGHT : tool === 'text' ? T.FREETEXT : tool === 'read' ? T.NONE : T.INK;
+    if (at === T.DISABLE || (at === want && V.ui.getMode() === want)) return;
+    try {
+      if (V.borrowed || V.saving) { /* looked at again */ }
+      else if (at === want) V.ui.updateMode(want, null, true).catch(() => {});
+      else if (tool === 'read' || n) V.viewer.annotationEditorMode = { mode: want };
+    } catch (err) { /* not ready: looked at again */ }
+    if (n < 12) modeSettle(n + 1);
+  }, n ? 300 : 90);
 }
 // Cursors: crosshairs with a dot in the ink (or highlight) colour, and the
 // ordinary text cursor over text in highlighter mode.
@@ -2034,11 +2172,14 @@ function applyMarkParams() {
   if (V.tool === 'highlight' || V.tool === 'comment') param(P.HIGHLIGHT_COLOR, MARK.hlColor);
   if (V.tool === 'text') { param(P.FREETEXT_COLOR, MARK.textColor); param(P.FREETEXT_SIZE, MARK.textSize); }
 }
+// (The toolbar's icons carry their tool's colour, --sw on the button: a part
+// filled with it (.ic-fill), or a line of it (.ic-ink) with a light edge in
+// the dark (.ic-halo). Hidden where an icon is used elsewhere.)
 const KIND_ICONS = {
-  highlight: '<svg class="i" viewBox="0 0 24 24"><path d="M14.5 4.5l5 5-7.5 7.5H7v-5z"/><path d="M4 20.5h9"/><path d="M11 8l5 5"/></svg>',
-  free: '<svg class="i" viewBox="0 0 24 24"><path d="M4 16c3-6 5-6 7-2s4 4 9-4"/><path d="M4 20.5h16" opacity=".4"/></svg>',
-  underline: '<svg class="i" viewBox="0 0 24 24"><path d="M7 4v6a5 5 0 0 0 10 0V4"/><path d="M5 20h14"/></svg>',
-  strike: '<svg class="i" viewBox="0 0 24 24"><path d="M16.5 7.5C16 5.6 14.3 4.5 12 4.5c-2.8 0-4.5 1.5-4.5 3.4 0 4.2 9.4 2.6 9.4 7.4 0 2.2-2 3.7-4.9 3.7-2.6 0-4.6-1.3-5-3.3"/><path d="M4 12h16"/></svg>',
+  highlight: '<svg class="i" viewBox="0 0 24 24"><path class="ic-fill" d="M14.5 4.5l5 5-7.5 7.5H7v-5z"/><path d="M14.5 4.5l5 5-7.5 7.5H7v-5z"/><path d="M4 20.5h9"/><path class="ic-halo" d="M4 20.5h9"/><path class="ic-ink" d="M4 20.5h9"/><path d="M11 8l5 5"/></svg>',
+  free: '<svg class="i" viewBox="0 0 24 24"><path d="M4 16c3-6 5-6 7-2s4 4 9-4"/><path d="M4 20.5h16" opacity=".4"/><path class="ic-halo" d="M4 20.5h16"/><path class="ic-ink" d="M4 20.5h16"/></svg>',
+  underline: '<svg class="i" viewBox="0 0 24 24"><path d="M7 4v6a5 5 0 0 0 10 0V4"/><path d="M5 20h14"/><path class="ic-halo" d="M5 20h14"/><path class="ic-ink" d="M5 20h14"/></svg>',
+  strike: '<svg class="i" viewBox="0 0 24 24"><path d="M16.5 7.5C16 5.6 14.3 4.5 12 4.5c-2.8 0-4.5 1.5-4.5 3.4 0 4.2 9.4 2.6 9.4 7.4 0 2.2-2 3.7-4.9 3.7-2.6 0-4.6-1.3-5-3.3"/><path d="M4 12h16"/><path class="ic-halo" d="M4 12h16"/><path class="ic-ink" d="M4 12h16"/></svg>',
 };
 const KINDS = [['highlight', 'Highlight text'], ['free', 'Freehand highlight'], ['underline', 'Underline'], ['strike', 'Strike through']];
 // The style button shows the tool's colour (or the eraser's size); it opens
@@ -2048,9 +2189,6 @@ function toolColor() {
   const t = V.tool;
   return t === 'pen' ? MARK.penColor : t === 'underline' || t === 'strike' ? MARK.lineColor : t === 'text' ? MARK.textColor : MARK.hlColor;
 }
-// The other kind of the highlighter (text or freehand) or the underline
-// tool (underline or strike-through), switched to by holding its button.
-const altKindOf = btn => (btn === 'markup' ? (MARK.markKind === 'free' ? 'highlight' : 'free') : MARK.lineKind === 'strike' ? 'underline' : 'strike');
 const kindName = k => KINDS.find(([x]) => x === k)[1];
 function setKind(kind) {
   if (kind === 'underline' || kind === 'strike') { MARK.lineKind = kind; store.set('lineKind', kind); setTool(kind); }
@@ -2082,132 +2220,349 @@ async function highlighterFor(doc, file) {
   if (V.tool === 'highlight') setTool('highlight');
   else paletteOptions();
 }
+// (Proof has no colour to choose: corrections are red.)
+const hasOptions = t => !!t && t !== 'read' && t !== 'select' && t !== 'proof';
+// The colour each tool would use, in its icon.
+function toolInks() {
+  [['#vpMarkup', MARK.hlColor], ['#vpLines', MARK.lineColor], ['[data-tool="pen"]', MARK.penColor], ['[data-tool="text"]', MARK.textColor], ['[data-tool="comment"]', MARK.hlColor]].forEach(([sel, c]) => {
+    const b = $('#vPalette ' + sel);
+    b.style.setProperty('--sw', c);
+    const w = wellOf(b);
+    if (w) w.style.setProperty('--sw', c);
+  });
+  const e = wellOf($('#vPalette [data-tool="eraser"]'));
+  if (e) e.firstChild.style.setProperty('--d', 7 + 5 * Math.max(0, ERASER_SIZES.indexOf(MARK.eraserSize)) + 'px');
+}
+// The tool in use opens to show its colour (the eraser, its size) as a
+// button beside it in the toolbar: pressed, its colours, sizes and kinds.
+const wellOf = b => { const w = b && b.nextElementSibling; return w && w.classList.contains('vp-well') ? w : null; };
+function makeWells() {
+  $('#vPalette').querySelectorAll('[data-tool]').forEach(b => {
+    const k = b.dataset.tool;
+    if (!hasOptions(k)) return;
+    const w = document.createElement('button');
+    w.type = 'button'; w.className = 'vp-well' + (k === 'eraser' ? ' ring' : '');
+    w.innerHTML = '<i></i>';
+    w.title = { markup: 'Colours and freehand', lines: 'Colours and strikethrough', comment: 'Colours', eraser: 'Sizes' }[k] || 'Colours and sizes';
+    w.setAttribute('aria-label', w.title);
+    w.setAttribute('aria-haspopup', 'true');
+    b.after(w);
+  });
+}
+// (Held, the toolbar keeps still under the finger: the button comes once the
+// options it opened are put away.)
+let OPENING = false;
+function wellsShow(has) {
+  const pal = $('#vPalette');
+  if (OPENING || (panelOpen() && PANEL_BY && !PANEL_BY.classList.contains('vp-well'))) {
+    // (But the last tool's, held straight from it, isn't seen: its room is
+    // kept until then.)
+    pal.querySelectorAll('.vp-well.on').forEach(w => {
+      const gone = w.previousElementSibling.getAttribute('aria-pressed') !== 'true';
+      w.classList.toggle('gone', gone); w.previousElementSibling.classList.toggle('welled', !gone);
+    });
+    return;
+  }
+  let moved = false;
+  pal.querySelectorAll('.vp-well').forEach(w => {
+    const b = w.previousElementSibling, on = has && b.getAttribute('aria-pressed') === 'true';
+    w.classList.remove('gone');
+    b.classList.toggle('welled', on);
+    if (on !== w.classList.contains('on')) { moved = true; w.classList.toggle('on', on); }
+    if (on) w.setAttribute('aria-expanded', String(panelOpen())); else w.removeAttribute('aria-expanded');
+  });
+  if (moved && !DRAG.on) { palSpot(); backSoon(); }
+}
+// The toolbar's place goes by its size without that button, so the tools
+// before it stay where they are; moved over only if it wouldn't fit.
+function palSize() {
+  const pal = $('#vPalette'), side = pal.classList.contains('vertical'), size = side ? 'offsetHeight' : 'offsetWidth';
+  const wells = [...pal.querySelectorAll('.vp-well')], on = wells.find(w => w.classList.contains('on'));
+  const base = pal[size] - wells.reduce((n, w) => n + w[size], 0);
+  return { side, base, full: base + (on ? on.previousElementSibling[size] : 0) };
+}
+function palSpot() {
+  const pal = $('#vPalette'), dock = paletteDock();
+  if (dock === 'top') { palStart(); return; }
+  if (!pal.offsetWidth) return;
+  const { side, base, full } = palSize(), A = pageArea();
+  const p = side ? edgeSpot(dock, pal.offsetWidth, base) : edgeSpot(dock, base, pal.offsetHeight);
+  if (side) p.top = Math.max(A.T + 8, Math.min(p.top, A.H - full - 8));
+  else p.left = Math.max(A.L + 4, Math.min(p.left, A.W - A.R - full - 4));
+  pal.style.left = Math.round(p.left) + 'px';
+  if (side) pal.style.top = Math.round(p.top) + 'px';
+}
 function paletteOptions() {
-  const t = V.tool, grp = $('#vpStyleGrp'), b = $('#vpStyle');
-  // (Proof has no colour to choose: corrections are red.)
-  grp.hidden = t === 'read' || t === 'select' || t === 'proof';
   // Each button shows its kind (its icon, a dot for the less usual one, and
-  // its name), and says how to have the other.
+  // its name); and says what holding it has.
   [['#vpMarkup', 'markup', MARK.markKind, 'free', 'H'], ['#vpLines', 'lines', MARK.lineKind, 'strike', 'U']].forEach(([sel, btn, kind, odd, key]) => {
     const b = $(sel);
     b.innerHTML = KIND_ICONS[kind] || KIND_ICONS[btn === 'markup' ? 'highlight' : 'underline'];
     b.classList.toggle('odd-kind', kind === odd);
-    b.title = kindName(kind) + ' (' + key + '). Hold for ' + kindName(altKindOf(btn)).toLowerCase() + '.';
-    b.setAttribute('aria-label', kindName(kind) + '; hold for ' + kindName(altKindOf(btn)).toLowerCase());
+    b.dataset.name = kindName(kind);
+    b.dataset.tip = kindName(kind) + ' (' + key + ')';
   });
-  if (grp.hidden) { hidePanel(); return; }
-  b.querySelector('i').className = t === 'eraser' ? 'ring' : t === 'text' ? 'aa' : 'dot';
-  b.querySelector('i').style.setProperty('--sw', toolColor());
-  b.querySelector('i').style.setProperty('--d', t === 'eraser' ? (6 + ERASER_SIZES.indexOf(MARK.eraserSize) * 5) + 'px' : '14px');
-  b.querySelector('i').textContent = t === 'text' ? 'A' : '';
-  if (!$('#vpPanel').hidden) renderPanel();
+  toolInks();
+  $('#vPalette').querySelectorAll('[data-tool]').forEach(b => {
+    const k = b.dataset.tool, has = hasOptions(k);
+    b.classList.toggle('has-alt', has);
+    if (!has) return;
+    const more = { markup: 'colours and freehand', lines: 'colours and strikethrough', comment: 'colours', eraser: 'sizes' }[k] || 'colours and sizes';
+    b.dataset.tip = b.dataset.tip || b.title;
+    b.dataset.name = b.dataset.name || b.getAttribute('aria-label');
+    b.title = b.dataset.tip.replace(/\.$/, '') + '. Hold for ' + more + '.';
+    b.setAttribute('aria-label', b.dataset.name + '; hold, or Down Arrow, for ' + more);
+    b.setAttribute('aria-haspopup', 'true');
+  });
+  optionsShow();
 }
-function renderPanel() {
-  const t = V.tool, box = $('#vpPanel');
-  const sw = (list, cur) => `<div class="vpp-row">` + list.map(([n, c]) => { const l = list === HL_COLORS ? hlLabel(n) : n; return `<button type="button" class="vp-sw${c === cur ? ' on' : ''}" data-color="${c}" ${list === HL_COLORS ? '' : `title="${esc(n)}" `}aria-label="${esc(l)}" style="--sw:${c}"></button>`; }).join('') + `</div>` +
-    // (The highlighter's: the colour's name, if you've given it one, and
-    // where to name them.)
-    (list === HL_COLORS ? `<div class="vpp-row vpp-named"><span>${esc(hlNameHex(cur) || '')}</span>${gs ? `<button type="button" class="linkish" data-hl-names>Name colours\u2026</button>` : ''}</div>` : '');
+// Pressing a tool picks it up, ready, in the colour it last had (in its
+// icon), and pressing it again puts it down. Holding it (or a
+// right-click, or Down Arrow) picks it up with its colours, sizes and kinds
+// (#vpPanel) open beside it, the colour it has right beside the tool: slide
+// to another and let go, or let go first and press one. The colour button
+// beside a tool in use opens the same (makeWells).
+const panelOpen = () => !$('#vpPanel').hidden;
+function optionsShow() {
+  const box = $('#vpPanel'), pal = $('#vPalette');
+  const has = hasOptions(toolSeen()) && !pal.hidden && !pal.classList.contains('leaving');
+  if (!has || (PANEL_BY && !toolOn(PANEL_BY.dataset.tool || PANEL_BY.previousElementSibling.dataset.tool, toolSeen()))) box.hidden = true;
+  else if (!box.hidden) renderPanel();
+  wellsShow(has);
+  pal.querySelectorAll('[data-tool]').forEach(b => {
+    if (has && b.getAttribute('aria-pressed') === 'true') b.setAttribute('aria-expanded', String(!box.hidden)); else b.removeAttribute('aria-expanded');
+  });
+}
+// In the top row the toolbar stands in the middle, whichever tool's on.
+function palStart() {
+  const row = $('#vPalRow'), pal = $('#vPalette'), del = $('#vpDelete');
+  if (row.hidden || !row.clientWidth || pal.parentNode !== row) return 0;
+  // (Delete comes and goes at its end, and doesn't move it; nor does the
+  // colour button move the tools before it.)
+  const { base, full } = palSize(), w = base - (del.hidden ? 0 : del.offsetWidth + 2);
+  const x = Math.round(Math.max(0, Math.min((row.clientWidth - w) / 2 - 4, row.clientWidth - full - 12)));
+  pal.style.marginLeft = x + 'px';
+  return x;
+}
+// (Its buttons can take their size a moment after it's put there.)
+new ResizeObserver(() => { if (paletteDock() === 'top') palStart(); }).observe($('#vPalette'));
+// (What's chosen first in it, as it opens, is lined up with the tool: which
+// one is kept, so it stays where it is as others are chosen.)
+let PANEL_AT = 0, PANEL_BY = null;
+const panelMain = () => { const box = $('#vpPanel'), c = [...box.querySelectorAll('[data-color]')]; return c.length ? c : [...box.querySelectorAll('[data-ersize]')]; };
+function openPanel(by) {
+  const box = $('#vpPanel');
+  if (!hasOptions(V.tool) || $('#vPalette').hidden || !box.hidden) return;
+  box.hidden = false;
+  PANEL_AT = -1;
+  PANEL_BY = by || $('#vPalette [data-tool][aria-pressed="true"]');
+  optionsShow();
+  if (!LESS_MOTION.matches) box.animate([{ opacity: 0, transform: 'scale(.25)' }, { opacity: 1, transform: 'none' }], { duration: 240, easing: 'cubic-bezier(.2, 1.2, .4, 1)' });
+}
+function panelHTML(t, pencil, col) {
+  // (A row has the chosen colour's name under it; a column, at the sides, the
+  // highlighter's each beside it: yours, or their own.)
+  const pencilIcon = '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg>';
+  const sw = (list, cur) => {
+    const hl = list === HL_COLORS, named = hl && col, shown = n => hl ? hlShown(n) : n, now = (list.find(x => x[1] === cur) || [''])[0];
+    const names = (words, cls) => `<button type="button" class="vpp-edit${cls}" data-hl-names title="Name colours\u2026" aria-label="Name colours\u2026">${words}</button>`;
+    return `<div class="vpp-colours"><div class="vpp-row${named ? ' vpp-hl' : ''}">` + list.map(([n, c]) => `<button type="button" class="vp-sw${named ? ' named' : ''}${c === cur ? ' on' : ''}" data-color="${c}" data-name="${esc(shown(n))}" aria-pressed="${c === cur}" aria-label="${esc(hl ? hlLabel(n) : n)}" style="--sw:${c}">${named ? `<span>${esc(shown(n))}</span>` : ''}</button>`).join('') +
+      (named && gs ? names(pencilIcon + '<span>Name colours\u2026</span>', '') : '') + `</div>` +
+      (col ? '' : hl && gs ? names(`<span class="vpp-now">${esc(shown(now))}</span>` + pencilIcon, ' vpp-name') : `<div class="vpp-name" aria-hidden="true"><span class="vpp-now">${esc(shown(now))}</span></div>`) + `</div>`;
+  };
+  const sizes = (list, now, name, cls, inner) => `<div class="vpp-row">` + list.map((z, i) => { const n = name[i]; return `<button type="button" class="vp-size${cls}${z === now ? ' on' : ''}" ${inner(z, i, n)}</button>`; }).join('') + `</div>`;
   let h = '';
   if (MARKUP_TOOLS.has(t)) {
-    // (The other kind: hold the tool's button.)
+    const pair = (label, kinds, now, words) => `<div class="vpp-row vpp-pair${words ? ' worded' : ''}" role="group" aria-label="${label}">` + kinds.map((k, i) => `<button type="button" data-kind="${k}" aria-pressed="${now === k}" title="${kindName(k)}" aria-label="${kindName(k)}">${KIND_ICONS[k]}${words ? `<span>${words[i]}</span>` : ''}</button>`).join('') + `</div>`;
     h += t === 'highlight' ? sw(HL_COLORS, MARK.hlColor) : sw(PEN_COLORS, MARK.lineColor);
+    h += LINE_TOOLS.has(t) ? pair('Kind of line', ['underline', 'strike'], t, ['Underline', 'Strike']) : pair('Kind of highlighter', ['highlight', 'free'], MARK.markKind === 'free' ? 'free' : 'highlight', ['Text', 'Freehand']);
   } else if (t === 'pen') {
-    h += sw(PEN_COLORS, MARK.penColor) + `<div class="vpp-row">` + PEN_SIZES.map((z, i) => `<button type="button" class="vp-size${z === MARK.penSize ? ' on' : ''}" data-size="${z}" title="${['Fine', 'Medium', 'Thick'][i]}" aria-label="${['Fine', 'Medium', 'Thick'][i]}"><i style="--d:${3 + z * 2}px"></i></button>`).join('') + `</div>`;
+    h += sw(PEN_COLORS, MARK.penColor) + sizes(PEN_SIZES, MARK.penSize, ['Fine', 'Medium', 'Thick'], '', (z, i, n) => `data-size="${z}" title="${n}" aria-label="${n}"><i style="--d:${3 + z * 2}px"></i>`);
     // (The Pencil's pressure: only where it's used.)
-    if (V.pencil) h += `<div class="vpp-row"><button type="button" class="vp-press" role="switch" aria-checked="${PRESS.on}" data-press><span>Pressure</span><span class="vp-tg" aria-hidden="true"></span></button></div>`;
+    if (pencil) h += `<div class="vpp-row"><button type="button" class="vp-press" role="switch" aria-checked="${PRESS.on}" data-press><span>Pressure</span><span class="vp-tg" aria-hidden="true"></span></button></div>`;
   } else if (t === 'text') {
-    h += sw(PEN_COLORS, MARK.textColor) + `<div class="vpp-row">` + TEXT_SIZES.map((z, i) => `<button type="button" class="vp-size vp-tsize${z === MARK.textSize ? ' on' : ''}" data-tsize="${z}" title="${['Small', 'Medium', 'Large'][i]} text" aria-label="${['Small', 'Medium', 'Large'][i]} text" style="font-size:${10 + i * 4}px">A</button>`).join('') + `</div>`;
+    h += sw(PEN_COLORS, MARK.textColor) + sizes(TEXT_SIZES, MARK.textSize, ['Small', 'Medium', 'Large'], ' vp-tsize', (z, i, n) => `data-tsize="${z}" title="${n} text" aria-label="${n} text" style="font-size:${10 + i * 4}px">A`);
   } else if (t === 'comment') {
     h += sw(HL_COLORS, MARK.hlColor);
   } else if (t === 'eraser') {
     h += `<div class="vpp-row"><button type="button" class="vp-mode${MARK.eraserMode === 'part' ? ' on' : ''}" data-ermode="part" title="Rub out parts of marks" aria-label="Rub out parts of marks"><svg class="i" viewBox="0 0 24 24"><path d="M4 15c3-6 5-6 7-2"/><path d="M15 11c2-2 3-3 5-5" stroke-dasharray="2 3"/></svg></button>` +
       `<button type="button" class="vp-mode${MARK.eraserMode === 'whole' ? ' on' : ''}" data-ermode="whole" title="Remove whole marks" aria-label="Remove whole marks"><svg class="i" viewBox="0 0 24 24"><path d="M4 16c3-6 5-6 7-2s4 4 9-4" stroke-dasharray="2 3"/></svg></button></div>` +
-      `<div class="vpp-row">` + ERASER_SIZES.map((r, i) => `<button type="button" class="vp-size${r === MARK.eraserSize ? ' on' : ''}" data-ersize="${r}" title="${['Small', 'Medium', 'Large'][i]} eraser" aria-label="${['Small', 'Medium', 'Large'][i]} eraser"><i class="ring" style="--d:${6 + i * 5}px"></i></button>`).join('') + `</div>`;
+      sizes(ERASER_SIZES, MARK.eraserSize, ['Small', 'Medium', 'Large'], '', (r, i, n) => `data-ersize="${r}" title="${n} eraser" aria-label="${n} eraser"><i class="ring" style="--d:${6 + i * 5}px"></i>`);
   }
-  box.innerHTML = h;
+  return h;
+}
+function renderPanel() {
+  const box = $('#vpPanel');
+  if (!hasOptions(V.tool)) return;
+  const col = $('#vPalette').classList.contains('vertical');
+  box.classList.toggle('col', col);
+  box.innerHTML = panelHTML(V.tool, V.pencil, col);
+  if (PANEL_AT < 0) PANEL_AT = Math.max(0, panelMain().findIndex(b => b.classList.contains('on')));
   placePanel();
 }
-// (A colour pointed at, with a mouse or a hovering Pencil: its name under it.)
-$('#vpPanel').addEventListener('pointerover', ev => {
-  const b = ev.target.closest('.vp-sw');
-  if (!$('#vpPanel .vpp-named') || ev.pointerType === 'touch') return;
-  hlSwTip(b);
-});
-$('#vpPanel').addEventListener('pointerleave', () => hlSwTip(null));
-$('#vpPanel').addEventListener('click', () => hlSwTip(null));
+// (A colour pointed at, or slid to: its name in place of the chosen one's.)
+function panelName(b) {
+  const now = $('#vpPanel .vpp-now'), c = b && b.dataset.color ? b : $('#vpPanel [data-color].on');
+  if (now && c) now.textContent = c.dataset.name;
+}
+$('#vpPanel').addEventListener('pointerover', ev => { if (ev.pointerType !== 'touch' && !SLIDE) panelName(ev.target.closest('[data-color]')); });
+$('#vpPanel').addEventListener('pointerleave', () => { if (!SLIDE) panelName(null); });
+// Beside the tool in use, on the page's side of the toolbar.
+function placeBeside(box) {
+  // (By their places in the layout, not where they're drawn: the toolbar
+  // may still be gliding there.)
+  const pal = $('#vPalette'), A = pageArea(), on = PANEL_BY && PANEL_BY.offsetWidth ? PANEL_BY : pal.querySelector('[data-tool][aria-pressed="true"]') || pal;
+  const inPal = on.offsetParent === pal, x = on.offsetLeft + (inPal ? pal.offsetLeft : 0), y = on.offsetTop + (inPal ? pal.offsetTop - pal.scrollTop : 0);
+  const w = box.offsetWidth, h = box.offsetHeight, dock = paletteDock();
+  // (The colour it has level with the tool, not the panel's middle.)
+  const c = panelMain()[PANEL_AT];
+  let mx = w / 2, my = h / 2;
+  if (c) { mx = c.offsetWidth / 2; my = c.offsetHeight / 2; for (let o = c; o && o !== box; o = o.offsetParent) { mx += o.offsetLeft; my += o.offsetTop; } mx += box.clientLeft; my += box.clientTop; }
+  let left = x + on.offsetWidth / 2 - mx, top = y + on.offsetHeight / 2 - my;
+  if (dock === 'left') left = pal.offsetLeft + pal.offsetWidth + 8;
+  else if (dock === 'right') left = pal.offsetLeft - w - 8;
+  // (Where it comes to rest: a panel opening below may still be raising it.)
+  else top = dock === 'top' ? A.T + 8 : edgeSpot('bottom', pal.offsetWidth, pal.offsetHeight).top - h - 8;
+  box.style.left = Math.max(A.L + 8, Math.min(A.W - A.R - w - 8, left)) + 'px';
+  box.style.top = Math.max(A.T + 8, Math.min(A.H - h - 8, top)) + 'px';
+  // (It grows out of the tool.)
+  box.style.transformOrigin = x + on.offsetWidth / 2 - parseFloat(box.style.left) + 'px ' + (y + on.offsetHeight / 2 - parseFloat(box.style.top)) + 'px';
+}
 function placePanel() {
-  const box = $('#vpPanel'), pal = $('#vPalette');
-  if (box.hidden || pal.hidden) return;
-  const body = $('.v-body').getBoundingClientRect(), pr = pal.getBoundingClientRect(), sr = $('#vpStyle').getBoundingClientRect();
-  const w = box.offsetWidth, h = box.offsetHeight;
-  let left, top;
-  if (pal.classList.contains('vertical')) {
-    left = pal.dataset.dock === 'right' ? pr.left - w - 8 : pr.right + 8;
-    top = sr.top - 6;
-  } else {
-    left = sr.left + sr.width / 2 - w / 2;
-    top = pr.top + pr.height / 2 > body.top + body.height / 2 ? pr.top - h - 8 : pr.bottom + 8;
-  }
-  box.style.left = Math.max(8, Math.min(body.width - w - 8, left - body.left)) + 'px';
-  box.style.top = Math.max(8, Math.min(body.height - h - 8, top - body.top)) + 'px';
+  if (!panelOpen() || $('#vPalette').hidden) return;
+  placeBeside($('#vpPanel'));
 }
 function hidePanel() {
   const box = $('#vpPanel');
   if (!box) return;
+  // (The focus, in it: back on its tool.)
+  const at = box.contains(document.activeElement) && (PANEL_BY || $('#vPalette [data-tool][aria-pressed="true"]'));
   box.hidden = true;
-  $('#vpStyle').setAttribute('aria-expanded', 'false');
+  if (at) at.focus({ preventScroll: true });
+  optionsShow();
 }
-// Hold the highlighter or the underline button (or right-click it) for its
-// other kind, picked up at once; a tap still picks it up or puts it down.
+// Held, without letting go: a slide chooses. Along the toolbar, by how far
+// (the finger needn't leave it); over the options, what's under the finger.
+// Let go, it's chosen and they close; let go elsewhere, nothing changes.
+let SLIDE = null, HELD_AT = 0;
+function slideOver(x, y) {
+  const box = $('#vpPanel'), r = box.getBoundingClientRect(), at = document.elementFromPoint(x, y);
+  const b = at && box.contains(at) && at.closest('[data-color], [data-kind], [data-size], [data-tsize], [data-ermode], [data-ersize]');
+  if (b) return b;
+  const dock = paletteDock(), side = dock === 'left' || dock === 'right';
+  if (!{ top: y < r.top, bottom: y > r.bottom, left: x < r.left, right: x > r.right }[dock]) return null;
+  const list = panelMain(), a = list[0] && list[0].getBoundingClientRect(), z = list[1] && list[1].getBoundingClientRect();
+  if (!z) return null;
+  const step = side ? z.top - a.top : z.left - a.left, d = side ? y - SLIDE.y : x - SLIDE.x;
+  return list[Math.max(0, Math.min(list.length - 1, PANEL_AT + Math.round(d / step)))];
+}
+function slideTo(b) {
+  $('#vpPanel').querySelectorAll('.at').forEach(o => { if (o !== b) o.classList.remove('at'); });
+  if (b) b.classList.add('at');
+  panelName(b);
+  toolInks();
+  if (b && b.dataset.color) [SLIDE.b.querySelector('.ic-ink, .ic-fill') && SLIDE.b, wellOf(SLIDE.b)].forEach(i => { if (i) i.style.setProperty('--sw', b.dataset.color); });
+}
+function slideStart(b, ev) {
+  if (SLIDE) SLIDE.b.classList.remove('held');
+  SLIDE = { b, id: ev.pointerId, x: ev.clientX, y: ev.clientY, moved: false };
+  b.classList.add('held');
+}
+function slideEnd(ev, drop) {
+  const s = SLIDE;
+  if (!s || ev.pointerId !== s.id) return;
+  const to = s.moved && !drop && panelOpen() ? slideOver(ev.clientX, ev.clientY) : null;
+  if (s.moved && panelOpen()) slideTo(null);
+  SLIDE = null;
+  s.b.classList.remove('held');
+  if (!s.moved || drop) return;
+  if (to) chooseOption(to);
+  // (Seen chosen, for an instant.)
+  const box = $('#vpPanel');
+  if (box.hidden) return;
+  if (to && !LESS_MOTION.matches) { const key = SLIDE_SHUT = {}; setTimeout(() => { if (SLIDE_SHUT === key && !SLIDE) hidePanel(); }, 180); } else hidePanel();
+}
+let SLIDE_SHUT = null;
+window.addEventListener('pointermove', ev => {
+  const s = SLIDE;
+  if (!s || ev.pointerId !== s.id || !panelOpen()) return;
+  if (!s.moved && Math.hypot(ev.clientX - s.x, ev.clientY - s.y) < 10) return;
+  s.moved = true;
+  slideTo(slideOver(ev.clientX, ev.clientY));
+}, true);
+window.addEventListener('pointerup', ev => slideEnd(ev), true);
+window.addEventListener('pointercancel', ev => slideEnd(ev, true), true);
+// (The slide isn't a scroll of the page, or of a toolbar too long for it.)
+$('#vPalette').addEventListener('touchmove', ev => { if (SLIDE && ev.cancelable) ev.preventDefault(); }, { passive: false });
+// Hold a tool (or right-click it, or press Down Arrow on it) for its colours,
+// sizes and kinds; a tap picks it up or puts it down. Undo, held, is Redo.
 (() => {
   let hold = null, swapped = 0;
-  const swap = btn => {
+  const options = (b, keys) => {
+    if (!hasOptions(b.dataset.tool) || $('#vPalette').hidden) return;
+    if (panelOpen()) hidePanel();
+    OPENING = true;
+    try {
+      if (!toolOn(b.dataset.tool, V.tool)) setTool(b.dataset.tool);
+      openPanel(b);
+    } finally { OPENING = false; }
+    const c = keys && ($('#vpPanel .on') || $('#vpPanel button'));
+    if (c) c.focus({ preventScroll: true });
+  };
+  const redo = () => {
+    if (!V.bus || !V.canRedo) { toast('Nothing to redo.', 1800); return; }
+    V.bus.dispatch('editingaction', { source: null, name: 'redo' });
+    toast('Redone', 1400);
+  };
+  const run = act => {
     swapped = Date.now();
     // (Any selection the long press began goes.)
     try { getSelection().removeAllRanges(); } catch (err) { /* none */ }
-    if (V.tool === 'pen') endStrokes();
-    const kind = altKindOf(btn);
-    setKind(kind);
-    paletteOptions();
-    applyMarkParams();
-    saveToolPrefs();
-    toast(kindName(kind), 1400);
+    act();
   };
   const stopClick = () => {
     const stop = e => { e.stopPropagation(); e.preventDefault(); };
+    // (However long it's held: until just after it's let go, or the next
+    // press, which is its own.)
+    const gone = () => window.removeEventListener('click', stop, true), off = () => setTimeout(gone, 600);
+    window.addEventListener('pointerdown', gone, { capture: true, once: true });
     window.addEventListener('click', stop, { capture: true, once: true });
-    setTimeout(() => window.removeEventListener('click', stop, true), 600);
+    ['pointerup', 'pointercancel'].forEach(n => window.addEventListener(n, off, { capture: true, once: true }));
   };
-  ['#vpMarkup', '#vpLines'].forEach(sel => {
-    const b = $(sel), btn = b.dataset.tool;
+  makeWells();
+  const tools = [...$('#vPalette').querySelectorAll('[data-tool]')].filter(b => hasOptions(b.dataset.tool));
+  tools.forEach(b => b.addEventListener('keydown', ev => {
+    if (ev.key !== 'ArrowDown' || ev.metaKey || ev.ctrlKey || ev.altKey) return;
+    ev.preventDefault(); ev.stopPropagation();
+    options(b, true);
+  }));
+  tools.map(b => [b, () => options(b), true]).concat([[$('#vpUndo'), redo]]).forEach(([b, act, slides]) => {
     b.addEventListener('pointerdown', ev => {
       if (ev.button > 0) return;
       clearTimeout(hold && hold.t);
-      hold = { x: ev.clientX, y: ev.clientY, t: setTimeout(() => { hold = null; stopClick(); swap(btn); }, 450) };
+      hold = { x: ev.clientX, y: ev.clientY, t: setTimeout(() => {
+        hold = null; HELD_AT = performance.now(); stopClick();
+        if (slides) slideStart(b, ev);
+        run(act);
+      }, slides ? 350 : 450) };
     });
     b.addEventListener('pointermove', ev => { if (hold && Math.hypot(ev.clientX - hold.x, ev.clientY - hold.y) > 10) { clearTimeout(hold.t); hold = null; } });
     ['pointerup', 'pointercancel', 'pointerleave'].forEach(t => b.addEventListener(t, () => { if (hold) { clearTimeout(hold.t); hold = null; } }));
     // (A long press can also send a right-click: not a second switch.)
-    b.addEventListener('contextmenu', ev => { ev.preventDefault(); if (Date.now() - swapped > 800) swap(btn); });
+    b.addEventListener('contextmenu', ev => { ev.preventDefault(); if (Date.now() - swapped > 800) run(act); });
     b.addEventListener('selectstart', ev => ev.preventDefault());
   });
 })();
-$('#vpStyle').addEventListener('click', () => {
-  const box = $('#vpPanel');
-  if (!box.hidden) { hidePanel(); return; }
-  box.hidden = false;
-  $('#vpStyle').setAttribute('aria-expanded', 'true');
-  renderPanel();
-});
 document.addEventListener('pointerdown', ev => {
-  if ($('#vpPanel').hidden || ev.target.closest('#vpPanel, #vpStyle')) return;
+  // (The button that opened it closes it itself.)
+  if (!panelOpen() || ev.target.closest('#vpPanel, .vp-well')) return;
   hidePanel();
 }, true);
-$('#vpPanel').addEventListener('click', ev => {
+$('#vpPanel').addEventListener('click', ev => chooseOption(ev.target));
+function chooseOption(el) {
   const t = V.tool;
   // Name colours...: Settings, at the highlighter's colours.
-  if (ev.target.closest('[data-hl-names]')) {
+  if (el.closest('[data-hl-names]')) {
     hidePanel();
     $('#settingsBtn').click();
     setTimeout(() => { setSettingsTab('look'); const s = $('#hlNamesSec'); if (s) s.scrollIntoView({ block: 'start' }); const i = $('#hlNames input'); if (i) i.focus(); }, 450);
@@ -2215,11 +2570,13 @@ $('#vpPanel').addEventListener('click', ev => {
   }
   // The toolbox sets the colour and size of the next mark: the drawing in
   // progress is finished first, and nothing selected takes the change.
-  if (ev.target.closest('[data-color], [data-size], [data-tsize]')) {
+  if (el.closest('[data-color], [data-size], [data-tsize]')) {
     if (t === 'pen') endStrokes();
     if (V.ui) V.ui.unselectAll();
   }
-  const c = ev.target.closest('[data-color]');
+  const kd = el.closest('[data-kind]');
+  if (kd) { if (kd.getAttribute('aria-pressed') !== 'true') { setKind(kd.dataset.kind); openPanel(PANEL_BY); } }
+  const c = el.closest('[data-color]');
   if (c) {
     const v = c.dataset.color;
     if (t === 'pen') { MARK.penColor = v; store.set('penColor', v); }
@@ -2228,27 +2585,22 @@ $('#vpPanel').addEventListener('click', ev => {
     else { MARK.hlColor = v; store.set('hlColor', v); }
     useColour(t === 'pen' || t === 'underline' || t === 'strike' || t === 'text' ? 'pen' : 'hl', v);
   }
-  const z = ev.target.closest('[data-size]');
+  const z = el.closest('[data-size]');
   if (z) { MARK.penSize = +z.dataset.size; store.set('penSize', MARK.penSize); }
-  const pr = ev.target.closest('[data-press]');
+  const pr = el.closest('[data-press]');
   if (pr) { PRESS.on = !PRESS.on; store.set('penPressure', PRESS.on); pr.setAttribute('aria-checked', String(PRESS.on)); }
-  const ts = ev.target.closest('[data-tsize]');
+  const ts = el.closest('[data-tsize]');
   if (ts) { MARK.textSize = +ts.dataset.tsize; store.set('textSize', MARK.textSize); }
-  const em = ev.target.closest('[data-ermode]');
+  const em = el.closest('[data-ermode]');
   if (em) { MARK.eraserMode = em.dataset.ermode; store.set('eraserMode', MARK.eraserMode); }
-  const es = ev.target.closest('[data-ersize]');
+  const es = el.closest('[data-ersize]');
   if (es) { MARK.eraserSize = +es.dataset.ersize; store.set('eraserSize', MARK.eraserSize); }
-  // (A colour chosen, where that's all there is to choose: put away. The
-  // pen's and the text box's stays, for their size.)
-  if (c && (MARKUP_TOOLS.has(t) || t === 'comment')) {
-    hidePanel();
-    if (!ev.detail) $('#vpStyle').focus();
-  }
+  // (A colour chosen: put away. A size or kind chosen, they stay.)
+  if (c) hidePanel();
   paletteOptions();
-  renderPanel();
   applyMarkParams();
   saveToolPrefs();
-});
+}
 // The tools' colours, sizes and kinds are kept on this device and with your
 // Google account (so they survive Linden being updated).
 const TOOL_PREFS = ['penColor', 'penSize', 'hlColor', 'hlMode', 'lineKind', 'lineColor', 'textColor', 'textSize', 'eraserMode', 'eraserSize'];
@@ -2268,15 +2620,21 @@ function applyToolPrefs(tools) {
   MARK.markKind = MARK.hlMode === 'free' ? 'free' : 'highlight';
   if (V.viewer) { paletteOptions(); applyMarkParams(); }
 }
-// (The Delete button comes only for a selection that lasts: a new mark is
-// selected for an instant as it's made, and the toolbar would flicker.)
+// (Delete comes only for a selection that lasts, and has no toolbar of its
+// own to delete it with, as several marks together: a new mark is selected
+// for an instant as it's made, and the toolbar would flicker.)
 let DELETE_TIMER = 0;
 function paletteState() {
-  $('#vpUndo').disabled = !V.canUndo;
-  $('#vpRedo').disabled = !V.canRedo;
+  // (Held, it's Redo: so there while either can be done.)
+  const u = $('#vpUndo'), del = $('#vpDelete');
+  u.disabled = !V.canUndo && !V.canRedo;
+  u.classList.toggle('none', !V.canUndo);
+  u.classList.toggle('has-alt', !!V.canRedo);
   clearTimeout(DELETE_TIMER);
-  if (!V.selected) $('#vpDelete').hidden = true;
-  else if ($('#vpDelete').hidden) DELETE_TIMER = setTimeout(() => { $('#vpDelete').hidden = !V.selected; }, 250);
+  const show = on => { if (del.hidden === on) { del.hidden = !on; placePalette(); } };
+  const want = () => !!V.selected && !document.querySelector('#vPages .bar-on, #vPages .ll-boxed');
+  if (!want()) show(false);
+  else if (del.hidden) DELETE_TIMER = setTimeout(() => show(want()), 250);
 }
 // Shows or hides the toolbar (or its pencil button) with a short fade;
 // what's going away stays in place until it has faded.
@@ -2298,13 +2656,13 @@ function fadeShown(el, show) {
 function showPalette() {
   const open = store.get('paletteOpen', true), pill = $('#vpShow');
   fadeShown($('#vPalette'), gs && open);
-  // (Tucked away: the small button comes once the toolbar is on its way.)
+  // (Tucked away: the small button comes once the toolbar is on its way;
+  // given its place then, as it has no size to place it by while hidden.)
   clearTimeout(pill.waitTimer);
-  if (gs && !open && pill.hidden && !$('#vPalette').hidden) pill.waitTimer = setTimeout(() => fadeShown(pill, store.get('paletteOpen', true) === false), 300);
+  if (gs && !open && pill.hidden && !$('#vPalette').hidden) pill.waitTimer = setTimeout(() => { fadeShown(pill, store.get('paletteOpen', true) === false); placePalette(); }, 300);
   else fadeShown(pill, gs && !open);
   placePalette();
   paletteState();
-  placePanel();
   if (!$('#vBack').hidden) showBack();
 }
 // Where the toolbar is kept is saved with your Google account too (one
@@ -2314,52 +2672,83 @@ const deviceKind = () => /iPhone|iPod/.test(navigator.userAgent) ? 'iphone'
   : /iPad/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1) ? 'ipad' : 'desktop';
 function savePalettePlace() {
   if (!gs) return;
-  sendPrefs({ ['palette.' + deviceKind()]: { pos: store.get('palettePos', null), snap: store.get('paletteSnap', 'bottom'), pencil: !!store.get('pencil', false) } });
+  sendPrefs({ ['palette.' + deviceKind()]: { dock: paletteDock(), pos: store.get('palettePos', null), snap: store.get('paletteSnap', 'bottom'), pencil: !!store.get('pencil', false) } });
 }
-// Dragged near the left or right edge of the pages (beside the sidebar,
-// if it's open; on a screen at least 600px wide), the palette snaps there
-// as a column; dragged well away again, it's a row. (Two distances, so it
-// doesn't flicker between the two along the line.)
-const DOCK_EDGE = 90, UNDOCK_EDGE = 150;
-const canDock = () => window.innerWidth >= 600;
+// The toolbar's kept along an edge of the page area: its left, its right or
+// its bottom, or the top, where it's a row of the top bar. On a phone, the
+// top or the bottom. (Where it was put before it had four places to be: the
+// side it was docked at, else the bottom.)
+const DOCKS = ['left', 'right', 'top', 'bottom'];
+function paletteDock() {
+  let d = store.get('paletteDock', null);
+  if (!DOCKS.includes(d)) { const pos = store.get('palettePos', null); d = phoneMQ.matches ? store.get('paletteSnap', 'bottom') : (pos && pos.dock) || 'bottom'; }
+  return phoneMQ.matches && d !== 'top' ? 'bottom' : d;
+}
+function setDock(d) {
+  store.set('paletteDock', d);
+  // (As an older version of the app would keep the same place.)
+  store.set('palettePos', d === 'left' || d === 'right' ? { x: d === 'left' ? 0 : 1, y: 0.3, dock: d } : null);
+  store.set('paletteSnap', d === 'top' ? 'top' : 'bottom');
+  savePalettePlace();
+}
 // The height the panel below the page takes (0 when it's shut).
 function peekTaken() { const p = $('#vPeek'); return p && !p.hidden && !p.classList.contains('leaving') ? p.offsetHeight : 0; }
 // (The toolbar's place when not put anywhere: just above that panel.)
 function peekRoom() { $('#viewer').style.setProperty('--peek-h', peekTaken() + 'px'); placePalette(); }
+// The page area, within .v-body: clear of the panels at its sides (L and R
+// are their widths), the bars above (T) and the panel below (H).
+function pageArea() {
+  const b = $('.v-body'), cl = $('#viewer').classList;
+  return { W: b.clientWidth, H: b.clientHeight - peekTaken(), T: topH(),
+    L: cl.contains('side-open') ? $('#vSide').offsetWidth : 0, R: cl.contains('fside-open') ? $('#vFSide').offsetWidth : 0 };
+}
+// Where something w by h goes along an edge: in its middle (the comments
+// beside the page left clear, if there's room); at the sides, clear of the
+// page rail, the scroll bar, 22px wide at the right. corner: the button it
+// tucks into, at the right along the top or the bottom.
+function edgeSpot(dock, w, h, corner) {
+  // (The bottom row keeps clear of an iPad's or iPhone's home bar.)
+  const safe = dock === 'bottom' ? parseFloat(getComputedStyle($('.v-body')).getPropertyValue('--safe-b')) || 0 : 0;
+  const A = pageArea(), wide = A.W - A.L - A.R;
+  if (dock === 'left' || dock === 'right') return { left: dock === 'left' ? A.L + 8 : A.W - w - (A.R ? A.R + 8 : 0) - 26, top: Math.max(A.T + 8, A.T + (A.H - A.T - h) / 2) };
+  const cm = cmTaken(), room = w + 24 <= wide - cm ? wide - cm : wide;
+  return { left: corner ? A.W - A.R - w - (A.R ? 34 : 16) : A.L + (room - w) / 2, top: dock === 'top' ? A.T + 8 : A.H - h - 16 - safe };
+}
 function placePalette() {
-  if (phoneMQ.matches) {
-    const top = store.get('paletteSnap', 'bottom') === 'top';
-    [$('#vPalette'), $('#vpShow')].forEach(el => {
-      el.classList.remove('vertical', 'placed');
-      el.dataset.dock = '';
-      el.style.left = el.style.top = '';
-      el.classList.toggle('at-top', top);
-    });
-    return;
-  }
-  [$('#vPalette'), $('#vpShow')].forEach(el => el.classList.remove('at-top'));
-  const pos = store.get('palettePos', null);
-  const dock = pos && canDock() ? pos.dock || null : null;
-  [$('#vPalette'), $('#vpShow')].forEach(el => {
-    el.classList.toggle('vertical', !!dock && el.id === 'vPalette');
-    el.dataset.dock = dock || '';
-    if (!pos) { el.style.left = el.style.top = ''; el.classList.remove('placed'); return; }
-    el.classList.add('placed');
-    // Positions are within the page area (below the reader's top bar, and
-    // above the panel below the page, while it's open: pushed up, and a
-    // tall toolbar made shorter, scrolling, if it must).
-    const body = $('.v-body'), W = body.clientWidth, H = body.clientHeight - peekTaken(), w = el.offsetWidth || 60;
-    el.style.maxHeight = el.classList.contains('vertical') ? Math.max(120, H - $('#vTop').offsetHeight - 16) + 'px' : '';
-    const h = el.offsetHeight || 44;
-    const inset = $('#viewer').classList.contains('side-open') ? $('#vSide').offsetWidth : 0;
-    const rinset = $('#viewer').classList.contains('fside-open') ? $('#vFSide').offsetWidth : 0;
-    // (Clear of the page rail, the scroll bar, 22px wide at the right.)
-    const most = W - w - (rinset ? rinset + 34 : 26);
-    const left = dock === 'left' ? inset + 8 : dock === 'right' ? most : pos.x * W;
-    el.style.left = Math.max(inset + 8, Math.min(most, left)) + 'px';
-    const top = $('#vTop').offsetHeight + 8;
-    el.style.top = Math.max(top, Math.min(H - h - 8, pos.y * H)) + 'px';
+  if (DRAG.on) return;
+  const pal = $('#vPalette'), show = $('#vpShow'), row = $('#vPalRow'), body = $('.v-body');
+  const dock = paletteDock(), side = dock === 'left' || dock === 'right', top = dock === 'top';
+  row.hidden = !top || pal.hidden || pal.classList.contains('leaving');
+  if (top && pal.parentNode !== row) row.prepend(pal);
+  else if (!top && pal.parentNode !== body) body.insertBefore(pal, $('#vpPanel').parentNode === body ? $('#vpPanel') : $('#vpShow'));
+  pal.classList.toggle('vertical', side);
+  pal.classList.toggle('in-bar', top);
+  pal.style.marginLeft = '';
+  if (top) palStart();
+  show.classList.toggle('at-top', top);
+  show.classList.toggle('placed', side);
+  pal.dataset.dock = show.dataset.dock = dock;
+  [pal, show].forEach(el => {
+    el.style.left = el.style.top = el.style.maxHeight = '';
+    if (!el.offsetWidth || (el === pal ? top : !side)) return;
+    if (side) { const A = pageArea(); el.style.maxHeight = Math.max(120, A.H - A.T - 16) + 'px'; }
+    if (el === pal) { palSpot(); return; }
+    const p = edgeSpot(dock, el.offsetWidth, el.offsetHeight);
+    el.style.left = Math.round(p.left) + 'px';
+    if (side) el.style.top = Math.round(p.top) + 'px';
   });
+  optionsShow();
+  backSoon();
+}
+// Moved to an edge: it glides there from where it was.
+function dockTo(d, from) {
+  const el = $('#vPalette').hidden ? $('#vpShow') : $('#vPalette');
+  from = from || el.getBoundingClientRect();
+  if (d !== store.get('paletteDock', null)) setDock(d);
+  placePalette();
+  const to = el.getBoundingClientRect();
+  if (to.width && from.width && !LESS_MOTION.matches) el.animate([{ translate: (from.left - to.left) + 'px ' + (from.top - to.top) + 'px' }, { translate: '0 0' }], { duration: 220, easing: 'cubic-bezier(.2, .8, .2, 1)' });
+  if (!$('#vBack').hidden) showBack();
 }
 // (Menus are placed to be seen whole: placeMenu.)
 $('#vPalette').addEventListener('pointerdown', ev => {
@@ -2368,40 +2757,35 @@ $('#vPalette').addEventListener('pointerdown', ev => {
   QUOTE.palSel = sel ? { sel, at: Date.now() } : null;
 }, true);
 $('#vPalette').addEventListener('click', ev => {
-  const t = ev.target.closest('button[data-tool]');
+  const t = ev.target.closest('button[data-tool]'), well = ev.target.closest('.vp-well');
+  if (well) { if (panelOpen()) hidePanel(); else openPanel(well); return; }
   // Pressing the tool in use again puts it down (back to reading).
   if (t) {
-    $('#vPalette').classList.remove('more-open');
-    $('#vpMore').setAttribute('aria-expanded', 'false');
     const on = toolOn(t.dataset.tool, V.tool);
     setTool(on ? 'read' : t.dataset.tool);
     return;
   }
-  const act = ev.target.closest('#vpUndo, #vpRedo, #vpDelete');
-  if (act && V.bus) V.bus.dispatch('editingaction', { source: null, name: { vpUndo: 'undo', vpRedo: 'redo', vpDelete: 'delete' }[act.id] });
-  if (ev.target.closest('#vpMin')) tuckPalette(false);
-});
-// On a phone, More shows the less-used tools in the toolbar until one is
-// picked (or More is pressed again).
-$('#vpMore').addEventListener('click', () => {
-  const open = $('#vPalette').classList.toggle('more-open');
-  $('#vpMore').setAttribute('aria-expanded', String(open));
-  placePanel();
+  const act = ev.target.closest('#vpUndo, #vpDelete');
+  // (A text box being written in: its words made a step first, so Undo
+  // takes back those, not an older change to another mark.)
+  // (A moment after: PDF.js is still making the box's toolbar.)
+  const box = act && act.id === 'vpUndo' && document.querySelector('#vPages .freeTextEditor [contenteditable="true"]');
+  if (box) {
+    const empty = !box.textContent.trim() && V.doc.annotationStorage.getRawValue(box.closest('.freeTextEditor').id) === undefined;
+    commitTextBox();
+    // (A new one with nothing in it yet: gone, and that's all.)
+    if (empty) return;
+    setTimeout(() => { if (V.bus && V.canUndo) V.bus.dispatch('editingaction', { source: null, name: 'undo' }); }, 30);
+    return;
+  }
+  if (act && act.id === 'vpUndo' && !V.canUndo) toast('Nothing to undo. Hold the button for Redo.', 2500);
+  else if (act && V.bus) V.bus.dispatch('editingaction', { source: null, name: { vpUndo: 'undo', vpDelete: 'delete' }[act.id] });
 });
 // Swipes: a quick flick of the toolbar towards its edge tucks it away; a
-// swipe in from that edge brings it back. Its edge: the side it's docked
-// at, else the top or bottom, whichever it's nearer. (The grip still moves
-// it; a flick isn't a tap on the button it started on.)
-function paletteEdge() {
-  const p = $('#vPalette'), dock = p.dataset.dock;
-  if (dock) return dock;
-  const r = (p.hidden ? $('#vpShow') : p).getBoundingClientRect();
-  if (!r.height) return store.get('paletteSnap', 'bottom') === 'top' ? 'top' : 'bottom';
-  return r.top + r.height / 2 < innerHeight / 2 ? 'top' : 'bottom';
-}
+// swipe in from that edge brings it back. (The grip moves it, and pressed
+// tucks it away; a flick isn't a tap on the button it started on.)
 function tuckPalette(open) {
-  $('#vPalette').dataset.edge = paletteEdge();
-  if (!open) hidePanel();
+  $('#vPalette').dataset.edge = paletteDock();
   // (Tucked away, its tool put down too, back to reading: left on, the
   // highlighter took every tap on the page, and a tap couldn't bring the
   // bars back.)
@@ -2418,11 +2802,12 @@ function tuckPalette(open) {
     f = ev.target.closest('#vpGrip') ? null : { x: ev.clientX, y: ev.clientY, t: performance.now(), id: ev.pointerId };
   }, true);
   // (A flick can start a little way out from it too, on the page: with a
-  // finger, so a Pencil stroke near it isn't taken for one.)
+  // finger, so a Pencil stroke near it isn't taken for one; not under the
+  // top bar, where it would be a scroll.)
   const NEAR = 48;
   $('#vScroll').addEventListener('pointerdown', ev => {
     const p = $('#vPalette');
-    if (p.hidden || ev.pointerType !== 'touch' || ev.target.closest('#vPalette')) return;
+    if (p.hidden || paletteDock() === 'top' || ev.pointerType !== 'touch' || ev.target.closest('#vPalette')) return;
     const r = p.getBoundingClientRect();
     if (ev.clientX >= r.left - NEAR && ev.clientX <= r.right + NEAR && ev.clientY >= r.top - NEAR && ev.clientY <= r.bottom + NEAR) {
       f = { x: ev.clientX, y: ev.clientY, t: performance.now(), id: ev.pointerId, near: true };
@@ -2432,8 +2817,9 @@ function tuckPalette(open) {
     const s = f;
     f = null;
     if (!s || s.id !== ev.pointerId || $('#vPalette').hidden) return;
-    const dx = ev.clientX - s.x, dy = ev.clientY - s.y, edge = paletteEdge();
-    if (performance.now() - s.t > QUICK || toward(edge, dx, dy) < FLICK || across(edge, dx, dy) > toward(edge, dx, dy) * 0.8) return;
+    const dx = ev.clientX - s.x, dy = ev.clientY - s.y, edge = paletteDock();
+    // (Nor a slide to a colour, holding a tool.)
+    if (HELD_AT > s.t || performance.now() - s.t > QUICK || toward(edge, dx, dy) < FLICK || across(edge, dx, dy) > toward(edge, dx, dy) * 0.8) return;
     // (Not the tap on whatever button the flick began on.)
     if (!s.near) {
       const stop = e => { e.stopPropagation(); e.preventDefault(); };
@@ -2448,7 +2834,7 @@ function tuckPalette(open) {
   $('#vScroll').addEventListener('pointerdown', ev => {
     e0 = null;
     if (!gs || !$('#vPalette').hidden || ev.pointerType === 'mouse') return;
-    const r = $('#vScroll').getBoundingClientRect(), edge = paletteEdge();
+    const r = $('#vScroll').getBoundingClientRect(), edge = paletteDock();
     const d = { left: ev.clientX - r.left, right: r.right - ev.clientX, top: ev.clientY - Math.max(r.top, $('#vTop').getBoundingClientRect().bottom), bottom: r.bottom - ev.clientY }[edge];
     if (d >= 0 && d <= EDGE) e0 = { x: ev.clientX, y: ev.clientY, t: performance.now(), id: ev.pointerId, edge };
   }, true);
@@ -2460,97 +2846,113 @@ function tuckPalette(open) {
   }, true);
   window.addEventListener('pointerup', () => { e0 = null; }, true);
 })();
-$('#vpShow').addEventListener('click', ev => {
-  if ($('#vpShow').dataset.dragged) { delete $('#vpShow').dataset.dragged; return; }
-  tuckPalette(true);
-});
-// On a phone: the toolbar follows the finger (moved, not re-laid out, so it
-// keeps up), then glides to the top or the bottom, whichever is nearer.
-function snapDrag(ev, h, box, isShow) {
-  const x0 = ev.clientX, y0 = ev.clientY, base = isShow ? '' : 'translateX(-50%) ';
-  let moved = false;
-  try { h.setPointerCapture(ev.pointerId); } catch (err) { /* fine without */ }
-  const move = e => {
-    const dx = e.clientX - x0, dy = e.clientY - y0;
-    if (!moved && Math.hypot(dx, dy) < 5) return;
-    if (!moved) { moved = true; hidePanel(); box.style.transition = 'none'; }
-    box.style.transform = `${base}translate(${dx}px, ${dy}px)`;
-  };
-  const up = e => {
-    h.removeEventListener('pointermove', move);
-    h.removeEventListener('pointerup', up);
-    h.removeEventListener('pointercancel', up);
-    if (!moved) return;
-    if (isShow) h.dataset.dragged = '1';
-    const b = $('.v-body').getBoundingClientRect();
-    const before = box.getBoundingClientRect();
-    store.set('paletteSnap', e.clientY < b.top + b.height / 2 ? 'top' : 'bottom');
-    savePalettePlace();
-    box.style.transform = '';
-    placePalette();
-    const after = box.getBoundingClientRect();
-    // From where it was let go to its place.
-    box.style.transform = `${base}translate(${before.left - after.left}px, ${before.top - after.top}px)`;
-    void box.offsetWidth;
-    box.style.transition = 'transform .22s ease';
-    box.style.transform = '';
-    setTimeout(() => { box.style.transition = ''; }, 260);
-  };
-  h.addEventListener('pointermove', move);
-  h.addEventListener('pointerup', up);
-  h.addEventListener('pointercancel', up);
+// Dragged by its grip (or the button it's tucked into), the toolbar follows
+// the pointer, turned the way it will lie along the nearest edge, which
+// shows where it will land; let go, it glides there. Escape: back where it
+// was. (Moved within the row or the page area it began in until it's let
+// go: taken out of its place in the document, Safari would lose the drag.)
+const DRAG = { on: false, stop: null };
+function dockNear(x, y, was) {
+  const b = $('.v-body').getBoundingClientRect(), A = pageArea(), row = $('#vPalRow');
+  const far = { top: y - b.top - A.T + (row.hidden ? 0 : row.offsetHeight), bottom: b.top + A.H - y };
+  if (!phoneMQ.matches) { far.left = x - b.left - A.L; far.right = b.left + A.W - A.R - x; }
+  // (A little further to leave the edge it's at: no flicker between two.)
+  if (was in far) far[was] -= 24;
+  return Object.keys(far).sort((m, n) => far[m] - far[n])[0];
 }
-// Drag the palette by its grip (or the tucked-away button).
 [['#vpGrip', '#vPalette'], ['#vpShow', '#vpShow']].forEach(([handle, boxSel]) => {
-  const h = $(handle);
+  const h = $(handle), box = $(boxSel), whole = box !== h, land = $('#vpLand'), row = $('#vPalRow');
+  let dragged = 0, tapped = 0;
   h.addEventListener('pointerdown', ev => {
-    if (phoneMQ.matches) { snapDrag(ev, h, $(boxSel), handle === '#vpShow'); return; }
-    const box = $(boxSel), r = box.getBoundingClientRect(), dx = ev.clientX - r.left, dy = ev.clientY - r.top, x0 = ev.clientX, y0 = ev.clientY;
-    let moved = false, frame = 0, last = null, dock = box.dataset.dock || null;
+    if (ev.button > 0 || DRAG.stop) return;
+    const x0 = ev.clientX, y0 = ev.clientY;
+    let to = paletteDock(), last = null, frame = 0;
     try { h.setPointerCapture(ev.pointerId); } catch (err) { /* fine without */ }
     // (At most once a frame.)
-    const place = () => {
+    const follow = () => {
       frame = 0;
-      const e = last, b = $('.v-body').getBoundingClientRect(), W = b.width, H = b.height;
-      const x = e.clientX - b.left, y = e.clientY - b.top;
-      const inset = $('#viewer').classList.contains('side-open') ? $('#vSide').offsetWidth : 0;
-      const rinset = $('#viewer').classList.contains('fside-open') ? $('#vFSide').offsetWidth : 0;
-      const fromLeft = x - inset, fromRight = W - rinset - x;
-      const was = dock;
-      if (!canDock()) dock = null;
-      else if (dock === 'left' && fromLeft > UNDOCK_EDGE) dock = null;
-      else if (dock === 'right' && fromRight > UNDOCK_EDGE) dock = null;
-      if (!dock && canDock()) dock = fromLeft < DOCK_EDGE ? 'left' : fromRight < DOCK_EDGE ? 'right' : null;
-      // Turning from a row to a column (or back), it glides there.
-      if (dock !== was) {
-        box.classList.add('snapping');
-        clearTimeout(box.snapTimer);
-        box.snapTimer = setTimeout(() => box.classList.remove('snapping'), 220);
-      }
-      // Docked, the grip is at the top of the column, so follow the pointer.
-      store.set('palettePos', dock
-        ? { x: (x - dx) / W, y: (y - Math.min(dy, 18)) / H, dock }
-        : { x: (x - Math.min(dx, 14)) / W, y: (y - dy) / H });
-      placePalette();
+      to = dockNear(last.clientX, last.clientY, to);
+      const side = to === 'left' || to === 'right', A = pageArea();
+      if (whole) box.classList.toggle('vertical', side);
+      const op = box.offsetParent.getBoundingClientRect();
+      const gx = whole ? h.offsetLeft + h.offsetWidth / 2 : h.offsetWidth / 2, gy = whole ? h.offsetTop + h.offsetHeight / 2 : h.offsetHeight / 2;
+      // (Not under the top bar, unless it's from there.)
+      const low = box.parentNode === row ? -1e4 : A.T + 4;
+      box.style.left = last.clientX - op.left - gx + 'px';
+      box.style.top = Math.max(low, last.clientY - op.top - gy) + 'px';
+      const w = box.offsetWidth, hh = box.offsetHeight, bar = to === 'top' && whole;
+      row.classList.toggle('landing', bar && !row.hidden);
+      land.hidden = bar && !row.hidden;
+      land.classList.toggle('bar', bar);
+      const p = bar ? { left: 0, top: A.T } : edgeSpot(to, w, hh, !whole);
+      Object.assign(land.style, { left: p.left + 'px', top: p.top + 'px', width: (bar ? A.W : w) + 'px', height: (bar ? h.offsetHeight + 9 : hh) + 'px', borderRadius: bar ? '0' : getComputedStyle(box).borderRadius });
     };
     const move = e => {
-      if (!moved && Math.hypot(e.clientX - x0, e.clientY - y0) < 5) return;
-      if (!moved) hidePanel();
-      moved = true;
+      if (e.pointerId !== ev.pointerId) return;
+      if (!DRAG.on) {
+        if (Math.hypot(e.clientX - x0, e.clientY - y0) < 6) return;
+        DRAG.on = true;
+        $('#vpPanel').hidden = true;
+        // (The row keeps its height, empty, till it's let go.)
+        row.style.height = row.hidden ? '' : row.offsetHeight + 'px';
+        box.classList.remove('in-bar', 'placed', 'at-top');
+        box.classList.add('dragging');
+        box.style.maxHeight = box.style.marginLeft = '';
+      }
       last = e;
-      if (!frame) frame = requestAnimationFrame(place);
+      if (!frame) frame = requestAnimationFrame(follow);
     };
-    const up = () => {
-      if (frame) { cancelAnimationFrame(frame); place(); }
+    const end = how => {
+      if (frame) { cancelAnimationFrame(frame); follow(); }
       h.removeEventListener('pointermove', move);
       h.removeEventListener('pointerup', up);
-      h.removeEventListener('pointercancel', up);
-      if (moved && handle === '#vpShow') h.dataset.dragged = '1';
-      if (moved) savePalettePlace();
+      h.removeEventListener('pointercancel', gone);
+      window.removeEventListener('keydown', esc, true);
+      DRAG.stop = null;
+      if (!DRAG.on) return;
+      dragged = Date.now();
+      const from = box.getBoundingClientRect();
+      DRAG.on = false;
+      land.hidden = true;
+      row.classList.remove('landing');
+      row.style.height = '';
+      box.classList.remove('dragging');
+      dockTo(how === 'up' ? to : paletteDock(), from);
     };
+    const up = e => { if (e.pointerId === ev.pointerId) end('up'); };
+    const gone = e => { if (e.pointerId === ev.pointerId) end('cancel'); };
+    const esc = e => { if (e.key === 'Escape' && DRAG.on) { e.preventDefault(); e.stopImmediatePropagation(); end('cancel'); } };
+    DRAG.stop = end;
     h.addEventListener('pointermove', move);
     h.addEventListener('pointerup', up);
-    h.addEventListener('pointercancel', up);
+    h.addEventListener('pointercancel', gone);
+    window.addEventListener('keydown', esc, true);
+  });
+  // (Not a scroll of the page under it: the iPad could take it for one,
+  // above all with no tool on. Its click goes with that, so a tap is told
+  // as it lifts.)
+  let down = null;
+  h.addEventListener('touchstart', ev => { if (ev.cancelable) ev.preventDefault(); }, { passive: false });
+  h.addEventListener('pointerdown', ev => { down = ev.pointerType === 'mouse' ? null : { id: ev.pointerId, x: ev.clientX, y: ev.clientY }; });
+  h.addEventListener('pointerup', ev => {
+    const d = down;
+    down = null;
+    if (d && d.id === ev.pointerId && !DRAG.on && Math.hypot(ev.clientX - d.x, ev.clientY - d.y) < 6) { tapped = Date.now(); tuckPalette(!whole); }
+  });
+  // Pressed, not dragged: tucked away, or back.
+  h.addEventListener('click', ev => {
+    if (Date.now() - dragged < 400 || Date.now() - tapped < 400) return;
+    tuckPalette(!whole);
+    const f = whole ? $('#vpShow') : $('#vpGrip');
+    if (!ev.detail) setTimeout(() => f.focus({ preventScroll: true }), whole ? 340 : 0);
+  });
+  h.addEventListener('keydown', ev => {
+    const d = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'top', ArrowDown: 'bottom' }[ev.key];
+    if (!d || ev.metaKey || ev.ctrlKey || ev.altKey) return;
+    ev.preventDefault(); ev.stopPropagation();
+    if (phoneMQ.matches && (d === 'left' || d === 'right')) return;
+    dockTo(d);
+    h.focus({ preventScroll: true });
   });
 });
 window.addEventListener('resize', () => { if (!$('#viewer').hidden) placePalette(); });
@@ -2804,13 +3206,13 @@ function prsSweep() {
 // the page's units), to find it in the saved PDF by.
 function prsSaved() {
   const out = [];
-  if (!V.ui || !V.doc || !PRESS.any) return out;
+  if (!V.ui || !V.doc || !(PRESS.any || TURN.any)) return out;
   for (let i = 0; i < V.doc.numPages; i++) {
     for (const ed of V.ui.getEditors(i)) {
-      if (!isInk(ed) || !ed._llP) continue;
+      if (!isInk(ed) || !(ed._llP || ed._llTurn != null)) continue;
       let d = null;
       try { d = ed.serialize(true); } catch (err) { d = null; }
-      if (d && d.paths && d.paths.points) out.push({ page: i, lists: Array.from(d.paths.points, l => Array.from(l)), profs: ed._llP, th: d.thickness || 1 });
+      if (d && d.paths && d.paths.points) out.push({ page: i, lists: Array.from(d.paths.points, l => Array.from(l)), profs: ed._llP, turn: ed._llTurn, th: d.thickness || 1 });
     }
   }
   return out;
@@ -2841,7 +3243,9 @@ async function prsBake(bytes) {
       if (!w) continue;
       w.used = true;
       const bs = d.lookupMaybe(N('BS'), PDFDict), bw = bs && bs.lookupMaybe(N('W'), PDFNumber);
-      prsWrite(ctx, N, d, lists, w.profs, nums(d.lookupMaybe(N('C'), PDFArray)), bw ? bw.asNumber() : w.th, nums(d.lookupMaybe(N('Rect'), PDFArray)));
+      // (How far it's been turned: /LLT, for its box.)
+      if (w.turn) d.set(N('LLT'), ctx.obj(Math.round(w.turn * 100) / 100)); else if (w.turn != null) d.delete(N('LLT'));
+      if (w.profs) prsWrite(ctx, N, d, lists, w.profs, nums(d.lookupMaybe(N('C'), PDFArray)), bw ? bw.asNumber() : w.th, nums(d.lookupMaybe(N('Rect'), PDFArray)));
       n++;
     }
   });
@@ -2873,7 +3277,8 @@ function prsWrite(ctx, N, d, lists, profs, color, th, rect0) {
 // Opening: the pressures kept with a PDF's drawings, by mark.
 async function prsRead(bytes) {
   const map = new Map();
-  if (!bytes || !bytesHave(bytes, '/LLP', /^\/LLP\s*\[/, 8)) return map;
+  map.turn = new Map();
+  if (!bytes || !(bytesHave(bytes, '/LLP', /^\/LLP\s*\[/, 8) || bytesHave(bytes, '/LLT', /^\/LLT\s*-?[\d.]/, 8))) return map;
   const { PDFDocument, PDFName, PDFDict, PDFArray, PDFNumber, PDFRef } = await loadPdfLib();
   let pdf;
   try { pdf = await PDFDocument.load(bytes, { updateMetadata: false, throwOnInvalidObject: false }); } catch (err) { return map; }
@@ -2883,10 +3288,13 @@ async function prsRead(bytes) {
     if (!annots) continue;
     for (let i = 0; i < annots.size(); i++) {
       const ref = annots.get(i), d = ref instanceof PDFRef ? ctx.lookup(ref) : null;
-      const p = d instanceof PDFDict && d.lookupMaybe(N('LLP'), PDFArray);
+      if (!(d instanceof PDFDict)) continue;
+      const id = ref.objectNumber + 'R' + (ref.generationNumber ? ref.generationNumber : ''), t = ctx.lookup(d.get(N('LLT')));
+      if (t instanceof PDFNumber && isFinite(t.asNumber())) map.turn.set(id, t.asNumber());
+      const p = d.lookupMaybe(N('LLP'), PDFArray);
       if (!p) continue;
       const profs = p.asArray().map(l => { const a = ctx.lookup(l); const v = a instanceof PDFArray ? a.asArray().map(x => { const y = ctx.lookup(x); return y instanceof PDFNumber ? y.asNumber() : NaN; }) : []; return v.length > 1 && v.every(isFinite) ? v : null; });
-      if (profs.some(Boolean)) map.set(ref.objectNumber + 'R' + (ref.generationNumber ? ref.generationNumber : ''), profs);
+      if (profs.some(Boolean)) map.set(id, profs);
     }
   }
   return map;
@@ -3433,6 +3841,9 @@ const pencilRecent = () => Date.now() - store.get('pencilAt', Date.now()) < 3 * 
     savePalettePlace();
   };
   sc.addEventListener('pointermove', ev => { if (ev.pointerType === 'pen' && ev.buttons) pencilOn(ev); }, { capture: true, passive: true });
+  // (Anywhere in the reader: a tool picked up with it is the Pencil's, and
+  // fingers scroll from then on.)
+  $('#viewer').addEventListener('pointerdown', ev => { if (ev.pointerType === 'pen') pencilOn(); }, { capture: true, passive: true });
   sc.addEventListener('pointerdown', ev => {
     if (ev.pointerType === 'pen') pencilOn(ev);
     else if (ev.pointerType === 'touch' && V.pencil && V.tool !== 'read') ev.stopPropagation();
@@ -3618,6 +4029,8 @@ function toPdfBoxes(page, bars) {
 // column's lines together, so a range in one column can take in lines of
 // the other.
 let TEXT_CLIP = null;
+// (And spans left out of a passage over a page break: see textSkip.)
+let TEXT_SKIP = null;
 // The column you dragged in: from where you dragged, side to side, out
 // along the words of the lines you dragged over, as long as they run on
 // (a gap wider than a line is tall, between columns, stops it). So a drag
@@ -3656,11 +4069,13 @@ function textRects(r) {
   const root = r.commonAncestorContainer;
   const keep = b => !TEXT_CLIP || (b.right >= TEXT_CLIP.left && b.left <= TEXT_CLIP.right);
   if (root.nodeType === 3) return Array.from(r.getClientRects()).filter(keep);
-  const out = [], sub = document.createRange();
+  const out = [], sub = document.createRange(), skip = TEXT_SKIP || textSkip(r);
+  // (The page's own text only: a highlight saved in the PDF has its words
+  // again, hidden, over them.)
   const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   let turn = null;
   for (let n = w.nextNode(); n; n = w.nextNode()) {
-    if (!r.intersectsNode(n)) continue;
+    if (!r.intersectsNode(n) || !n.parentElement.closest('.textLayer') || (skip && skip.has(n.parentElement.closest('.textLayer span')))) continue;
     if (turn === null) turn = textTurn(n);
     else if (textTurn(n) !== turn) continue;
     sub.selectNodeContents(n);
@@ -3842,6 +4257,8 @@ function decorateLines() {
 // (The underline tool's way with a passage, for one already selected: set
 // by the tool's code below.)
 let lineSel = null;
+// (And the highlighter's, over a page break.)
+let hlAcross = null;
 // A passage selected, marked with the toolbar's highlighter, underline or
 // strike-through; the selection then let go.
 async function markSelectionAs(tool, range) {
@@ -4165,8 +4582,9 @@ const commentManager = {
 function commentText(ed) {
   // (One in the PDF with no pop-up of its own, as some apps leave it:
   // PDF.js gives none, though the mark has it. Changed or deleted since,
-  // it gives that.)
-  try { const c = ed.comment; return c ? (c.deleted ? '' : c.text || '') : String((ed._initialData && ed._initialData.comment) || ''); } catch (err) { return ''; }
+  // it gives that. Only picked up, it gives an empty one, not deleted: the
+  // PDF's still holds, or lengthening the mark would lose it.)
+  try { const c = ed.comment; return c && (c.deleted || c.text) ? (c.deleted ? '' : c.text) : String((ed._initialData && ed._initialData.comment) || ''); } catch (err) { return ''; }
 }
 // A saved comment is shown as text, with buttons for editing and deleting;
 // a tap on the text (or the pencil) edits it. A new one opens for writing.
@@ -4232,6 +4650,27 @@ async function commentToNotes(mine) {
 }
 $('#vCommentNote').addEventListener('click', () => commentToNotes());
 $('#vCommentMine').addEventListener('click', () => commentToNotes(true));
+// The iPad brings its keyboard up only for a box focused by the tap itself,
+// and a new comment's box comes a moment after: a stand-in, unseen, takes
+// the focus at the tap, and hands it on. (Where the tap was, so the page
+// isn't moved to it.)
+function keysSoon(x, y) {
+  if (!coarseMQ.matches) return;
+  let i = $('#keysSoon');
+  if (!i) {
+    i = document.createElement('input');
+    i.id = 'keysSoon'; i.type = 'text'; i.autocomplete = 'off';
+    i.setAttribute('aria-hidden', 'true'); i.tabIndex = -1;
+    i.style.cssText = 'position:fixed;width:1px;height:1px;padding:0;border:0;opacity:0;font-size:16px;pointer-events:none;z-index:-1';
+    $('#viewer').append(i);
+  }
+  i.style.left = Math.round(x) + 'px';
+  i.style.top = Math.round(Math.min(y, screenH() * 0.4)) + 'px';
+  i.value = '';
+  i.focus({ preventScroll: true });
+  clearTimeout(keysSoon.t);
+  keysSoon.t = setTimeout(() => { if (document.activeElement === i) i.blur(); i.remove(); }, 2500);
+}
 function commentEdit() {
   const box = $('#vComment'), ta = $('#vCommentText');
   box.dataset.mode = 'edit';
@@ -4239,7 +4678,23 @@ function commentEdit() {
   const cite = box.querySelector('[data-ci-cite]');
   if (cite) cite.hidden = !gs;
   if (box._ed) ta.value = commentText(box._ed);
-  setTimeout(() => { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); }, 30);
+  // (At once, for the iPad's keyboard: see keysSoon. And once it's placed.)
+  const at = () => { if (box.hidden || box.dataset.mode !== 'edit') return; ta.focus({ preventScroll: true }); ta.setSelectionRange(ta.value.length, ta.value.length); };
+  if (coarseMQ.matches) at();
+  setTimeout(at, 30);
+}
+// The part of the window that shows, from its top to its bottom: less, with
+// the iPad's keyboard up.
+function seenHeight() {
+  const vv = window.visualViewport;
+  return vv && Math.abs(vv.scale - 1) < 0.01 ? [vv.offsetTop, vv.offsetTop + vv.height] : [0, window.innerHeight];
+}
+// The comment's box kept clear of the keyboard as it comes up.
+function commentClear() {
+  const box = $('#vComment');
+  if (box.hidden || box.classList.contains('cm-low') || box.closest('.cm-col')) return;
+  const [from, to] = seenHeight(), at = box.getBoundingClientRect(), top = Math.max(from + 8, Math.min(at.top, to - at.height - 8));
+  if (Math.abs(top - at.top) > 1) box.style.top = (parseFloat(box.style.top) || 0) + top - at.top + 'px';
 }
 function openComment(ed, isNew, anchor) {
   const box = $('#vComment'), ta = $('#vCommentText');
@@ -4268,9 +4723,9 @@ function openComment(ed, isNew, anchor) {
   commentTrash();
   // Next to the mark, kept on screen.
   const r = anchor || (ed.div && ed.div.isConnected ? ed.div.getBoundingClientRect() : { left: 80, bottom: 120, top: 100 });
-  const w = Math.min(320, window.innerWidth - 24), h = 190;
+  const w = Math.min(320, window.innerWidth - 24), h = 190, seen = seenHeight();
   let top = r.bottom + 8;
-  if (top + h > window.innerHeight - 12) top = Math.max(12, r.top - h - 8);
+  if (top + h > seen[1] - 12) top = Math.max(seen[0] + 12, r.top - h - 8);
   box.style.width = w + 'px';
   box.style.left = Math.max(12, Math.min(window.innerWidth - w - 12, r.left)) + 'px';
   box.style.top = top + 'px';
@@ -4483,6 +4938,7 @@ $('#vCommentText').addEventListener('keydown', ev => {
     const pages = [...document.querySelectorAll('#vPages .page')];
     const i = pages.indexOf(a), j = pages.indexOf(b);
     if (i < 0) return;
+    if (j > i) await edgesReady(pages.slice(i, j + 1));
     for (const pg of pages.slice(i, (j < i ? i : j) + 1)) {
       const list = bars(w, pg);
       if (list.length) await lineMarks(pg, list, tool);
@@ -4525,6 +4981,7 @@ $('#vCommentText').addEventListener('keydown', ev => {
     noteAt = null;
     if (!at || V.tool !== 'comment' || Math.hypot(ev.clientX - at.x, ev.clientY - at.y) >= 10) return;
     ev.stopPropagation();
+    keysSoon(at.x, at.y);
     const ed = await noteMark(at.page, at.x, at.y);
     if (ed) { COMMENT_MARKS.add(ed); openComment(ed, true); }
   }, true);
@@ -4568,6 +5025,7 @@ $('#vCommentText').addEventListener('keydown', ev => {
     clear();
     hit = null;
     if (over.length > 1) {
+      await edgesReady(over);
       for (const p2 of over) { const l2 = bars(w, p2); if (l2.length) await lineMarks(p2, l2, tool); }
       return;
     }
@@ -4768,7 +5226,7 @@ $('#vRegionMarks').addEventListener('click', () => {
   V.ui.unselectAll();
   hits.forEach((ed, i) => { if (i === 0) V.ui.setSelected(ed); else if (!isPicked(ed)) V.ui.toggleSelected(ed); });
   // (Drawings picked up together show their boxes.)
-  hits.forEach(ed => { if (isInk(ed)) ed.div.classList.add('ll-boxed'); });
+  hits.forEach(ed => { if (isInk(ed)) { ed.div.classList.add('ll-boxed'); inkFrameShow(ed.div); } });
 });
 document.addEventListener('pointerdown', ev => {
   if ($('#vRegion').hidden || ev.target.closest('#vRegion')) return;
@@ -4811,7 +5269,9 @@ $('#vScroll').addEventListener('pointerdown', ev => {
 }, true);
 $('#vScroll').addEventListener('pointerdown', ev => {
   if (!V.viewer || !V.lib) return;
-  if (V.viewer.annotationEditorMode !== V.lib.AnnotationEditorType.HIGHLIGHT) return;
+  // (PDF.js's own drawing layer can still be a moment behind its viewer.)
+  const H = V.lib.AnnotationEditorType.HIGHLIGHT;
+  if (V.viewer.annotationEditorMode !== H && !(V.ui && V.ui.getMode && V.ui.getMode() === H)) return;
   const free = V.tool === 'highlight' && MARK.hlMode === 'free' && !(ev.pointerType === 'touch' && V.pencil);
   if (free) return;
   const t = ev.target;
@@ -4915,19 +5375,17 @@ function useColour(kind, c) {
 }
 // (Two colours the same but for rounding: PDF.js can give a colour back a
 // shade off.)
+// (Safari 26 gives a colour input's value as "color(srgb 0.85 0.18 0.13)".)
+const hexOf = c => {
+  const m = /^color\(srgb ([\d.e-]+) ([\d.e-]+) ([\d.e-]+)/.exec(String(c || ''));
+  return m ? '#' + m.slice(1).map(x => Math.round(Math.max(0, Math.min(1, +x)) * 255).toString(16).padStart(2, '0')).join('') : String(c || '').toLowerCase().slice(0, 7);
+};
 const nearHex = (a, b) => {
   if (!/^#[0-9a-f]{6}$/i.test(a) || !/^#[0-9a-f]{6}$/i.test(b)) return false;
   const x = hexRgb(a), y = hexRgb(b);
   return Math.abs(x[0] - y[0]) + Math.abs(x[1] - y[1]) + Math.abs(x[2] - y[2]) < 12;
 };
 const swOf = kind => recentColours(kind).slice(0, 3);
-function hlNameTag(g, hex) {
-  let t = g.querySelector('.ll-hl-name');
-  const n = hlNameHex(hex);
-  if (!n) { if (t) t.remove(); return; }
-  if (!t) { t = document.createElement('span'); t.className = 'll-hl-name'; g.append(t); }
-  t.textContent = n;
-}
 // (Pointed at, a colour's name beside them; its own again after.)
 // (A label under the colour, over the page: the bar keeps its width.)
 function hlSwTip(sw) {
@@ -4948,52 +5406,106 @@ function hlNameHover(g, hex, sw) {
 document.addEventListener('pointerdown', () => hlSwTip(null), true);
 document.addEventListener('keydown', () => { if ($('#hlSwTip') && !$('#hlSwTip').hidden) hlSwTip(null); }, true);
 document.addEventListener('scroll', () => { if ($('#hlSwTip') && !$('#hlSwTip').hidden) hlSwTip(null); }, true);
+// A mark's toolbar shows the one colour it has, as a button: pressed, all of
+// them in the toolbar's place (and a drawing's thicknesses, or a text box's
+// sizes), and back once one's chosen; or held, slid to one and let go, as on
+// the markup toolbar. Style, or Colour where that's all it changes (or the
+// name you gave a highlight's colour).
 function colourList(tb) {
   if (tb.querySelector('.ll-sws')) return;
   const pickers = [...tb.querySelectorAll('input.basicColorPicker, .colorPicker')];
   const div = tb.closest('.annotationEditorLayer > [id]'), ed = div && V.ui && V.ui.getEditor(div.id);
   if (!pickers.length || !ed) return;
-  const text = div.classList.contains('freeTextEditor'), line = lineKindOfEd(ed), hl = div.classList.contains('highlightEditor') && !line;
-  const first = pickers[0], now = String((first.matches('input') ? first.value : ed.color) || '').toLowerCase().slice(0, 7);
-  const kind = hl ? 'hl' : 'pen', every = recentColours(kind), list = every.slice(0, 3);
-  // (Its own colour, if not one of the three.)
-  const own = every.find(([, c]) => nearHex(c, now));
-  if (own && !list.includes(own)) list.push(own);
-  else if (!own && /^#[0-9a-f]{6}$/.test(now)) list.push(['This colour', now]);
+  const text = div.classList.contains('freeTextEditor'), ink = isInk(ed), line = lineKindOfEd(ed), hl = div.classList.contains('highlightEditor') && !line;
+  const first = pickers[0], now = hexOf(first.matches('input') ? first.value : ed.color);
+  const kind = hl ? 'hl' : 'pen', list = (hl ? HL_COLORS : PEN_COLORS).slice(), P = V.lib.AnnotationEditorParamsType;
+  // (Its own colour, if not one of them.)
+  if (!list.some(([, c]) => nearHex(c, now)) && /^#[0-9a-f]{6}$/.test(now)) list.push(['This colour', now]);
+  const sizes = ink ? PEN_SIZES : text ? TEXT_SIZES : [], sizeP = ink ? P.INK_THICKNESS : P.FREETEXT_SIZE;
   const g = document.createElement('span');
   g.className = 'll-sws';
   g.setAttribute('role', 'group');
-  g.setAttribute('aria-label', 'Colour');
+  g.setAttribute('aria-label', sizes.length ? 'Style' : 'Colour');
   const sw = ([name, c]) => { const ours = hl && HL_COLORS.some(([n]) => n === name), l = ours ? hlLabel(name) : name; return `<button type="button" data-color="${c}" ${ours ? '' : `title="${esc(name)}" `}aria-label="${esc(l)}" aria-pressed="${nearHex(c, now)}" style="--sw:${c}"></button>`; };
-  const rest = every.filter(e => !list.includes(e));
-  g.innerHTML = list.map(sw).join('') + (rest.length ? `<button type="button" class="ll-sw-more" title="More colours" aria-label="More colours" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h.01M12 12h.01M18 12h.01"/></svg></button>` : '');
-  first.before(g);
-  // (A highlight's colour named: its name beside the colours; another's
-  // while it's pointed at.)
+  const NAMES = ink ? ['Fine', 'Medium', 'Thick'] : ['Small', 'Medium', 'Large'];
+  g.innerHTML = list.map(sw).join('') + sizes.map((z, i) => `<button type="button" class="ll-size${i ? '' : ' first'}" data-size="${z}" title="${NAMES[i]}" aria-label="${NAMES[i]}" aria-pressed="false">${ink ? `<i style="height:${1 + z * 1.5}px"></i>` : `<b style="font-size:${12 + i * 4}px">A</b>`}</button>`).join('');
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = 'll-style has-icon';
+  b.setAttribute('aria-expanded', 'false');
+  const say = c => {
+    const n = (hl && hlNameHex(c)) || (sizes.length ? 'Style' : 'Colour');
+    b.style.setProperty('--sw', c);
+    b.querySelector('span').textContent = n;
+    b.title = sizes.length ? (ink ? 'Colour and thickness' : 'Colour and size') : 'Colour';
+    b.setAttribute('aria-label', b.title);
+  };
+  b.innerHTML = '<i class="ll-dot"></i><span></span>';
+  say(now);
+  (tb.querySelector('.buttons') || first.parentElement).prepend(b, g);
   g.dataset.now = now;
+  const ring = () => {
+    const at = sizes.length ? +((ed.propertiesToUpdate.find(x => x[0] === sizeP) || [])[1]) : 0;
+    g.querySelectorAll('[data-size]').forEach(x => x.setAttribute('aria-pressed', String(Math.abs(x.dataset.size - at) < 0.3)));
+  };
+  const open = on => {
+    if (on) ring();
+    tb.classList.toggle('ll-picking', on);
+    b.setAttribute('aria-expanded', String(on));
+    refitBar(tb);
+  };
   if (hl) {
-    hlNameTag(g, now);
     g.addEventListener('pointerover', ev => { if (ev.pointerType === 'touch') return; const o = ev.target.closest('[data-color]'); hlNameHover(g, o ? o.dataset.color : null, o); });
     g.addEventListener('pointerleave', () => hlNameHover(g, null));
     g.addEventListener('click', () => hlSwTip(null));
   }
-  // ... : the rest of the colours, in its place.
-  const more = g.querySelector('.ll-sw-more');
-  if (more) more.addEventListener('click', ev => {
+  let heldAt = 0;
+  b.addEventListener('click', ev => {
     ev.stopPropagation();
-    more.insertAdjacentHTML('beforebegin', rest.map(sw).join(''));
-    more.remove();
-    // (Wider now: kept within the window.)
-    requestAnimationFrame(() => fitMarkBar(tb));
+    if (Date.now() - heldAt < 700) return;
+    open(true);
+    // (From the keyboard: on to the colours.)
+    if (!ev.detail) { const o = g.querySelector('[aria-pressed="true"]') || g.firstElementChild; o.focus(); }
+  });
+  b.addEventListener('pointerdown', ev => {
+    if (ev.button > 0) return;
+    let held = false, slid = false, over = null;
+    const t = setTimeout(() => { held = true; heldAt = Date.now(); open(true); }, 320);
+    const mv = e => {
+      if (e.pointerId !== ev.pointerId || !held) return;
+      e.preventDefault();
+      slid = slid || Math.hypot(e.clientX - ev.clientX, e.clientY - ev.clientY) > 8;
+      const el = document.elementFromPoint(e.clientX, e.clientY), o = slid && el && el.closest('.ll-sws button');
+      const n = o && g.contains(o) ? o : null;
+      if (n === over) return;
+      if (over) over.classList.remove('over');
+      over = n;
+      if (over) over.classList.add('over');
+      if (hl) hlSwTip(over);
+    };
+    const up = e => {
+      if (e.pointerId !== ev.pointerId) return;
+      clearTimeout(t);
+      ['pointermove', 'pointerup', 'pointercancel'].forEach((n, i) => window.removeEventListener(n, i ? up : mv, true));
+      if (!held) return;
+      heldAt = Date.now();
+      if (hl) hlSwTip(null);
+      if (over) { over.classList.remove('over'); if (e.type === 'pointerup') choose(over); }
+    };
+    ['pointermove', 'pointerup', 'pointercancel'].forEach((n, i) => window.addEventListener(n, i ? up : mv, true));
   });
   pickers.forEach(x => { x.hidden = true; x.style.display = 'none'; });
-  g.addEventListener('click', ev => {
-    ev.stopPropagation();
-    const o = ev.target.closest('[data-color]');
-    if (!o) return;
-    const c = o.dataset.color, P = V.lib.AnnotationEditorParamsType;
+  const choose = o => {
+    open(false);
+    if (o.dataset.size) {
+      ed.updateParams(sizeP, +o.dataset.size);
+      if (ink) showBar(ed); else refitBar(tb);
+      markDrawing();
+      return;
+    }
+    const c = o.dataset.color;
     g.dataset.now = c;
-    if (hl) hlNameTag(g, c);
+    say(c);
     if (line) {
       // PDF.js gives a highlight a new colour at the usual highlight
       // opacity, which would make an underline a highlight: for this
@@ -5016,6 +5528,35 @@ function colourList(tb) {
     g.querySelectorAll('[data-color]').forEach(x => x.setAttribute('aria-pressed', String(x === o)));
     useColour(kind, c);
     markDrawing();
+  };
+  g.addEventListener('click', ev => {
+    ev.stopPropagation();
+    const o = ev.target.closest('button');
+    if (!o) return;
+    choose(o);
+    if (!ev.detail) b.focus();
+  });
+}
+// (Wider or narrower now: in the middle again, and within the window.)
+function refitBar(tb) {
+  if (tb.llTap) { tb.llTap.nx = 0; tb.style.translate = tb.llTap.x != null ? '-50% 0' : ''; }
+  requestAnimationFrame(() => fitMarkBar(tb));
+}
+// Escape with the colours showing: back to the toolbar.
+document.addEventListener('keydown', ev => {
+  const tb = ev.key === 'Escape' && document.querySelector('#vPages .bar-on > .ll-picking');
+  if (!tb) return;
+  ev.stopPropagation(); ev.preventDefault();
+  tb.classList.remove('ll-picking');
+  const b = tb.querySelector('.ll-style');
+  if (b) { b.setAttribute('aria-expanded', 'false'); b.focus(); }
+  refitBar(tb);
+}, true);
+// The colour ringed on it, looked at again.
+function barColours() {
+  document.querySelectorAll('#vPages .selectedEditor > .editToolbar').forEach(tb => {
+    const g = tb.querySelector('.ll-sws');
+    if (g) { g.remove(); tb.querySelector('.ll-style').remove(); tb.classList.remove('ll-picking'); colourList(tb); }
   });
 }
 function iconEditToolbar(root) {
@@ -5026,8 +5567,7 @@ function iconEditToolbar(root) {
   for (const [cls, [name, svg]] of Object.entries(EDIT_ICONS)) {
     root.querySelectorAll('.editToolbar button.' + cls + ':not(.has-icon)').forEach(b => {
       b.classList.add('has-icon');
-      // (Labelled, as on the Quote bar; Delete just its icon.)
-      b.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true">' + svg + '</svg>' + (cls === 'comment' ? '<span>' + name + '</span>' : '');
+      b.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true">' + svg + '</svg><span>' + name + '</span>';
       if (!b.getAttribute('aria-label')) b.setAttribute('aria-label', name);
       if (!b.title) b.title = name;
     });
@@ -5036,15 +5576,15 @@ function iconEditToolbar(root) {
 // A highlight's toolbar (one over words, picked up): Quote, as the Quote
 // bar does for a selection, and Add to notes.
 const QUOTE_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 17c2.5-.4 4-2.2 4-5V7H5v5h3"/><path d="M14 17c2.5-.4 4-2.2 4-5V7h-4v5h3"/></svg>';
+const REPORT_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 4.5H6.5a1 1 0 0 0-1 1V20a1 1 0 0 0 1 1h11a1 1 0 0 0 1-1V5.5a1 1 0 0 0-1-1h-2"/><rect x="8.5" y="3" width="7" height="3" rx="1"/><path d="M9 11h6M9 14.5h6M9 18h3"/></svg>';
 const NOTE_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14v11l-5 5H5z"/><path d="M14 20v-5h5"/><path d="M8.5 9h7M8.5 12.5h4"/></svg>';
 function markQuoteButtons(tb) {
   const div = tb.parentElement;
-  if (div && div.classList.contains('inkEditor')) { inkMoveButton(tb, div); inkNoteButton(tb, div); return; }
+  if (div && div.classList.contains('inkEditor')) { inkNoteButton(tb, div); return; }
   if (!div || tb.querySelector('.ll-mq') || !div.classList.contains('highlightEditor') || div.classList.contains('free')) return;
   const row = tb.querySelector('.buttons') || tb;
   const del = row.querySelector('button.delete, .deleteButton');
-  // (Quote first, as on the Quote bar; then the colours; then Add to
-  // notes before Comment and Delete.)
+  // (Its colour, then Quote; then Add to notes before Comment and Delete.)
   const make = (cls, label, svg, word, before) => {
     const b = document.createElement('button');
     b.type = 'button';
@@ -5060,37 +5600,363 @@ function markQuoteButtons(tb) {
   // not after waiting for the page's text.)
   const words = { w: null };
   markWords(div.id).then(w => { words.w = w; }, () => {});
-  make('ll-mq-quote', 'Quote: copy the words as a quotation, with the citation', QUOTE_SVG, 'Quote', row.firstElementChild).addEventListener('click', ev => { ev.stopPropagation(); markQuote(div.id, 'copy', words.w); });
-  if (gs && V.entry && notesEntry()) make('ll-mq-note', toNotesWord() + ', as a quotation with its page', NOTE_SVG, toNotesWord()).addEventListener('click', ev => { ev.stopPropagation(); markQuote(div.id, 'notes', words.w); });
-  if (gs && V.entry && notesEntry() && rpShown()) make('ll-mq-mine', 'Add to your own notes on this draft, not the report', NOTE_SVG, 'To my notes').addEventListener('click', ev => { ev.stopPropagation(); markQuote(div.id, 'mine', words.w); });
-  // (A draft's highlight quoted in its report: to that point.)
+  make('ll-mq-quote', 'Quote: copy the words as a quotation, with the citation', QUOTE_SVG, 'Quote', row.querySelector('.ll-sws + *') || row.firstElementChild).addEventListener('click', ev => { ev.stopPropagation(); markQuote(div.id, 'copy', words.w); });
+  if (gs && V.entry && notesEntry()) make('ll-mq-note', toNotesWord() + ', as a quotation with its page', rpShown() ? REPORT_SVG : NOTE_SVG, rpShown() ? 'Report' : 'Notes').addEventListener('click', ev => { ev.stopPropagation(); markQuote(div.id, 'notes', words.w); });
+  if (gs && V.entry && notesEntry() && rpShown()) make('ll-mq-mine', 'Add to your own notes on this draft, not the report', NOTE_SVG, 'My notes').addEventListener('click', ev => { ev.stopPropagation(); markQuote(div.id, 'mine', words.w); });
+  // (A draft's highlight quoted in its report: to that point, in place of
+  // adding it again.)
   if (V.entry && V.entry.review) markWords(div.id).then(w => {
     if (!w || !tb.isConnected || tb.querySelector('.ll-mq-rp') || !rpPointFor(w.text)) return;
-    make('ll-mq-rp', 'In the report: the point quoting this', RP_SVG, 'In report').addEventListener('click', ev => { ev.stopPropagation(); rpShowPoint(w.text); });
+    const add = rpShown() && row.querySelector('.ll-mq-note'), next = add && add.nextElementSibling;
+    if (add) add.remove();
+    make('ll-mq-rp', 'In the report: go to the point quoting this', RP_SVG, 'In report', next).addEventListener('click', ev => { ev.stopPropagation(); rpShowPoint(w.text); });
   }, () => {});
 }
 // A drawing's toolbar: Add to notes, as a picture of it with its page
 // (see inkFigs).
-// Move, on a drawing's toolbar: its box, to move it or change its size
-// (as holding it, or tapping it twice, does).
-function inkMoveButton(tb, div) {
-  if (tb.querySelector('.ll-mq-move')) return;
-  const row = tb.querySelector('.buttons') || tb;
-  const at = row.querySelector('.ll-mq-note') || row.querySelector('button.comment') || row.querySelector('button.delete, .deleteButton');
-  const b = document.createElement('button');
-  b.type = 'button';
-  b.className = 'll-mq ll-mq-move has-icon';
-  b.title = 'Move it or change its size';
-  b.setAttribute('aria-label', b.title);
-  b.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3"/></svg><span>Move</span>';
-  row.insertBefore(b, at && at.parentElement === row ? at : null);
-  b.addEventListener('click', ev => {
-    ev.stopPropagation();
-    const ed = V.ui && V.ui.getEditor(div.id);
-    if (!ed || ed.deleted) return;
-    if (!isPicked(ed)) V.ui.setSelected(ed);
-    showBar(ed, true);
+// Turning a drawing: with its box, a knob above it (at its side, at the top
+// of the page: its toolbar's below) to drag round, or the arrow keys on it. It settles on the
+// quarter and eighth turns as it passes them. Seen turning by CSS; let go,
+// the drawing is made again from its points, turned about its middle
+// (moved if it would leave the page), as one step for Undo.
+// Its box, handles and knob stay turned with it (its own axes, not the
+// page's), here and in the saved PDF: PDF.js's box is always upright, so
+// drawings have one of ours (.ll-obox).
+const TURN = { busy: false, any: false, file: null };
+const deg180 = d => { const n = ((d % 360) + 540) % 360 - 180; return Math.abs(n) < 0.05 ? 0 : n; };
+function turnOf(ed) {
+  if (ed._llTurn == null && ed.annotationElementId && TURN.file && TURN.file.doc === V.doc) ed._llTurn = TURN.file.map.get(ed.annotationElementId);
+  return ed._llTurn || 0;
+}
+// A drawing's box along its own axes, in the page's units: its middle, half
+// its width and height (its line's thickness with them).
+function inkFrame(ed) {
+  const data = ed.serialize(true), p = data && data.paths;
+  if (!p || !p.points || !p.points.length) return null;
+  const a = turnOf(ed) * Math.PI / 180, c = Math.cos(a), s = Math.sin(a);
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  const at = (x, y) => { const u = x * c - y * s, v = x * s + y * c; x0 = Math.min(x0, u); x1 = Math.max(x1, u); y0 = Math.min(y0, v); y1 = Math.max(y1, v); };
+  Array.from(p.points).forEach(l => { for (let i = 0; i + 1 < l.length; i += 2) at(l[i], l[i + 1]); });
+  // (Its curves can go a little past its points.)
+  Array.from(p.lines || []).forEach(l => {
+    for (let i = 6; i + 5 < l.length; i += 6) {
+      const q = Array.from(l.slice(i - 2, i + 6));
+      if (!q.every(isFinite)) continue;
+      for (const t of [0.25, 0.5, 0.75]) { const k = 1 - t, A = k * k * k, B = 3 * k * k * t, C = 3 * k * t * t, D = t * t * t; at(A * q[0] + B * q[2] + C * q[4] + D * q[6], A * q[1] + B * q[3] + C * q[5] + D * q[7]); }
+    }
   });
+  if (!isFinite(x0)) return null;
+  const u = (x0 + x1) / 2, v = (y0 + y1) / 2, m = (data.thickness || 1) / 2;
+  return { x: u * c + v * s, y: -u * s + v * c, w: (x1 - x0) / 2 + m, h: (y1 - y0) / 2 + m };
+}
+const OBOX_H = [[-1, -1, 'nwse'], [1, -1, 'nesw'], [1, 1, 'nwse'], [-1, 1, 'nesw']];
+// The corners of a box of ours, to size it by.
+function corners(o) {
+  OBOX_H.forEach(([hx, hy, cur]) => { const h = document.createElement('span'); h.className = 'll-oh ' + (hy < 0 ? 't' : 'b') + (hx < 0 ? 'l' : 'r'); h.style.cursor = cur + '-resize'; h.llAt = [hx, hy]; o.append(h); });
+}
+// The box shown: placed within PDF.js's, by its sizes, so it
+// moves and zooms with it. (The layer they're in is turned as the pages
+// are, so within it the page is always upright.)
+function inkFrameShow(div) {
+  const ed = V.ui && V.ui.getEditor(div.id), th = ed ? turnOf(ed) : 0;
+  let o = div.querySelector(':scope > .ll-obox');
+  const pv = ed && V.viewer.getPageView(ed.pageIndex), view = pv && pv.pdfPage && pv.pdfPage.view, layer = div.parentElement;
+  const f = view && layer && layer.offsetWidth ? inkFrame(ed) : null;
+  if (!f) { if (o) o.remove(); div.llFrame = null; return null; }
+  if (!o) {
+    o = document.createElement('div');
+    o.className = 'll-obox';
+    corners(o);
+    div.append(o);
+  }
+  const k = layer.offsetWidth / (view[2] - view[0]), W = div.clientWidth, H = div.clientHeight;
+  // (One made while its page was turned has a quarter turn of its own, about
+  // its corner: rho.)
+  const lx = (f.x - view[0]) * k, ly = (view[3] - f.y) * k, rho = +div.dataset.editorRotation || 0, a = -rho * Math.PI / 180, vx = lx - div.offsetLeft, vy = ly - div.offsetTop;
+  const cx = vx * Math.cos(a) - vy * Math.sin(a) - div.clientLeft, cy = vx * Math.sin(a) + vy * Math.cos(a) - div.clientTop, w = f.w * k + 4, h = f.h * k + 4;
+  Object.assign(o.style, { left: (cx - w) / W * 100 + '%', top: (cy - h) / H * 100 + '%', width: 2 * w / W * 100 + '%', height: 2 * h / H * 100 + '%', rotate: th - rho + 'deg' });
+  div.llFrame = { f, th, rho, cx, cy, w, h, W, H, k, lx, ly, lw: layer.offsetWidth, lh: layer.offsetHeight };
+  return div.llFrame;
+}
+// A place in the drawing's box, as shares of its width and height, for it
+// and for its line's own picture, which is laid out as the page is seen.
+function inkOrigins(ed, u, v) {
+  const r = ((V.viewer.getPageView(ed.pageIndex).viewport.rotation + (+ed.div.dataset.editorRotation || 0)) % 360 + 360) % 360;
+  const p = (x, y) => x * 100 + '% ' + y * 100 + '%';
+  // (Third: how far to move the drawing back, as its quarter turn, if it has
+  // one, goes about this place too, not its corner.)
+  const a = (+ed.div.dataset.editorRotation || 0) * Math.PI / 180, c = Math.cos(a), s = Math.sin(a), x = u * ed.div.offsetWidth, y = v * ed.div.offsetHeight;
+  return [p(u, v), r === 90 ? p(1 - v, u) : r === 180 ? p(1 - u, 1 - v) : r === 270 ? p(v, 1 - u) : p(u, v), a ? x * c - y * s - x + 'px ' + (x * s + y * c - y) + 'px' : ''];
+}
+// How far a drawing's box, handles and knob reach on screen, up and down.
+const isInkDiv = div => div.classList.contains('inkEditor');
+function boxReach(div) {
+  const r = div.getBoundingClientRect(), seen = [...div.querySelectorAll(':scope > .ll-obox, :scope > .ll-turn')].map(x => x.getBoundingClientRect()).filter(q => q.width);
+  if (!isInkDiv(div)) return [r.top - 8, r.bottom + 8];
+  return seen.length ? [Math.min(r.top, ...seen.map(q => q.top)), Math.max(r.bottom, ...seen.map(q => q.bottom))] : [r.top - 40, r.bottom];
+}
+function inkTurnKnob(div) {
+  let k = div.querySelector(':scope > .ll-turn');
+  if (!k) {
+    k = document.createElement('button');
+    k.type = 'button';
+    k.className = 'll-turn';
+    k.title = 'Turn it (drag, or the arrow keys; + and \u2212 change its size)';
+    k.setAttribute('aria-label', 'Turn the drawing: arrow keys, 5 degrees each; plus and minus change its size');
+    k.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12a7 7 0 1 1-2.2-5.1"/><path d="M17.5 3v4.2h-4.2"/></svg><span class="ll-turn-deg" aria-hidden="true"></span>';
+    div.append(k);
+    inkTurnBy(k, div);
+  }
+  const F = inkFrameShow(div);
+  Object.assign(k.style, { left: '', top: '', margin: '', rotate: '', transform: '' });
+  k.querySelector('.ll-turn-deg').style.rotate = '';
+  k.classList.remove('right', 'left');
+  if (F) {
+    // (On its own top side, wherever that points; on another if that's off
+    // the page.)
+    const place = q => {
+      const a = (F.th + q) * Math.PI / 180, i = a - F.rho * Math.PI / 180, e = q % 180 ? F.w : F.h;
+      return { q, x: F.cx + Math.sin(i) * e, y: F.cy - Math.cos(i) * e, kx: F.lx + Math.sin(a) * (e + 40), ky: F.ly - Math.cos(a) * (e + 40) };
+    };
+    const all = [0, 90, 270, 180].map(place), s = all.find(z => z.kx > 4 && z.kx < F.lw - 4 && z.ky > 4 && z.ky < F.lh - 4) || all[0];
+    Object.assign(k.style, { left: s.x / F.W * 100 + '%', top: s.y / F.H * 100 + '%', margin: '-13px 0 0 -13px', rotate: F.th - F.rho + s.q + 'deg', transform: 'translateY(-27px)' });
+    k.llSide = s.q;
+    return;
+  }
+  k.llSide = 0;
+  const pg = div.closest('.page'), r = div.getBoundingClientRect(), p = pg && pg.getBoundingClientRect(), high = !!p && r.top - p.top < 46;
+  k.classList.toggle('right', high && p.right - r.right >= 46);
+  k.classList.toggle('left', high && p.right - r.right < 46);
+}
+// (Taken on its way down to the drawing: PDF.js stops a finger's first
+// touch there, in case a second makes it a pinch.)
+$('#vScroll').addEventListener('pointerdown', ev => {
+  const k = ev.target.closest && ev.target.closest('.ll-turn');
+  if (k && k.llDown) k.llDown(ev);
+  const h = ev.target.closest && ev.target.closest('.ll-oh');
+  if (h) (h.closest('.freeTextEditor') ? textSizeDown : inkSizeDown)(h, ev);
+}, true);
+// (About its middle: PDF.js has them turn about their corners.)
+const inkSpin = (el, d, o, back) => { el.style.transformOrigin = d ? o || '50% 50%' : ''; el.style.rotate = d ? d + 'deg' : ''; el.style.translate = d && back || ''; };
+function inkTurnBy(k, div) {
+  let at = null, deg = 0, keys = 0;
+  const svg = () => { const pg = div.closest('.page'); return pg && drawnSvg(pg, div.getBoundingClientRect()); };
+  let art = null;
+  // (From how it was drawn, however often it's turned.)
+  const was = () => { const ed = V.ui && V.ui.getEditor(div.id); return ed ? turnOf(ed) : 0; };
+  const show = d => {
+    deg = d;
+    const ed = V.ui && V.ui.getEditor(div.id), F = div.llFrame, o = ed ? inkOrigins(ed, F ? F.cx / F.W : 0.5, F ? F.cy / F.H : 0.5) : [];
+    [div, art].forEach((x, i) => { if (x) inkSpin(x, d, o[i], i ? '' : o[2]); });
+    const n = Math.round(deg180(was() + d)), lab = k.querySelector('.ll-turn-deg');
+    lab.textContent = n + '\u00b0';
+    lab.style.rotate = -(was() + (k.llSide || 0) + d + (ed ? V.viewer.getPageView(ed.pageIndex).viewport.rotation + (F ? 0 : +div.dataset.editorRotation || 0) : 0)) + 'deg';
+  };
+  const done = async () => {
+    const d = deg;
+    k.classList.remove('on');
+    if (d) await inkTurn(div, d);
+    // (Not turned after all: as it was.)
+    if (div.isConnected) show(0);
+    if (art) inkSpin(art, 0);
+    art = null;
+  };
+  // (Its keys and presses its own: PDF.js would move the drawing.)
+  k.llDown = ev => {
+    ev.stopPropagation(); ev.preventDefault();
+    if (ev.button > 0 || TURN.busy) return;
+    clearTimeout(keys); keys = 0;
+    // (Its toolbar, once turned: below its box, not where the knob was.)
+    TAP.t = 0;
+    if (!art) art = svg();
+    const r = (div.llFrame ? div.querySelector(':scope > .ll-obox') : div).getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+    at = { id: ev.pointerId, cx, cy, a: Math.atan2(ev.clientY - cy, ev.clientX - cx), from: deg };
+    try { k.setPointerCapture(ev.pointerId); } catch (err) { /* fine without */ }
+    k.classList.add('on');
+    show(deg);
+  };
+  k.addEventListener('pointermove', ev => {
+    if (!at || ev.pointerId !== at.id) return;
+    ev.stopPropagation(); ev.preventDefault();
+    let d = at.from + (Math.atan2(ev.clientY - at.cy, ev.clientX - at.cx) - at.a) * 180 / Math.PI;
+    d = ((d % 360) + 540) % 360 - 180;
+    // (The eighths of its own turning, not of this one.)
+    const w = was(), near = Math.round((w + d) / 45) * 45 - w;
+    show(Math.abs(d - near) < 4 ? near : Math.round(d * 2) / 2);
+  });
+  const up = ev => {
+    if (!at || ev.pointerId !== at.id) return;
+    ev.stopPropagation();
+    at = null;
+    if (ev.type === 'pointercancel') show(0);
+    done();
+  };
+  k.addEventListener('pointerup', up);
+  k.addEventListener('pointercancel', up);
+  k.addEventListener('click', ev => { ev.stopPropagation(); ev.preventDefault(); });
+  k.addEventListener('keydown', ev => {
+    const grow = { '+': 1.1, '=': 1.1, '-': 1 / 1.1 }[ev.key], F = grow && !deg && !ev.metaKey && !ev.ctrlKey && div.llFrame;
+    if (F && !TURN.busy) {
+      ev.stopPropagation(); ev.preventDefault();
+      const ed = V.ui.getEditor(div.id), f = ed && inkFrame(ed);
+      if (f) inkMake(div, (x, y) => [f.x + (x - f.x) * grow, f.y + (y - f.y) * grow], turnOf(ed), () => {}).then(m => { const n = m && m.div.querySelector('.ll-turn'); if (n) n.focus({ preventScroll: true }); });
+      return;
+    }
+    const step = { ArrowLeft: -5, ArrowDown: -5, ArrowRight: 5, ArrowUp: 5 }[ev.key];
+    if (!step || TURN.busy) return;
+    ev.stopPropagation(); ev.preventDefault();
+    if (!art) art = svg();
+    k.classList.add('on');
+    show(deg + (ev.shiftKey ? step * 3 : step));
+    // (Once the keys stop.)
+    clearTimeout(keys);
+    keys = setTimeout(() => { keys = 0; done(); }, 600);
+  });
+}
+// A drawing's size: a corner of its box dragged, the one across from
+// it staying put, its shape kept. Seen by CSS until
+// it's let go, then made again.
+function inkSizeDown(h, ev) {
+  ev.stopPropagation(); ev.preventDefault();
+  // (Its place now: it may have been moved since its box was shown.)
+  const div = h.closest('.annotationEditorLayer > [id]'), ed = div && V.ui && V.ui.getEditor(div.id), F = isInk(ed) && inkFrameShow(div);
+  if (!ed || !F || ev.button > 0 || TURN.busy) return;
+  const [hx, hy] = h.llAt, pg = div.closest('.page');
+  // The corner that stays: in its box (shares of it), and on the page.
+  const ax = -hx * F.w, ay = -hy * F.h, by0 = g => { const a = g * Math.PI / 180, c = Math.cos(a), s = Math.sin(a); return [ax * c - ay * s, ax * s + ay * c]; };
+  const [qx, qy] = by0(F.th), [ix, iy] = by0(F.th - F.rho), pdf = [F.f.x + qx / F.k, F.f.y - qy / F.k];
+  // (No smaller than can be held; no bigger than the page.)
+  const r = div.getBoundingClientRect(), p = pg.getBoundingClientRect(), lo = Math.min(1, 14 / Math.max(1, 2 * Math.max(F.w, F.h))), hi = Math.max(1, Math.min(p.width / r.width, p.height / r.height));
+  sizeDrag(h, ev, div, inkOrigins(ed, (F.cx + ix) / F.W, (F.cy + iy) / F.H), drawnSvg(pg, r), lo, hi,
+    (by, back) => inkMake(div, (x, y) => [pdf[0] + (x - pdf[0]) * by, pdf[1] + (y - pdf[1]) * by], turnOf(ed), back));
+}
+const midOf = x => { const r = x.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; };
+const farCorner = h => [...h.parentElement.querySelectorAll('.ll-oh')].find(x => x.llAt[0] === -h.llAt[0] && x.llAt[1] === -h.llAt[1]);
+// A corner (h) dragged: the mark, and its line's picture (art), grown from
+// the corner across (o: see inkOrigins), between lo and hi times its size;
+// done(by, back) once it's let go.
+function sizeDrag(h, ev, div, o, art, lo, hi, done) {
+  const A = midOf(farCorner(h)), P = midOf(h), v = [P[0] - A[0], P[1] - A[1]], len = v[0] * v[0] + v[1] * v[1] || 1, dx = P[0] - ev.clientX, dy = P[1] - ev.clientY;
+  let k = 1;
+  const see = () => [div, art].forEach((x, i) => { if (x) { x.style.transformOrigin = k === 1 ? '' : o[i]; x.style.scale = k === 1 ? '' : k; if (!i) x.style.translate = k === 1 ? '' : o[2]; } });
+  try { h.setPointerCapture(ev.pointerId); } catch (err) { /* fine without */ }
+  div.classList.add('ll-sizing');
+  const move = e => {
+    if (e.pointerId !== ev.pointerId) return;
+    e.stopPropagation(); e.preventDefault();
+    k = Math.max(lo, Math.min(hi, ((e.clientX + dx - A[0]) * v[0] + (e.clientY + dy - A[1]) * v[1]) / len));
+    div.style.setProperty('--grow', 1 / k);
+    see();
+  };
+  const end = async e => {
+    if (e.pointerId !== ev.pointerId) return;
+    e.stopPropagation();
+    ['pointermove', 'pointerup', 'pointercancel'].forEach((n, i) => h.removeEventListener(n, i ? end : move));
+    const by = e.type === 'pointercancel' ? 1 : k;
+    const back = () => { k = 1; see(); div.classList.remove('ll-sizing'); div.style.removeProperty('--grow'); };
+    TAP.t = 0;
+    if (Math.abs(by - 1) > 0.005) await done(by, back);
+    if (div.classList.contains('ll-sizing')) back();
+  };
+  h.addEventListener('pointermove', move);
+  h.addEventListener('pointerup', end);
+  h.addEventListener('pointercancel', end);
+}
+// A text box's corner: the size of its text, the corner across staying put.
+function textSizeDown(h, ev) {
+  ev.stopPropagation(); ev.preventDefault();
+  const div = h.closest('.freeTextEditor'), ed = div && V.ui && V.ui.getEditor(div.id);
+  if (!ed || ev.button > 0) return;
+  const P = V.lib.AnnotationEditorParamsType, size = +((ed.propertiesToUpdate.find(x => x[0] === P.FREETEXT_SIZE) || [])[1]) || 14;
+  const r = div.getBoundingClientRect(), p = div.closest('.page').getBoundingClientRect(), pad = 4;
+  const at = (n, len) => (n > 0 ? -pad / len : 1 + pad / len), o = inkOrigins(ed, at(h.llAt[0], div.offsetWidth), at(h.llAt[1], div.offsetHeight));
+  sizeDrag(h, ev, div, o, null, Math.min(1, 6 / size), Math.max(1, Math.min(96 / size, p.width / r.width, p.height / r.height)), (by, back) => {
+    back();
+    textSize(ed, Math.round(size * by * 2) / 2, farCorner(h));
+  });
+}
+function textSize(ed, size, far) {
+  // (PDF.js's change of size and the move that keeps the corner put: one
+  // step for Undo.)
+  let c = null;
+  const was = midOf(far), from = [ed.x, ed.y];
+  ed.addCommands = x => { c = x; };
+  try { ed.updateParams(V.lib.AnnotationEditorParamsType.FREETEXT_SIZE, size); } finally { delete ed.addCommands; }
+  if (!c) return;
+  c.cmd();
+  const now = midOf(far);
+  ed.translate(was[0] - now[0], was[1] - now[1]);
+  const to = [ed.x, ed.y], put = at => { [ed.x, ed.y] = at; ed.fixAndSetPosition(); };
+  ed.addCommands({ cmd: () => { c.cmd(); put(to); }, undo: () => { c.undo(); put(from); }, post: c.post, mustExec: false });
+  markDrawing();
+  showBar(ed);
+}
+// The drawing turned d degrees clockwise as seen, about the middle of its
+// box.
+async function inkTurn(div, d) {
+  const ed = V.ui && V.ui.getEditor(div.id), f = isInk(ed) ? inkFrame(ed) : null;
+  if (!f) return null;
+  // (Clockwise on the screen is clockwise on the paper, whichever way up
+  // the page is; the PDF's y goes up, so the angle's sign turns over.)
+  const a = -d * Math.PI / 180, c = Math.cos(a), s = Math.sin(a);
+  return inkMake(div, (x, y) => [f.x + (x - f.x) * c - (y - f.y) * s, f.y + (x - f.x) * s + (y - f.y) * c], deg180(turnOf(ed) + d), art => { inkSpin(div, 0); if (art) inkSpin(art, 0); });
+}
+// A drawing made again with its points moved (each by put), turned th in
+// all, and the old one put away: one step for Undo. (plain: takes off how it
+// was shown meanwhile, as it's kept for Undo.)
+async function inkMake(div, put, th0, plain) {
+  const ed = V.ui && V.ui.getEditor(div.id);
+  if (!isInk(ed) || !ed.parent || TURN.busy) return null;
+  TURN.busy = true;
+  try {
+    const layer = ed.parent, data = ed.serialize(true);
+    if (!data || !data.paths || !data.paths.points || !data.paths.points.length) return null;
+    const box = ls => {
+      let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+      ls.forEach(l => { for (let i = 0; i + 1 < l.length; i += 2) { x0 = Math.min(x0, l[i]); x1 = Math.max(x1, l[i]); y0 = Math.min(y0, l[i + 1]); y1 = Math.max(y1, l[i + 1]); } });
+      return [x0, y0, x1, y1];
+    };
+    const lists = Array.from(data.paths.points, l => Array.from(l));
+    const to = lists.map(l => { const o = []; for (let i = 0; i + 1 < l.length; i += 2) o.push(...put(l[i], l[i + 1])); return o; });
+    const th = data.thickness || 1, m = th / 2;
+    let q = box(to);
+    const pv = V.viewer.getPageView(ed.pageIndex), page = pv && pv.pdfPage && pv.pdfPage.view;
+    if (page) {
+      const slip = (lo, hi, a0, a1) => (hi - lo > a1 - a0 ? 0 : lo < a0 ? a0 - lo : hi > a1 ? a1 - hi : 0);
+      const dx = slip(q[0] - m, q[2] + m, page[0], page[2]), dy = slip(q[1] - m, q[3] + m, page[1], page[3]);
+      if (dx || dy) { to.forEach(l => { for (let i = 0; i + 1 < l.length; i += 2) { l[i] += dx; l[i + 1] += dy; } }); q = box(to); }
+    }
+    const made = await layer.deserialize({
+      annotationType: data.annotationType, color: data.color, opacity: data.opacity, thickness: data.thickness,
+      paths: { points: to.map(l => Float32Array.from(l)) }, boxes: null, pageIndex: data.pageIndex,
+      rect: [q[0] - m, q[1] - m, q[2] + m, q[3] + m], rotation: data.rotation,
+    });
+    if (!made || ed.deleted || !ed.div || !ed.div.isConnected) return null;
+    if (ed._llP) made._llP = ed._llP.slice();
+    if (ed._llShape) made._llShape = true;
+    if (ed._llTurn == null) ed._llTurn = turnOf(ed);
+    made._llTurn = th0;
+    TURN.any = true;
+    const note = commentText(ed);
+    // (Its line put straight again too, for Undo: it's kept.)
+    const art = drawnSvg(div.closest('.page'), div.getBoundingClientRect());
+    plain(art);
+    showBar(null);
+    ed.remove();
+    putMark(layer, made);
+    if (note) { try { made.comment = note; } catch (err) { /* kept on the first for Undo */ } }
+    V.ui.addCommands({
+      cmd: () => { ed.remove(); putMark(layer, made, true); },
+      undo: () => { made.remove(); putMark(layer, ed, true); },
+      mustExec: false,
+    });
+    markDrawing();
+    refreshPins(ed.pageIndex + 1);
+    // (Still picked up, to turn or move it more.)
+    V.ui.setSelected(made);
+    showBar(made);
+    return made;
+  } finally { TURN.busy = false; }
 }
 function inkNoteButton(tb, div) {
   if (tb.querySelector('.ll-mq-note') || !gs || !V.entry || !notesEntry()) return;
@@ -5099,9 +5965,11 @@ function inkNoteButton(tb, div) {
   const b = document.createElement('button');
   b.type = 'button';
   b.className = 'll-mq ll-mq-note has-icon';
-  b.title = toNotesWord() + ', as a picture with its page';
+  // (Your notes only, a draft's too, never its report: a picture wouldn't
+  // last in a report copied as text.)
+  b.title = (rpShown() ? 'Add to my notes' : 'Add to notes') + ', as a picture with its page';
   b.setAttribute('aria-label', b.title);
-  b.innerHTML = NOTE_SVG + '<span>' + toNotesWord() + '</span>';
+  b.innerHTML = NOTE_SVG + '<span>' + (rpShown() ? 'My notes' : 'Notes') + '</span>';
   row.insertBefore(b, at && at.parentElement === row ? at : null);
   b.addEventListener('click', ev => { ev.stopPropagation(); inkToNotes(div.id); });
 }
@@ -5170,17 +6038,19 @@ async function markWords(id) {
     qp = a && a.quadPoints;
   }
   if (!qp) return null;
-  const items = (await page.getTextContent()).items;
-  const text = quoteText(textInQuads(items, qp));
+  // (As a passage selected is read, from the page as shown; if it isn't
+  // drawn, from the PDF's text.)
+  const letters = await markLetters(n, qp).catch(() => null);
+  const text = letters ? letters.map(x => x.c).join('') : quoteText(textInQuads(await textItems(page), qp));
   if (!text) return null;
-  return { text, page: (await printedPage(n)).page };
+  return { text, letters, page: (await printedPage(n)).page };
 }
 async function markQuote(id, how, ready) {
   const w = ready || await markWords(id);
   if (!w) { toast('Couldn\u2019t read the words under this highlight.', 3000); return; }
   if (how === 'copy') {
-    const { block, text } = quoteWith(w.text, w.page);
-    copy(text, block ? 'Copied the block quotation, with its citation' : 'Copied the quotation, with its citation');
+    const { cite, block, text } = quoteWith(w.text, w.page);
+    copy(text, block ? 'Copied the block quotation, with its citation' : 'Copied the quotation, with its citation', quoteHTML(w.letters, block, cite));
   } else rnAddPassage(w.text, w.page, '', how === 'mine');
   // Put down, as a tap off it does (back to reading, if it was picked up
   // while reading).
@@ -5216,6 +6086,7 @@ function toolbarAtTap() {
   const r = div.getBoundingClientRect();
   if (TAP.x < r.left - 30 || TAP.x > r.right + 30 || TAP.y < r.top - 30 || TAP.y > r.bottom + 30) return;
   tb.dataset.tap = String(TAP.t);
+  if (barUnder(tb, div)) return;
   // Centred on the tap, a little below it (in the mark's own units, since
   // it moves and zooms with the mark); then, once it has its size, kept on
   // screen (fitMarkBar).
@@ -5227,6 +6098,54 @@ function toolbarAtTap() {
   tb.llTap = { x: TAP.x, y: TAP.y, nx: 0 };
   requestAnimationFrame(() => fitMarkBar(tb));
 }
+// A drawing's, or a text box's: under the whole of it, clear of its handles
+// (above it if there's no room), not over its lower part.
+function barUnder(tb, div) {
+  const boxed = div.matches('.ll-boxed, .freeTextEditor'), r = div.getBoundingClientRect();
+  if (!boxed) return false;
+  const k = r.width / (div.offsetWidth || r.width) || 1, x = Date.now() - TAP.t > 2500 ? r.left + r.width / 2 : Math.max(r.left, Math.min(TAP.x, r.right)), gap = 16;
+  tb.style.insetInlineEnd = 'auto';
+  tb.style.translate = '-50% 0';
+  tb.style.left = (x - r.left) / k + 'px';
+  tb.style.top = (Math.max(r.bottom + gap, boxReach(div)[1] + 8) - r.top) / k + 'px';
+  tb.llTap = { x, y: null, nx: 0, under: gap };
+  requestAnimationFrame(() => fitMarkBar(tb));
+  return true;
+}
+// While a picked mark is dragged or sized, its toolbar's away (at the page's
+// edge it pushed the page over), and then placed by where it was let go.
+(() => {
+  let d = null;
+  window.addEventListener('pointerdown', ev => {
+    d = null;
+    const div = ev.target.closest && ev.target.closest('#vPages .annotationEditorLayer > .selectedEditor');
+    if (!div || ev.target.closest('.editToolbar, .ll-turn, [contenteditable="true"]')) return;
+    d = { id: ev.pointerId, x: ev.clientX, y: ev.clientY, on: false };
+  }, true);
+  window.addEventListener('pointermove', ev => {
+    if (!d || ev.pointerId !== d.id || d.on || Math.hypot(ev.clientX - d.x, ev.clientY - d.y) < 6) return;
+    d.on = true;
+    $('#viewer').classList.add('bar-away');
+  }, true);
+  const up = ev => {
+    if (!d || ev.pointerId !== d.id) return;
+    const was = d;
+    d = null;
+    if (!was.on) return;
+    // (Once PDF.js has put the mark down where it goes.)
+    setTimeout(() => {
+      $('#viewer').classList.remove('bar-away');
+      const div = document.querySelector('#vPages .annotationEditorLayer > .selectedEditor'), r = div && div.getBoundingClientRect();
+      if (!r) return;
+      // (Its knob where there's room for it here.)
+      if (div.matches('.ll-boxed') && !document.querySelector('#vPages .ll-boxed.selectedEditor ~ .ll-boxed.selectedEditor')) inkTurnKnob(div);
+      Object.assign(TAP, { x: Math.max(r.left, Math.min(ev.clientX, r.right)), y: Math.max(r.top, Math.min(ev.clientY, r.bottom)), t: Date.now() });
+      toolbarAtTap();
+    }, 0);
+  };
+  window.addEventListener('pointerup', up, true);
+  window.addEventListener('pointercancel', up, true);
+})();
 // A mark's toolbar kept within the window, whenever it shows: PDF.js makes
 // it (on the press, say) while it's still hidden, with no size to measure,
 // and it shows a moment later. Moved sideways by its translate, so it works
@@ -5246,7 +6165,7 @@ function fitMarkBar(tb) {
   if (v.classList.contains('side-open')) keep(Math.max(lo, $('#vSide').getBoundingClientRect().right + 8), hi);
   if (v.classList.contains('fside-open')) keep(lo, Math.min(hi, $('#vFSide').getBoundingClientRect().left - 8));
   const pal = $('#vPalette'), p = pal.getBoundingClientRect();
-  if (!pal.hidden && pal.dataset.dock && p.top < b.bottom && p.bottom > b.top) {
+  if (!pal.hidden && /left|right/.test(pal.dataset.dock || '') && p.top < b.bottom && p.bottom > b.top) {
     if (pal.dataset.dock === 'left') keep(Math.max(lo, p.right + 8), hi); else keep(lo, Math.min(hi, p.left - 8));
   }
   const dx = b.left < lo || b.width > hi - lo ? lo - b.left : b.right > hi ? hi - b.right : 0;
@@ -5254,9 +6173,17 @@ function fitMarkBar(tb) {
     at.nx += dx / k;
     tb.style.translate = 'calc(' + (at.x != null ? '-50%' : '0px') + ' + ' + at.nx + 'px) 0';
   }
-  if (at.y == null) return;
+  if (at.y == null && !at.under) return;
   const peek = $('#vPeek'), pr = peek && !peek.hidden ? peek.getBoundingClientRect() : null;
   const floor = Math.min(window.innerHeight, pr && pr.height ? pr.top : Infinity) - 8;
+  if (at.under) {
+    // (Above it, clear of the knob that turns it; or, no room there either,
+    // as low as it can be.)
+    const roof = $('#viewer').classList.contains('bars-hidden') ? 8 : topH() + 8, boxed = at.under > 10, reach = boxed ? boxReach(div) : [r.top, r.bottom];
+    const up = reach[0] - 10 - b.height, low = Math.max(r.bottom + at.under, boxed ? reach[1] + 8 : 0);
+    if (low + b.height > floor) tb.style.top = ((up >= roof ? up : floor - b.height) - r.top) / k + 'px';
+    return;
+  }
   if (b.bottom > floor && at.y - 16 - b.height > 8) tb.style.top = (at.y - 16 - b.height - r.top) / k + 'px';
 }
 const TB_SIZE = new ResizeObserver(list => {
@@ -5303,7 +6230,18 @@ async function pickUpMark(hit, x, y, back, bar) {
   for (let i = 0; i < 20; i++) {
     if (V.tool !== 'select') return;
     const ed = V.ui && ((hit.id && [...V.ui.getEditors(idx)].find(e => e.annotationElementId === hit.id && !e.deleted)) || markAt(x, y));
-    if (ed) { V.ui.setSelected(ed); if (!back || bar) showBar(ed); return; }
+    if (ed) {
+      V.ui.setSelected(ed);
+      if (!back || bar) showBar(ed);
+      // (Put down by PDF.js as it finished switching: picked up again,
+      // unless you've since put it down or picked up another.)
+      switched.then(() => setTimeout(() => {
+        if (V.tool !== 'select' || !V.ui || isPicked(ed) || V.ui.firstSelectedEditor || !ed.div || !ed.div.isConnected) return;
+        V.ui.setSelected(ed);
+        if (!back || bar) showBar(ed);
+      }, 0));
+      return;
+    }
     await new Promise(r => setTimeout(r, 100));
   }
   if (V.tool === 'select' && V.fromRead) setTool(V.fromRead === true ? 'read' : V.fromRead);
@@ -5526,7 +6464,8 @@ $('#vPages').addEventListener('pointerdown', ev => { if (ev.target.closest('.not
   };
   const schedule = () => { if (!frame) frame = requestAnimationFrame(draw); };
   const active = () => V.tool === 'highlight' && MARK.hlMode === 'text';
-  // Making a highlight longer: press on it with the Pencil and drag over
+  // Making a highlight longer: press on it (with the Pencil, a mouse, or a
+  // finger where there's no Pencil) and drag over
   // more words; it grows to take them in, keeping its colour and comment.
   // Other text highlights it reaches (or comes up next to) are merged into
   // it, their comments too. A tap still selects it. One step for Undo.
@@ -5594,7 +6533,7 @@ $('#vPages').addEventListener('pointerdown', ev => { if (ev.target.closest('.not
   const replaceWith = async (page, r, old, color, opacity) => {
     const idx = +page.dataset.pageNumber - 1, layer = V.ui.getLayer(idx);
     const boxes = layer ? toPdfBoxes(page, bars(r)) : [];
-    if (!boxes.length) return;
+    if (!boxes.length) return null;
     const quads = [];
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
     for (const b of boxes) {
@@ -5605,10 +6544,17 @@ $('#vPages').addEventListener('pointerdown', ev => { if (ev.target.closest('.not
       annotationType: V.lib.AnnotationEditorType.HIGHLIGHT, color: hexRgb(color || '#FFFF98'), opacity: opacity || 1,
       quadPoints: Float32Array.from(quads), boxes: null, pageIndex: idx, rect: [x0, y0, x1, y1], rotation: 0,
     });
-    if (!piece) return;
+    if (!piece) return null;
     const note = old.map(commentText).filter(Boolean).join('\n\n');
     old.forEach(o => o.remove());
     putMark(layer, piece);
+    // (Smaller ones under it, of other colours, on top for a press too, as
+    // they are to see: see hlGroup.)
+    const over = piece.div && piece.div.getBoundingClientRect();
+    if (over) for (const o of V.ui.getEditors(idx)) {
+      const b = o !== piece && o.div && o.div.isConnected && o.div.classList.contains('highlightEditor') ? o.div.getBoundingClientRect() : null;
+      if (b && b.width * b.height < over.width * over.height && b.right > over.left && b.left < over.right && b.bottom > over.top && b.top < over.bottom) o.div.style.zIndex = String((+piece.div.style.zIndex || 0) + 1);
+    }
     if (note) { try { piece.comment = note; } catch (err) { /* keeps the old ones on Undo */ } }
     V.ui.addCommands({
       cmd: () => { old.forEach(o => o.remove()); putMark(layer, piece, true); },
@@ -5619,6 +6565,7 @@ $('#vPages').addEventListener('pointerdown', ev => { if (ev.target.closest('.not
     refreshPins(idx + 1);
     // Shown, not selected (as with a new highlight).
     setTimeout(() => { if (V.ui) V.ui.unselectAll(); }, 0);
+    return piece;
   };
   const extend = (x, r) => replaceWith(x.page, r, [x.ed, ...touching(x.page, r, x.ed, x.ed.color)], x.ed.color, x.ends.opacity);
   // A new highlight over or next to others of its colour joins them.
@@ -5637,7 +6584,10 @@ $('#vPages').addEventListener('pointerdown', ev => { if (ev.target.closest('.not
   };
   // A new highlight over a range, one per page it crosses (Linden makes
   // it, rather than leaving a selection for PDF.js to highlight).
-  const makeNew = r => {
+  const makeNew = (r, colour) => {
+    const all = [];
+    TEXT_SKIP = textSkip(r);
+    try {
     for (const page of document.querySelectorAll('#vPages .page')) {
       if (!r.intersectsNode(page)) continue;
       const tl = page.querySelector('.textLayer');
@@ -5647,32 +6597,42 @@ $('#vPages').addEventListener('pointerdown', ev => { if (ev.target.closest('.not
         if (r.comparePoint(tl, 0) === 0) sub.setStart(tl, 0);
         if (r.comparePoint(tl, tl.childNodes.length) === 0) sub.setEnd(tl, tl.childNodes.length);
       } catch (err) { continue; }
-      if (!sub.collapsed && sub.toString().trim()) replaceWith(page, sub, [], MARK.hlColor, 1).catch(err => console.warn(err));
+      if (!sub.collapsed && sub.toString().trim()) all.push(replaceWith(page, sub, [], colour || MARK.hlColor, 1).catch(err => { console.warn(err); return null; }));
     }
+    } finally { TEXT_SKIP = null; }
+    return all;
   };
+  // (For a passage selected while reading: the first page's mark.)
+  hlAcross = async (r, colour) => (await Promise.all(makeNew(r, colour))).find(Boolean) || null;
   sc.addEventListener('pointerdown', ev => {
     ext = null;
-    if (V.tool !== 'highlight' || ev.pointerType !== 'pen' || !V.ui) return;
+    if (V.tool !== 'highlight' || !V.ui) return;
+    if (ev.pointerType !== 'pen' && (!active() || ev.button || (ev.pointerType === 'touch' && V.pencil))) return;
     // (Only with the highlighter set to the highlight's colour.)
     const pressed = ev.target.closest && ev.target.closest('.annotationEditorLayer > .highlightEditor');
     const pe = pressed && V.ui.getEditor(pressed.id);
-    if (pe && !sameColour(pe.color, MARK.hlColor)) return;
+    if (pe && (!sameColour(pe.color, MARK.hlColor) || lineKindOfEd(pe))) return;
     // (Not the highlight's toolbar, such as its colours, which PDF.js puts
     // inside the highlight: a tap there changes the colour.)
     if (ev.target.closest && ev.target.closest('.editToolbar, button')) return;
     const div = ev.target.closest && ev.target.closest('.annotationEditorLayer > .highlightEditor');
     if (!div || div.classList.contains('free')) return;
     const ed = V.ui.getEditor(div.id);
-    if (ed) ext = { ed, div, page: div.closest('.page'), x: ev.clientX, y: ev.clientY, ends: null };
+    if (ed) ext = { ed, div, page: div.closest('.page'), x: ev.clientX, y: ev.clientY, id: ev.pointerId, ends: null };
   }, true);
+  // (The browser would start selecting the words, in its own blue.)
+  document.addEventListener('selectstart', ev => { if (ext) ev.preventDefault(); }, true);
   sc.addEventListener('pointermove', ev => {
-    if (!ext || ev.pointerType !== 'pen') return;
+    if (!ext || ev.pointerId !== ext.id) return;
+    // (Two fingers move the page; a finger held still selects.)
+    if (PAN.used || LP.took) { ext = null; range = null; return; }
     ev.stopPropagation();
     if (!ext.ends) {
       if (Math.hypot(ev.clientX - ext.x, ev.clientY - ext.y) < 6) return;
       ext.ends = hlEnds(ext.div, ext.page);
       if (!ext.ends) { ext = null; return; }
       V.ui.unselectAll();
+      getSelection().removeAllRanges();
       dragging = true;
       $('#viewer').classList.add('hl-drag');
     }
@@ -5684,14 +6644,16 @@ $('#vPages').addEventListener('pointerdown', ev => { if (ev.target.closest('.not
       r.setEnd(e.last.node, e.last.offset);
       const c = r.comparePoint(f.node, f.offset);
       if (c < 0) r.setStart(f.node, f.offset); else if (c > 0) r.setEnd(f.node, f.offset);
+      // (Back within it: nothing to add.)
+      range = c ? r : null;
     } catch (err) { return; }
-    range = r;
     schedule();
   }, true);
+  window.addEventListener('pointercancel', () => { ext = null; }, true);
   window.addEventListener('pointerup', ev => {
     const x = ext;
     ext = null;
-    if (!x || !x.ends || !range) return;
+    if (!x || !x.ends || !range || PAN.used || LP.took) return;
     ev.stopPropagation();
     extend(x, snapWords(range)).catch(err => console.warn(err));
   }, true);
@@ -5706,7 +6668,7 @@ $('#vPages').addEventListener('pointerdown', ev => { if (ev.target.closest('.not
     const onHl = ev.target.closest && ev.target.closest('.annotationEditorLayer > .highlightEditor:not(.free)');
     if (onHl) {
       const ed = V.ui && V.ui.getEditor(onHl.id);
-      if (!ed || sameColour(ed.color, MARK.hlColor) || ev.target.closest('.editToolbar')) return;
+      if (!ed || (sameColour(ed.color, MARK.hlColor) && !lineKindOfEd(ed)) || ev.target.closest('.editToolbar')) return;
       ev.stopPropagation();
     } else if (!ev.target.closest('.textLayer')) return;
     dragging = true;
@@ -5728,11 +6690,11 @@ $('#vPages').addEventListener('pointerdown', ev => { if (ev.target.closest('.not
     path.minX = Math.min(path.minX, ev.clientX); path.maxX = Math.max(path.maxX, ev.clientX);
     if ((ev.pointerType !== 'pen' && ev.pointerType !== 'touch') || !path.pen || LP.took) return;
     // The Pencil's selection: from where it first touched words to where
-    // it is now, on the same page. (Over a gap between words the browser
-    // can report a spot far off; those are skipped.)
+    // it is now, on that page or the next. (Over a gap between words the
+    // browser can report a spot far off; those are skipped.)
     if (!anchor) { anchor = textAt(ev.clientX, ev.clientY, path.page); return; }
-    const focus = textAt(ev.clientX, ev.clientY, pageOfNode(anchor.node));
-    if (!focus) return;
+    const focus = textAt(ev.clientX, ev.clientY), on = focus && pageOfNode(focus.node).getBoundingClientRect();
+    if (!focus || ev.clientY < on.top || ev.clientY > on.bottom) return;
     range = rangeTo(focus);
     schedule();
   }, true);
@@ -5766,7 +6728,11 @@ $('#vPages').addEventListener('pointerdown', ev => { if (ev.target.closest('.not
       }
       if (made) {
         sel.removeAllRanges();
-        if (!mergeNew(made)) makeNew(made);
+        // (Over a page break, its pages' lines may still be being read.)
+        const over = pagesOver(made), clip = TEXT_CLIP;
+        if (over && !over.every(p => EDGES.doc === V.doc && EDGES.has(+p.dataset.pageNumber))) {
+          edgesReady(over).then(() => { TEXT_CLIP = clip; try { makeNew(made); } finally { TEXT_CLIP = null; } });
+        } else if (!mergeNew(made)) makeNew(made);
       } else if (dragging && active()) sel.removeAllRanges();
     } finally { TEXT_CLIP = null; }
     path = null;
@@ -5784,12 +6750,13 @@ $('#vPages').addEventListener('pointerdown', ev => { if (ev.target.closest('.not
   window.addEventListener('pointercancel', up, true);
 })();
 // A finger with a tool on (and no Pencil) marks; it doesn't start the
-// phone's own text selection.
-let lastPointer = '';
-window.addEventListener('pointerdown', ev => { lastPointer = ev.pointerType; }, true);
+// phone's own text selection. (But in a text box, or a comment beside the
+// page, it does: to copy or paste there.)
+let lastPointer = '', penAt = 0;
+window.addEventListener('pointerdown', ev => { lastPointer = ev.pointerType; if (ev.pointerType === 'pen') penAt = Date.now(); }, true);
 document.addEventListener('selectstart', ev => {
   const el = ev.target && (ev.target.nodeType === 3 ? ev.target.parentNode : ev.target);
-  if (lastPointer === 'touch' && !V.pencil && V.tool !== 'read' && !$('#viewer').hidden && el && el.closest && el.closest('#vScroll')) ev.preventDefault();
+  if (lastPointer === 'touch' && !V.pencil && V.tool !== 'read' && !$('#viewer').hidden && el && el.closest && el.closest('#vScroll') && !el.closest('.cm-col, input, textarea, [contenteditable="true"]')) ev.preventDefault();
 }, true);
 // With a tool on, PDF.js turns any text selection into a highlight -- one
 // a finger's press makes on the iPad, say. Linden makes highlights itself
@@ -5844,6 +6811,9 @@ async function quoteFonts(n) {
 // The selection as letters, each with its style (0 plain, 1 italic, 2
 // bold, 3 both), line ends as "\n"; then tidied as quoteText tidies.
 async function quoteLetters(range) {
+  const over = pagesOver(range);
+  if (over) await edgesReady(over);
+  const skip = over && textSkip(range);
   const pages = new Map(), spansOf = page => {
     if (!pages.has(page)) pages.set(page, [...page.querySelectorAll('.textLayer span')].filter(x => !x.classList.contains('markedContent') && !x.querySelector('span')));
     return pages.get(page);
@@ -5851,12 +6821,15 @@ async function quoteLetters(range) {
   const root = range.commonAncestorContainer.nodeType === 1 ? range.commonAncestorContainer : range.commonAncestorContainer.parentNode;
   const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
   const out = [];
+  let was = null;
   for (let node = walk.currentNode; node; node = walk.nextNode()) {
     if (!range.intersectsNode(node)) continue;
     if (node.nodeType === 1) { if (node.tagName === 'BR') out.push({ c: '\n', s: 0 }); continue; }
     const span = node.parentElement && node.parentElement.closest('.textLayer span');
     const page = span && span.closest('.page');
-    if (!page || !page.closest('#vPages')) continue;
+    if (!page || !page.closest('#vPages') || (skip && skip.has(span))) continue;
+    if (was && was !== page) out.push({ c: '\n', s: 0 });
+    was = page;
     const from = node === range.startContainer ? range.startOffset : 0, to = node === range.endContainer ? range.endOffset : node.length;
     const fonts = await quoteFonts(+page.dataset.pageNumber), k = spansOf(page).indexOf(span), f = fonts && k >= 0 ? fonts[k] : null;
     const st = f ? (f.i ? 1 : 0) + (f.b ? 2 : 0) : 0;
@@ -5864,12 +6837,48 @@ async function quoteLetters(range) {
   }
   // (The text of the pages, to tell a hyphenated word from a broken one.)
   const pageText = norm([...pages.keys()].map(pg => (pg.querySelector('.textLayer') || {}).innerText || '').join('\n'));
+  return tidyLetters(out, pageText);
+}
+// The letters under a highlight, from its page as shown (null if it isn't
+// drawn), each with its style, tidied just as a passage selected is.
+async function markLetters(n, qp) {
+  const page = document.querySelector('#vPages .page[data-page-number="' + n + '"]'), pv = V.viewer && V.viewer.getPageView(n - 1);
+  const cw = page && page.querySelector('.canvasWrapper'), spans = page ? layerSpans(page) : [];
+  if (!pv || !cw || !spans.length) return null;
+  const fonts = await quoteFonts(n), o = cw.getBoundingClientRect(), boxes = [];
+  if (!o.width || !page.isConnected) return null;
+  for (let i = 0; i + 7 < qp.length; i += 8) {
+    const ps = [0, 2, 4, 6].map(k => pv.viewport.convertToViewportPoint(qp[i + k], qp[i + k + 1])), xs = ps.map(p => p[0] + o.left), ys = ps.map(p => p[1] + o.top);
+    boxes.push([Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]);
+  }
+  const all = [], rng = document.createRange();
+  let last = null;
+  spans.forEach((span, k) => {
+    const sr = span.getBoundingClientRect(), cy = sr.top + sr.height / 2, node = span.firstChild;
+    const on = boxes.filter(b => cy >= b[1] && cy <= b[3] && sr.right > b[0] && sr.left < b[2]);
+    if (!on.length || !node || node.nodeType !== 3) return;
+    const f = fonts && fonts[k], s = f ? (f.i ? 1 : 0) + (f.b ? 2 : 0) : 0;
+    // (On another line, or apart on this one: a space between.)
+    if (last && (Math.abs(last.cy - cy) > sr.height * 0.6 || sr.left < last.right - sr.height)) all.push({ c: '\n', s: 0, in: true });
+    else if (last && sr.left - last.right > sr.height * 0.2) all.push({ c: ' ', s: 0, in: true });
+    for (let i = 0; i < node.length; i++) {
+      rng.setStart(node, i); rng.setEnd(node, i + 1);
+      const b = rng.getBoundingClientRect(), x = b.left + b.width / 2;
+      all.push({ c: node.data[i], s, in: on.some(q => x >= q[0] && x <= q[2]) });
+    }
+    last = { cy, right: sr.right };
+  });
+  const L = tidyLetters(snapEnds(all).filter(x => x.in), norm((page.querySelector('.textLayer') || {}).innerText || ''));
+  return L.length ? L : null;
+}
+function tidyLetters(out, pageText) {
   // The tidying: soft hyphens out, ligatures spelled out, a word broken at
   // a line's end joined, spaces and line ends as single spaces, quotation
   // marks inside made single.
   let L = [];
-  out.forEach(x => {
-    if (x.c === '\u00ad') return;
+  out.forEach((x, i) => {
+    // (One at a line's end is a word broken there.)
+    if (x.c === '\u00ad') { if (/^\s*$/.test((out[i + 1] || {}).c || '') && out.slice(i + 1, i + 3).some(y => y.c === '\n')) L.push({ c: '-', s: x.s }); return; }
     const lig = LIGATURES[x.c];
     if (lig) [...lig].forEach(c => L.push({ c, s: x.s })); else L.push(x);
   });
@@ -5900,8 +6909,12 @@ async function quoteLetters(range) {
     if (/\s/.test(x.c)) { if (L.length && L[L.length - 1].c !== ' ') L.push({ c: ' ', s: L[L.length - 1].s }); return; }
     L.push(x);
   });
-  while (L.length && L[0].c === ' ') L.shift();
-  while (L.length && L[L.length - 1].c === ' ') L.pop();
+  // (No space before a comma or full stop; nothing left over at the start
+  // from the sentence before.)
+  L = L.filter((x, i) => !(x.c === ' ' && i && L[i + 1] && /[,.]/.test(L[i + 1].c) && /[\p{L}\p{N})\]\u2019\u201d]/u.test(L[i - 1].c) && !(L[i + 2] && /[.\d]/.test(L[i + 2].c))));
+  while (L.length > 1 && (/[\s,;:)\]]/.test(L[0].c) || (L[0].c === '.' && L[1].c === ' '))) L.shift();
+  while (L.length && /[\s(\[]/.test(L[L.length - 1].c)) L.pop();
+  L.plain = L.map(x => x.c).join('');
   let open = false;
   L.forEach(x => { if (x.c === '\u201c') x.c = '\u2018'; else if (x.c === '\u201d') x.c = '\u2019'; else if (x.c === '"') x.c = (open = !open) ? '\u2018' : '\u2019'; });
   return L;
@@ -6057,12 +7070,202 @@ const CMT_ICON = '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d=
 async function quoteComment() {
   const s = QUOTE.sel;
   if (!s || !gs) return;
+  const at = s.range.getBoundingClientRect();
   hideQuote();
+  keysSoon(at.left, at.bottom);
   const ed = await markRange(s.range);
   if (!ed) { toast('It couldn\u2019t be highlighted just now.', 2500); return; }
   COMMENT_MARKS.add(ed);
   openComment(ed, true);
 }
+/* ---- a passage over a page break: what's between its pages left out */
+// The lines of a page that aren't its text: at its top and foot, a running
+// head, page number, or notice of copyright or downloading ('edge'), and
+// its footnotes ('note'). Known by coming again on the pages near it, by
+// their wording, or by being in a margin; or, for footnotes, by smaller type at the foot with a
+// note's number or sign. In doubt, a line is taken as text: one too many
+// is seen, one missing may not be. {edge, note}: the places of their runs
+// among the page's, as the text layer has them.
+const EDGE_NOTICE = /\u00a9|\(c\)\s*(?:19|20)\d\d|copyright|all rights reserved|downloaded (?:from|by|on)|content downloaded|https?:\/\/|\bdoi\b|\bissn\b|terms (?:and|of|&)|creative commons|open access article|published (?:online )?by\b|cambridge core|jstor/i;
+const EDGE_NUMBER = /^[\s\-\u2013\u2014|\[\]]*(?:p(?:age|\.)?\s*)?(?:\d{1,5}|[ivxlc]{1,7})(?:\s*(?:of|\/)\s*\d{1,5})?[\s\-\u2013\u2014|\[\]]*$/i;
+const NOTE_START = /^\s*(?:\(?\d{1,3}\)?|[*\u2020\u2021\u00a7\u00b6]+)[.\s]*[\p{Lu}\u2018\u201c'"(]/u;
+const edgeKey = t => t.toLowerCase().replace(/^[\d\s.,:;|\-\u2013\u2014]+|[\d\s.,:;|\-\u2013\u2014]+$/g, '').replace(/^[ivxlc]+\s+|\s+[ivxlc]+$/g, '').replace(/\s+/g, ' ').trim();
+async function edgeLines(doc, n) {
+  const cache = V.edgeLines || (V.edgeLines = new Map());
+  if (!cache.has(n)) cache.set(n, (async () => {
+    const page = await doc.getPage(n), [, y0, , y1] = page.view;
+    const items = (await page.getTextContent({ includeMarkedContent: true })).items.filter(it => it.str);
+    const rows = [], turned = [];
+    items.forEach((it, i) => {
+      if (!it.transform || !it.str.trim()) return;
+      const [a, b, c, d, x, y] = it.transform, size = Math.hypot(c, d);
+      if (Math.abs(b) > Math.abs(a) * 0.2 || a < 0) { turned.push(i); return; }
+      // (A note's number, small and raised, is on its note's line.)
+      let r = rows.find(q => Math.abs(q.y - y) < Math.max(q.size, size) * (Math.min(q.size, size) < Math.max(q.size, size) * 0.8 ? 0.7 : 0.45));
+      if (!r) rows.push(r = { y, size: 0, parts: [] });
+      if (size > r.size) { r.size = size; r.y = y; }
+      r.parts.push({ i, x, end: x + (it.width || 0), size, str: it.str });
+    });
+    // (Two columns: hardly a line crosses the middle.)
+    const all = rows.flatMap(r => r.parts), x0 = Math.min(...all.map(p => p.x)), x1 = Math.max(...all.map(p => p.end)), mid = (x0 + x1) / 2;
+    const n2 = p => p.str.length, sum = f => all.filter(f).reduce((k, p) => k + n2(p), 0);
+    const two = all.length > 20 && sum(p => p.x < mid - 8 && p.end > mid + 8) < sum(() => true) * 0.3 && sum(p => p.x >= mid - 8) > sum(() => true) * 0.25;
+    const finish = r => {
+      r.parts.sort((p, q) => p.x - q.x);
+      r.text = r.parts.map((p, k) => (k && p.x - r.parts[k - 1].end > r.size * 0.15 ? ' ' : '') + p.str).join('').replace(/\s+/g, ' ').trim();
+      // (Its type: that of most of its letters.)
+      const by = new Map();
+      r.parts.forEach(p => { const s = Math.round(p.size * 4) / 4; by.set(s, (by.get(s) || 0) + n2(p)); });
+      r.type = [...by].sort((p, q) => q[1] - p[1])[0][0];
+      return r;
+    };
+    rows.sort((p, q) => q.y - p.y).forEach(finish);
+    return { rows, two, mid, y0, y1, count: items.length, strs: items.map(it => it.str.normalize('NFKC')), turned: turned.length < items.length / 2 ? turned : [], finish };
+  })().catch(() => null));
+  return cache.get(n);
+}
+const EDGES = new Map();
+async function pageEdges(n) {
+  const doc = V.doc;
+  if (!doc || n < 1 || n > doc.numPages) return null;
+  if (EDGES.doc !== doc) { EDGES.clear(); EDGES.doc = doc; V.edgeLines = new Map(); }
+  if (EDGES.has(n)) return EDGES.get(n);
+  const near = [];
+  for (let k = Math.max(1, n - 4); k <= Math.min(doc.numPages, n + 4); k++) near.push(k);
+  const got = await Promise.all(near.map(k => edgeLines(doc, k)));
+  const at = k => got[near.indexOf(k)], me = at(n);
+  if (!me || !me.rows.length || V.doc !== doc) return null;
+  // (The text's type: the largest with a fair share of these pages.)
+  const by = new Map();
+  let chars = 0;
+  got.forEach(p => { if (p) p.rows.forEach(r => { by.set(r.type, (by.get(r.type) || 0) + r.text.length); chars += r.text.length; }); });
+  const body = Math.max(...[...by].filter(([, c]) => c >= chars * 0.2).map(([s]) => s), 0) || [...by].sort((p, q) => q[1] - p[1])[0][0];
+  const edge = new Set(me.turned), note = new Set(), H = me.y1 - me.y0;
+  const ends = (p, top) => (top ? p.rows.slice(0, 4) : p.rows.slice(-5));
+  const nums = t => [/^\D{0,3}(\d{1,5})\b/.exec(t), /\b(\d{1,5})\D{0,3}$/.exec(t)].filter(Boolean).map(m => +m[1]);
+  // (By its words alone, only if it's the outermost line, or set apart from
+  // the text: a reference can have a web address, a line be just a year.)
+  const steps = me.rows.slice(1).map((r, i) => me.rows[i].y - r.y).sort((p, q) => p - q), step = steps[steps.length >> 1] || 0;
+  const isEdge = (r, top) => {
+    const i = me.rows.indexOf(r), inner = me.rows[top ? i + 1 : i - 1], apart = !inner || Math.abs(inner.y - r.y) > step * 1.3;
+    const outer = top ? !i : i === me.rows.length - 1;
+    if ((outer || apart) && EDGE_NUMBER.test(r.text)) return true;
+    if (apart && EDGE_NOTICE.test(r.text)) return true;
+    const key = edgeKey(r.text), mine = nums(r.text);
+    for (const k of near) {
+      const p = k !== n && at(k);
+      if (!p) continue;
+      for (const q of ends(p, top)) {
+        if (Math.abs((q.y - p.y0) - (r.y - me.y0)) > H * 0.02) continue;
+        if (q.text === r.text && r.text.length < 90) return true;
+        if (key.length >= 4 && edgeKey(q.text) === key) return true;
+        if (apart && Math.abs(k - n) <= 2 && mine.length && r.text.length < 90 && nums(q.text).some(v => mine.includes(v - (k - n)))) return true;
+      }
+    }
+    return false;
+  };
+  const gone = new Set();
+  for (const top of [true, false]) {
+    const rows = top ? me.rows.slice(0, 5) : me.rows.slice(-7).reverse();
+    let upTo = -1;
+    for (let i = 0; i < rows.length; i++) {
+      const r = rows[i], far = top ? (me.y1 - r.y) / H : (r.y - me.y0) / H;
+      if (far > 0.16) break;
+      if (isEdge(r, top)) upTo = i;
+      // (A notice of several lines, in small type: up to its last known one.)
+      else if (r.type > body * 0.93) break;
+    }
+    rows.slice(0, upTo + 1).forEach(r => { gone.add(r); r.parts.forEach(p => edge.add(p.i)); });
+  }
+  // Small type wholly in a margin, beside the text (a journal's funding and
+  // dates, down the first page): where the text runs from and to is by most
+  // of its own letters.
+  const main = me.rows.flatMap(r => r.parts).filter(p => Math.abs(p.size - body) < body * 0.05), all = main.reduce((k, p) => k + p.str.length, 0);
+  if (all > 300) {
+    const from = q => { let k = 0; for (const p of main.slice().sort((a, b) => (q ? b.end - a.end : a.x - b.x))) { k += p.str.length; if (k > all * 0.04) return q ? p.end : p.x; } return 0; };
+    const left = from(false), right = from(true);
+    me.rows.forEach(r => r.parts.forEach(p => { if (p.size <= body * 0.93 && (p.end < left - 6 || p.x > right + 6)) edge.add(p.i); }));
+  }
+  // The footnotes, column by column: the small type at the foot.
+  for (const col of me.two ? [0, 1] : [0]) {
+    const lines = me.rows.filter(r => !gone.has(r)).map(r => {
+      const parts = r.parts.filter(p => !edge.has(p.i) && (!me.two || (p.x + p.end) / 2 < me.mid === (col === 0)));
+      return parts.length ? me.finish({ y: r.y, size: Math.max(...parts.map(p => p.size)), parts }) : null;
+    }).filter(Boolean);
+    let i = lines.length;
+    while (i > 0 && lines[i - 1].type <= body * 0.93) i--;
+    const block = lines.slice(i);
+    if (!i || !block.length) continue;
+    // (Small type without a note's number first, as a quotation set off:
+    // the notes are what's under the widest space, if there is one.)
+    let from = 0;
+    if (!NOTE_START.test(block[0].text)) {
+      const gaps = block.slice(1).map((r, k) => block[k].y - r.y), mid = gaps.slice().sort((p, q) => p - q)[gaps.length >> 1] || 0, wide = Math.max(...gaps, 0);
+      if (wide > mid * 1.35) from = gaps.indexOf(wide) + 1;
+    }
+    // (Or going on from the page before, with a note's own number further
+    // down: all of it, if set apart from the text; else from that note. A
+    // list of references in small type has no such numbers.)
+    let notes = block.slice(from);
+    const numbered = r => (r.parts.length > 1 && /^\s*(?:\d{1,3}|[*\u2020\u2021])\s*$/.test(r.parts[0].str) && r.parts[0].size < r.type * 0.85) || /^\s*\d{1,3}\.?\s+[\p{Lu}\u2018\u201c]/u.test(r.text);
+    if (!NOTE_START.test(notes[0].text)) {
+      const k = notes.findIndex(numbered), above = lines[i + from - 1].y - notes[0].y;
+      const gap = notes.slice(1).map((r, q) => notes[q].y - r.y).sort((p, q) => p - q)[(notes.length - 1) >> 1] || 0;
+      notes = k < 0 ? [] : above > gap * 1.35 ? notes : notes.slice(k);
+    }
+    notes.forEach(r => r.parts.forEach(p => note.add(p.i)));
+  }
+  // (The spaces beside them, each a run of its own in some PDFs, as either
+  // side of a title in italics.)
+  for (const set of [edge, note]) {
+    const near2 = (i, d) => { let k = i + d; while (me.strs[k] != null && !me.strs[k].trim()) k += d; return set.has(k); };
+    me.strs.map((s, i) => (!s.trim() && (near2(i, -1) || near2(i, 1)) ? i : -1)).filter(i => i >= 0).forEach(i => set.add(i));
+  }
+  const out = { edge, note, count: me.count, strs: me.strs };
+  EDGES.set(n, out);
+  return out;
+}
+const pageOfText = n => { const el = n && (n.nodeType === 3 ? n.parentElement : n); return el && el.closest ? el.closest('#vPages .page') : null; };
+const layerSpans = page => [...page.querySelectorAll('.textLayer span')].filter(x => !x.classList.contains('markedContent') && !x.querySelector('span'));
+// The pages a range runs over, if more than one; and those pages' lines
+// worked out, ready for textSkip.
+function pagesOver(r) {
+  const a = pageOfText(r.startContainer), b = pageOfText(r.endContainer);
+  if (!a || !b || a === b) return null;
+  const from = +a.dataset.pageNumber, to = +b.dataset.pageNumber;
+  return [...document.querySelectorAll('#vPages .page')].filter(p => +p.dataset.pageNumber >= from && +p.dataset.pageNumber <= to);
+}
+const edgesReady = pages => Promise.all(pages.map(p => pageEdges(+p.dataset.pageNumber).catch(() => null)));
+// The spans to leave out of a passage over a page break, or null. (One it
+// starts or ends in is meant, with its like on that page.)
+function textSkip(r) {
+  const pages = pagesOver(r);
+  if (!pages || EDGES.doc !== V.doc) return null;
+  const out = new Set(), spanAt = n => { const el = n.nodeType === 3 ? n.parentElement : n; return el.closest('.textLayer span'); };
+  for (const p of pages) {
+    const e = EDGES.get(+p.dataset.pageNumber);
+    if (!e) continue;
+    const spans = layerSpans(p);
+    if (spans.length !== e.count || spans.some((s, i) => s.textContent.normalize('NFKC') !== e.strs[i])) continue;
+    const held = [[0, r.startContainer], [pages.length - 1, r.endContainer]].filter(([k]) => pages[k] === p).map(([, c]) => spans.indexOf(spanAt(c)));
+    for (const set of [e.edge, e.note]) if (!held.some(i => set.has(i))) set.forEach(i => out.add(spans[i]));
+  }
+  return out.size ? out : null;
+}
+// (Got ready as a drag begins: the pages in view.)
+$('#vScroll').addEventListener('pointerdown', () => {
+  if (!V.doc) return;
+  const v = $('#vScroll').getBoundingClientRect();
+  setTimeout(() => edgesReady([...document.querySelectorAll('#vPages .page')].filter(p => { const b = p.getBoundingClientRect(); return b.bottom > v.top - 200 && b.top < v.bottom + 200; })), 0);
+}, true);
+// A copy (Cmd-C) of a passage over a page break: without what's between.
+document.addEventListener('copy', ev => {
+  const s = QUOTE.sel, now = s && s.letters && s.to !== s.from ? quoteSelection() : null;
+  if (!now || !ev.clipboardData || now.range.compareBoundaryPoints(s.range.START_TO_START, s.range) || now.range.compareBoundaryPoints(s.range.END_TO_END, s.range)) return;
+  ev.clipboardData.setData('text/plain', s.letters.plain);
+  ev.preventDefault();
+  ev.stopImmediatePropagation();
+}, true);
 // A passage running onto the next page (or pages): PDF.js highlights a
 // selection on its first page only, so it's highlighted a page at a time,
 // each page's part of it. (The mark returned: the first page's.)
@@ -6106,8 +7309,8 @@ window.addEventListener('pointerup', ev => {
 async function markRange(range, colour) {
   const parts = rangeByPage(range);
   if (!parts || parts.length < 2) return markRangeOn(range, colour).then(ed => { marksLiveSoon(); return ed; });
-  let first = null;
-  for (const r of parts) { const ed = await markRangeOn(r, colour); first = first || ed; }
+  await edgesReady(pagesOver(range) || []);
+  const first = await hlAcross(range, colour);
   marksLiveSoon();
   return first;
 }
@@ -6119,6 +7322,7 @@ function markRangeOn(range, colour) {
   const box = range.getClientRects()[0] || range.getBoundingClientRect();
   return new Promise(res => {
     const run = () => {
+      V.borrowed = false;
       try {
         if (colour) V.bus.dispatch('switchannotationeditorparams', { source: null, type: V.lib.AnnotationEditorParamsType.HIGHLIGHT_COLOR, value: colour });
         const sel = getSelection();
@@ -6148,7 +7352,9 @@ function markRangeOn(range, colour) {
     };
     if (V.viewer.annotationEditorMode !== T.HIGHLIGHT) {
       V.bus.on('annotationeditormodechanged', () => setTimeout(run, 0), { once: true });
-      try { V.viewer.annotationEditorMode = { mode: T.HIGHLIGHT }; } catch (err) { res(null); }
+      // (Reading, its highlighter borrowed for this one mark.)
+      V.borrowed = true;
+      try { V.viewer.annotationEditorMode = { mode: T.HIGHLIGHT }; } catch (err) { V.borrowed = false; res(null); }
     } else run();
   });
 }
@@ -6273,17 +7479,18 @@ function quoteWith(passage, pg) {
   const block = passage.split(/\s+/).length >= 40;
   return { cite, block, text: block ? passage + ' ' + cite : '\u201c' + passage.replace(/[.,;:]+$/, '') + '\u201d ' + cite };
 }
+function quoteHTML(letters, block, cite) {
+  if (!letters) return null;
+  const L = letters.slice();
+  if (!block) while (L.length && /[.,;:]/.test(L[L.length - 1].c)) L.pop();
+  return block ? '<p style="margin:0 0 0 0.5in">' + lettersHTML(L) + ' ' + esc(cite) + '</p>' : '\u201c' + lettersHTML(L) + '\u201d ' + esc(cite);
+}
 function quoteCopy() {
   const s = QUOTE.sel;
   if (!s || !V.entry) return;
   const { cite, block, text } = quoteWith(s.text, QUOTE.el.querySelector('input').value);
   // Formatted too: the passage's italics and bold (in black: see copy).
-  let html = null;
-  if (s.letters) {
-    const L = s.letters.slice();
-    if (!block) while (L.length && /[.,;:]/.test(L[L.length - 1].c)) L.pop();
-    html = block ? '<p style="margin:0 0 0 0.5in">' + lettersHTML(L) + ' ' + esc(cite) + '</p>' : '\u201c' + lettersHTML(L) + '\u201d ' + esc(cite);
-  }
+  const html = quoteHTML(s.letters, block, cite);
   QUOTE.copied = s.text;
   copy(text, block ? 'Copied the block quotation, with its citation' : 'Copied the quotation, with its citation', html);
   // (The button says so for a moment; then the bar and the selection go.)
@@ -6349,20 +7556,26 @@ function putDown() {
   V.ui.unselectAll();
   if (V.tool === 'select' && V.fromRead) setTool(V.fromRead === true ? 'read' : V.fromRead);
 }
-// (A drawing with its toolbar shows no box, just its line glowing a
-// little; held, or tapped twice, it has the box, to move it or change its
-// size: boxed.)
+// (A drawing picked up has its box at once, to move, size or turn it, as a
+// text box has.)
 const INK_BAR = { div: null, t: 0 };
-function showBar(ed, boxed) {
+function showBar(ed) {
   document.querySelectorAll('#vPages .bar-on').forEach(d => d.classList.remove('bar-on'));
   document.querySelectorAll('#vPages .ll-boxed').forEach(d => d.classList.remove('ll-boxed'));
-  document.querySelectorAll('#vPages svg.ll-glow').forEach(v => v.classList.remove('ll-glow'));
+  document.querySelectorAll('#vPages .ll-picking').forEach(d => d.classList.remove('ll-picking'));
   if (!ed || !ed.div) return;
   ed.div.classList.add('bar-on');
+  paletteState();
+  const tb = ed.div.querySelector(':scope > .editToolbar');
+  // (On a draft, where it can go changes, as its report is opened or the
+  // mark is quoted in it: looked at again each time.)
+  if (tb && V.entry && V.entry.review && tb.querySelector('.ll-mq')) {
+    tb.querySelectorAll('.ll-mq').forEach(b => b.remove());
+    markQuoteButtons(tb);
+  }
   if (!isInk(ed)) return;
-  if (boxed) { ed.div.classList.add('ll-boxed'); return; }
-  const page = ed.div.closest('.page'), v = page && drawnSvg(page, ed.div.getBoundingClientRect());
-  if (v) v.classList.add('ll-glow');
+  ed.div.classList.add('ll-boxed'); inkTurnKnob(ed.div);
+  if (tb) barUnder(tb, ed.div);
   INK_BAR.div = ed.div; INK_BAR.t = Date.now();
 }
 // A second tap on a drawing just given its toolbar: a double tap.
@@ -6470,7 +7683,7 @@ function drawingAt(x, y, reach) {
     getSelection().removeAllRanges();
     V.ui.setSelected(ed);
     showBar(null);
-    if (isInk(ed)) ed.div.classList.add('ll-boxed');
+    if (isInk(ed)) { ed.div.classList.add('ll-boxed'); inkTurnKnob(ed.div); }
     g.held = ed;
     V.ui.setUpDragSession();
     g.dragging = true;
@@ -6563,9 +7776,8 @@ function drawingAt(x, y, reach) {
       g = was; follow(); g = null;
       getSelection().removeAllRanges();
       if (V.ui.endDragSession()) markDrawing();
-      // Held still and let go: a drawing keeps its box, to move or size it
-      // (put away by a tap elsewhere); moved, it's put down.
-      if (isInk(was.held) && !was.held.deleted && Math.hypot(was.cx - was.x, was.cy - was.y) <= 8) { showBar(was.held, true); return; }
+      // (It stays picked up, to put right, until a tap elsewhere.)
+      if (isInk(was.held) && !was.held.deleted) { showBar(was.held); return; }
       putDown();
       return;
     }
@@ -6573,7 +7785,7 @@ function drawingAt(x, y, reach) {
     // Tapped again (its toolbar showing): put it down.
     if (V.tool === 'pen' && was.ed && !was.drawing && ev && ev.type === 'pointerup') {
       ev.stopPropagation();
-      if (was.had && inkTwice(was.div)) { V.ui.setSelected(was.ed); showBar(was.ed, true); return; }
+      if (was.had && inkTwice(was.div)) { V.ui.setSelected(was.ed); showBar(was.ed); return; }
       if (was.had) { putDown(); return; }
       V.ui.setSelected(was.ed);
       showBar(was.ed);
@@ -6592,6 +7804,13 @@ function drawingAt(x, y, reach) {
     // (Nor a press on a drawing with its box: moving it or changing its
     // size.)
     if (ev.target.closest('.ll-boxed.selectedEditor')) { tap = null; return; }
+    // (Nor on a text box picked up: dragged, it moves; by a corner, it's
+    // sized; tapped again, it's written in.)
+    const tx = ev.target.closest('.freeTextEditor.selectedEditor');
+    if (tx && tx === had) {
+      tap = ev.target.closest('.ll-tframe, [contenteditable="true"]') ? null : { x: ev.clientX, y: ev.clientY, t: Date.now(), id: ev.pointerId, write: tx };
+      return;
+    }
     showBar(null);
     tap = { x: ev.clientX, y: ev.clientY, t: Date.now(), id: ev.pointerId, had };
   }, true);
@@ -6600,6 +7819,8 @@ function drawingAt(x, y, reach) {
     tap = null;
     if (!t || t.id !== ev.pointerId || LP.took || !V.ui || $('#viewer').hidden) return;
     if (Math.hypot(ev.clientX - t.x, ev.clientY - t.y) > 8 || Date.now() - t.t > LP.hold) return;
+    // (During the tap itself: Safari brings up the keyboard only then.)
+    if (t.write) { const ed = V.ui.getEditor(t.write.id); if (ed && !ed.deleted) ed.enterInEditMode(); return; }
     if (V.tool === 'pen' || V.tool === 'eraser' || V.tool === 'read') return;
     // (The underline, strike-through and comment tools see to their own taps.)
     if (TEXT_TOOLS.has(V.tool)) return;
@@ -6616,7 +7837,7 @@ function drawingAt(x, y, reach) {
       const ed = markAt(x, y);
       if (!ed) return;
       // The mark whose toolbar was showing, tapped again: put it down.
-      if (t.had && ed.div === t.had && inkTwice(ed.div)) { showBar(ed, true); return; }
+      if (t.had && ed.div === t.had && inkTwice(ed.div)) { showBar(ed); return; }
       if (t.had && ed.div === t.had) { putDown(); return; }
       if (!isPicked(ed)) V.ui.setSelected(ed);
       showBar(ed);
@@ -6728,6 +7949,7 @@ const ERASER_SIZES = [6, 12, 24];
       pageIndex: data.pageIndex, rect: [x0 - m, y0 - m, x1 + m, y1 + m], rotation: data.rotation,
     });
     if (piece && ed._llP) piece._llP = prsCut(lists, ed._llP, left);
+    if (piece && turnOf(ed)) piece._llTurn = turnOf(ed);
     if (piece) bringIn(layer, piece);
   };
   // Freehand highlights: their stroke cut as a pen stroke's is (from its
@@ -6832,7 +8054,8 @@ const ERASER_SIZES = [6, 12, 24];
       if (MARK.eraserMode === 'part' && div.classList.contains('inkEditor')) await eraseStroke(ed, page, x, y);
       else if (MARK.eraserMode === 'part' && div.classList.contains('highlightEditor')) await eraseHighlight(ed, div, page, x, y);
       else takeAway(ed);
-      markDrawing();
+      // (Not for passing by a mark without rubbing any of it out.)
+      if (drag.gone.size || drag.made.size) markDrawing();
     }
   };
   // Points come faster than erasing (the Pencil reports up to 240 a
@@ -6928,6 +8151,8 @@ const ERASER_SIZES = [6, 12, 24];
 // A pane on the left of the reader (over the page on a phone): page
 // thumbnails, a list of the paper's annotations, your bookmarked pages,
 // and the PDF's outline (the table of contents built into some PDFs).
+const MC_NOTE = '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14v10.5h-8L7.5 19v-3.5H5z"/></svg>';
+const MC_PROOF = '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16M9 7l3-3 3 3"/></svg>';
 const SIDE = { tab: store.get('readerTab', 'pages'), io: null, thumbs: [], queue: [], busy: false, marks: null, outline: null, token: 0 };
 const sideOpen = () => !$('#vSide').hidden;
 // (Over the page, the whole width: a narrow window, or a phone either way up.)
@@ -6947,6 +8172,36 @@ function resetSide() {
   Object.assign(OLE, { on: false, items: [], sel: -1, from: '' });
   $('#vSideBody').replaceChildren();
 }
+// A side panel (the sidebar, or search) opened or put away: it slides from
+// its edge, the page's edge with it, and the pages are fitted to what's
+// left once, when it's there. change: what opens or shuts it. (At once,
+// with Reduce motion, on a phone, and as a paper opens.)
+const PANE = { t: 0 };
+function paneSlide(el, from, open, change) {
+  const v = $('#viewer'), box = $('#vScroll');
+  const slide = V.doc && !v.hidden && !sidePhone() && el.animate && !LESS_MOTION.matches && open === el.hidden;
+  el.classList.remove('pane-out');
+  if (!slide) {
+    if (change()) refit();
+    placePalette();
+    return;
+  }
+  el.getAnimations().forEach(a => a.cancel());
+  v.classList.add('pane-anim');
+  void box.offsetWidth;
+  if (!open) el.classList.add('pane-out');
+  change();
+  const off = (from === 'left' ? '-' : '') + '100% 0';
+  const a = el.animate({ translate: open ? [off, '0 0'] : ['0 0', off] }, { duration: 220, easing: open ? 'cubic-bezier(.2, .8, .2, 1)' : 'cubic-bezier(.4, 0, .6, 1)', fill: open ? 'none' : 'forwards' });
+  a.onfinish = () => { if (!open) { el.classList.remove('pane-out'); a.cancel(); } };
+  placePalette();
+  clearTimeout(PANE.t);
+  PANE.t = setTimeout(() => {
+    PANE.t = 0;
+    v.classList.remove('pane-anim');
+    refit(); cmFit(); placePalette(); railSoon();
+  }, 240);
+}
 // (aside: shut or opened for search's sake, not kept as your choice.)
 function toggleSide(open, aside) {
   if (open == null) open = !sideOpen();
@@ -6956,14 +8211,16 @@ function toggleSide(open, aside) {
   // (No room for both, as on an iPad upright: the sidebar asked for puts
   // search away.)
   if (open && fsideOpen() && (sidePhone() || !fsideRoom(true))) { FS.hidSide = false; closePaperSearch(); }
-  $('#vSide').hidden = !open;
-  const was = $('#viewer').classList.contains('side-open');
-  $('#viewer').classList.toggle('side-open', open && !sidePhone());
+  SIDE.at = open ? performance.now() : 0;
   $('#vSideBtn').setAttribute('aria-pressed', String(open));
   if (!sidePhone() && !aside) store.set('readerSide', open);
-  // Only when the page area changed width (not for the phone's overlay).
-  if (was !== $('#viewer').classList.contains('side-open')) refit();
-  placePalette();
+  paneSlide($('#vSide'), 'left', open, () => {
+    $('#vSide').hidden = !open;
+    const was = $('#viewer').classList.contains('side-open');
+    $('#viewer').classList.toggle('side-open', open && !sidePhone());
+    // Only when the page area changed width (not for the phone's overlay).
+    return was !== $('#viewer').classList.contains('side-open');
+  });
   if (open) showSideTab(SIDE.tab);
 }
 // After the page area changes size, keep "fit" zooms fitting.
@@ -7080,12 +8337,11 @@ $('#vSideBtn').addEventListener('click', () => toggleSide());
   const sideMax = () => Math.max(160, window.innerWidth - 320 - ($('#vFSide').hidden ? 0 : $('#vFSide').offsetWidth));
   const clamp = w => Math.round(Math.max(160, Math.min(w, sideMax())));
   const set = w => { const c = clamp(w); viewer.style.setProperty('--side-w', c + 'px'); grip.setAttribute('aria-valuemax', Math.round(sideMax())); grip.setAttribute('aria-valuenow', c); grip.setAttribute('aria-valuetext', c + ' pixels wide'); return c; };
-  // (Two widths: narrow for Pages, Contents and Bookmarks; wide, to read
-  // and write in, for Notes, the Report, Citation, Annotations and
-  // Related, one width kept for them all, so going between them doesn't
-  // move the page.)
+  // (Two widths: narrow for Pages, Contents and Bookmarks; wide for the
+  // others, whose buttons then fit on one row, and narrow again on the way
+  // back. Each width is kept.)
   const wide = () => ['notes', 'report', 'info', 'marks', 'related'].includes(SIDE.tab);
-  const key = () => wide() ? 'notesSideW' : 'sideW', usual = () => wide() ? 380 : SIDE_W;
+  const key = () => wide() ? 'notesSideW' : 'sideW', usual = () => wide() ? Math.max(matchMedia('(pointer: coarse)').matches ? 350 : 300, store.get('sideW', 0)) : SIDE_W;
   const done = w => { store.set(key(), w); refit(); placePalette(); railSoon(); thumbsResized(); };
   set(store.get(key(), usual()));
   // (A tab of another width, as Pages to Notes: the edge slides there,
@@ -7095,7 +8351,8 @@ $('#vSideBtn').addEventListener('click', () => toggleSide());
   let anim = 0;
   SIDE.width = () => {
     const was = viewer.style.getPropertyValue('--side-w'), now = clamp(store.get(key(), usual())) + 'px';
-    if (was === now || !sideOpen() || sidePhone()) { set(parseFloat(now)); return; }
+    // (Just opening: straight to its width, as it slides in.)
+    if (was === now || !sideOpen() || sidePhone() || PANE.t) { set(parseFloat(now)); return; }
     const after = () => { anim = 0; viewer.classList.remove('side-anim', 'side-shrink'); refit(); placePalette(); railSoon(); };
     clearTimeout(anim);
     if (!was || matchMedia('(prefers-reduced-motion: reduce)').matches) { set(parseFloat(now)); after(); return; }
@@ -7352,12 +8609,12 @@ async function collectMarks(doc, my, quiet) {
       let text = '';
       const note = a.subtype === 'Highlight' && isNoteOpacity(a.opacity), pk = proofKindOfAnnot(a);
       if (a.quadPoints && a.quadPoints.length && !note) {
-        items = items || (await page.getTextContent()).items;
+        items = items || await textItems(page);
         text = textInQuads(items, a.quadPoints);
       }
       // (A correction: what's to be done, its line and the words around.)
       let proof = null;
-      if (pk) { items = items || (await page.getTextContent()).items; proof = proofMarkInfo(a, items, page.view ? page.view[3] - page.view[1] : 792); }
+      if (pk) { items = items || await textItems(page); proof = proofMarkInfo(a, items, page.view ? page.view[3] - page.view[1] : 792); }
       const c = a.color;
       onPage.push({
         page: n, id: a.id, y: a.rect ? a.rect[3] : null, rect: a.rect || null, quads: a.quadPoints && a.quadPoints.length ? Array.from(a.quadPoints) : null,
@@ -7444,9 +8701,9 @@ async function showMarks(again) {
   const chips = cols.size > 1 || (cmts && cmts < SIDE.marks.length) || corr.length ? `<div class="v-mark-cols" role="group" aria-label="Show some of the marks">` +
     `<button type="button" class="v-mark-col${SIDE.colour ? '' : ' on'}" data-mcol="" aria-pressed="${!SIDE.colour}">All <span>${SIDE.marks.length}</span></button>` +
     [...cols.values()].sort((a, b) => b.n - a.n).map(c => `<button type="button" class="v-mark-col${SIDE.colour === c.key ? ' on' : ''}" data-mcol="${esc(c.key)}" aria-pressed="${SIDE.colour === c.key}" title="${esc(c.name)}">` +
-      `<i style="background:${c.css}"></i>${esc(c.name)} <span>${c.n}</span></button>`).join('') +
-    (cmts && cmts < SIDE.marks.length ? `<button type="button" class="v-mark-col${SIDE.colour === 'note' ? ' on' : ''}" data-mcol="note" aria-pressed="${SIDE.colour === 'note'}" title="Only those with a comment">Comments <span>${cmts}</span></button>` : '') +
-    (corr.length ? `<button type="button" class="v-mark-col${SIDE.colour === 'proof' ? ' on' : ''}" data-mcol="proof" aria-pressed="${SIDE.colour === 'proof'}" title="The corrections, numbered as on the page">Corrections <span>${corr.length}</span></button>` : '') + `</div>` : '';
+      `<i style="background:${c.css}"></i><b>${esc(c.name)}</b> <span>${c.n}</span></button>`).join('') +
+    (cmts && cmts < SIDE.marks.length ? `<button type="button" class="v-mark-col${SIDE.colour === 'note' ? ' on' : ''}" data-mcol="note" aria-pressed="${SIDE.colour === 'note'}" title="Only those with a comment">${MC_NOTE}<b>Comments</b> <span>${cmts}</span></button>` : '') +
+    (corr.length ? `<button type="button" class="v-mark-col${SIDE.colour === 'proof' ? ' on' : ''}" data-mcol="proof" aria-pressed="${SIDE.colour === 'proof'}" title="The corrections, numbered as on the page">${MC_PROOF}<b>Corrections</b> <span>${corr.length}</span></button>` : '') + `</div>` : '';
   // (Corrections: their own list, with the journal's page numbers.)
   if (SIDE.colour === 'proof') {
     SIDE.pp = SIDE.pp || new Map();
@@ -7619,14 +8876,25 @@ $('#vSideBody').addEventListener('click', ev => {
     // (Your notes open below the paper: what's in them kept first, and
     // shown again with these added.)
     const k = V.entry.k, cm = SIDE.colour === 'note';
+    let added = '', shown = null, had = '';
     rnFlush().then(() => {
+      if (RN.ed && RN.e && RN.e.k === k) { shown = RN.ed; had = htmlToMd(shown); }
       const e = BYKEY.get(k) || rvByKey(k) || V.entry, s = marksSummary(false), was = notesOf(e).trim();
       const head = (cm ? 'Comments (' : 'Highlights and notes (') + new Date().toLocaleDateString([], { year: 'numeric', month: 'short', day: 'numeric' }) + '):\n';
+      added = head + s.text;
       const said = 'Added ' + s.n + (cm ? ' comment' + (s.n === 1 ? '' : 's') : ' highlight' + (s.n === 1 ? '' : 's') + ' and notes') + ' to the Notes';
       // (A draft's notes are kept in Reviews, never the .bib.)
       if (e.review) { const x = RV.items[e.review.id]; if (!x) return; rvSet(x, { notes: (was ? was + '\n\n' : '') + head + s.text }); toast(said, 2500); return; }
       return quickSet(e, { annote: (was ? was + '\n\n' : '') + head + s.text }, said);
-    }).then(() => { const e = BYKEY.get(k) || rvByKey(k); if (e && rnFor(e)) { RN.ed = null; rnMount(RN.host, e, RN.where); } });
+    }).then(() => {
+      const e = BYKEY.get(k) || rvByKey(k);
+      if (!e || !rnFor(e)) return;
+      // (Typed in while these were being saved: those words kept, with these
+      // after them.)
+      const now = RN.ed && RN.ed === shown ? htmlToMd(shown) : had;
+      if (added && now !== had) { const md = (now.trim() ? now.trim() + '\n\n' : '') + added; clearTimeout(RN.timer); RN.last = { k, md }; const last = RN.last; notesSave(k, md, true).then(ok => { if (ok && RN.last === last) RN.last = null; }); }
+      RN.ed = null; rnMount(RN.host, e, RN.where);
+    });
   }
   if (ev.target.closest('[data-marks-report]') && V.entry && V.entry.review) {
     rpAddMarks((SIDE.marks || []).filter(m => sideMarkShown(m) && String(m.note || '').trim()));
@@ -7656,6 +8924,13 @@ async function showOutline() {
       let failed = null;
       try { made = await printedContents(V.doc, V.file && V.file.id); } catch (err) { failed = err; console.warn('Reading the Contents page:', err); }
       if (my !== SIDE.token) return;
+      if (made && made.few) {
+        // (Found, but its titles aren't where it says: said, not shown as
+        // the outline.)
+        SIDE.outline = { flat, html: '', items: [], made };
+        if (SIDE.tab === 'outline') showOutline();
+        return;
+      }
       if (made && made.items.length) {
         rest = made.items;
         note = `Made from the printed Contents (page${made.from === made.to ? ' ' + made.from : 's ' + made.from + '\u2013' + made.to}).`;
@@ -7667,7 +8942,7 @@ async function showOutline() {
       }
     }
     const html = rest.length ? `<ul class="v-outline">${walk(rest)}</ul>` : '';
-    SIDE.outline = { flat, html, items: rest, note };
+    SIDE.outline = { flat, html, items: rest, note, made, ask: -1 };
   }
   if (SIDE.tab !== 'outline') return;
   // Being edited (see outline.js): the editor.
@@ -7676,6 +8951,14 @@ async function showOutline() {
   if (o.html) {
     body.innerHTML = `<div class="v-ol-head"><span class="v-ol-note">${esc(o.note || '')}</span>` + OL_MAKE_MENU +
       `<button type="button" class="btn" data-ol-edit title="Change the outline, and save it into the PDF">Edit</button></div>` + o.html;
+    olCheckDraw();
+    return;
+  }
+  if (o.made && o.made.few) {
+    body.innerHTML = `<div class="v-ol-few"><p>There\u2019s a Contents on page ${o.made.from}, but most of its titles aren\u2019t on the pages it gives.</p>` +
+      `<p class="muted">${o.made.few.ok || 'None'} of ${o.made.few.of} matched. The page numbers may be misread.</p>` +
+      `<div><button type="button" class="btn primary" data-olc="toc">Go to page ${o.made.from}</button><button type="button" class="btn" data-olc="anyway">Use it anyway</button>` +
+      `<button type="button" class="btn" data-ol-make="heads" title="Lines in larger type than the text">From the headings</button></div></div>`;
     return;
   }
   // None: ways to make one.
@@ -7799,15 +9082,32 @@ function peekForget() {
   PEEK.viewer.setDocument(null);
   PEEK.link.setDocument(null);
 }
+// Its pages as big as the paper's, or as wide as they can be.
+function peekFit(n) {
+  const main = V.viewer.getPageView(n - 1), body = $('#vPeekBody');
+  PEEK.viewer.currentScaleValue = main && main.width > body.clientWidth - 24 ? 'page-width' : String(V.viewer.currentScale);
+  PEEK.wide = body.clientWidth;
+}
+// (Fitted again as its width changes: the iPad turned, the sidebar opened.
+// After the paper's own, which it goes by.)
+new ResizeObserver(() => {
+  clearTimeout(PEEK.fitT);
+  PEEK.fitT = setTimeout(() => {
+    const body = $('#vPeekBody'), v = PEEK.viewer;
+    if (!v || !V.doc || v.pdfDocument !== V.doc || $('#vPeek').hidden || !body.clientWidth || body.clientWidth === PEEK.wide || !PEEK.wide) return;
+    peekFit(v.currentPageNumber);
+  }, 260);
+}).observe($('#vPeekBody'));
 async function showPeek(dest, where) {
+  peekGone();
   rnBottomOff();
   const my = ++PEEK.token;
   PEEK.dest = dest;
-  const panel = $('#vPeek'), body = $('#vPeekBody');
+  const panel = $('#vPeek');
   $('#vPeekTitle').textContent = 'Page ' + where.page;
   if (panel.hidden) {
-    peekHeight(store.get('peekH', 1 / 3));
-    panel.hidden = false; panel.classList.add('entering'); void panel.offsetWidth; panel.classList.remove('entering');
+    peekHeight(peekShare());
+    peekIn();
   }
   const viewer = peekViewer();
   if (viewer.pdfDocument !== V.doc) {
@@ -7817,8 +9117,7 @@ async function showPeek(dest, where) {
     await ready;
     if (my !== PEEK.token) return;
   }
-  const main = V.viewer.getPageView(where.page - 1);
-  viewer.currentScaleValue = main && main.width > body.clientWidth - 24 ? 'page-width' : String(V.viewer.currentScale);
+  peekFit(where.page);
   if (dest) PEEK.link.goToDestination(dest);
   else {
     // Split screen: where the paper is now.
@@ -7831,6 +9130,14 @@ async function showPeek(dest, where) {
   showBack();
   peekRoom();
 }
+// (Slid away; or wanted again before it has: finished with at once.)
+function peekGone() {
+  if (!PEEK.shut) return;
+  clearTimeout(PEEK.shut); PEEK.shut = 0;
+  const panel = $('#vPeek');
+  panel.hidden = true; panel.classList.remove('leaving');
+  rnBottomOff(); showBack(); peekRoom();
+}
 function closePeek() {
   const panel = $('#vPeek');
   PEEK.token++;
@@ -7838,9 +9145,12 @@ function closePeek() {
   if (panel.hidden) return;
   if (panel.classList.contains('notes') && RN.where === 'bottom') { rnFlush(); RN.ed = null; }
   rpBottomOff();
+  panel.style.transition = panel.style.clipPath = '';
+  panel.classList.remove('entering');
   panel.classList.add('leaving');
   peekRoom();
-  setTimeout(() => { panel.hidden = true; panel.classList.remove('leaving'); rnBottomOff(); showBack(); peekRoom(); }, 220);
+  clearTimeout(PEEK.shut);
+  PEEK.shut = setTimeout(peekGone, 220);
 }
 $('#vPeekX').addEventListener('click', closePeek);
 // (A tap of the Apple Pencil on the panel's buttons, acted on as it
@@ -7856,13 +9166,33 @@ function penTaps(b) {
   b.addEventListener('click', ev => { if (ev.isTrusted && Date.now() - at < 800) ev.stopImmediatePropagation(); }, true);
 }
 penTaps($('#vPeekX'));
-// Its height, as a share of the page area: at least 120px, and leaving
-// 80px of the paper showing between it and the bars at the top.
-// (Remembered.)
+// Shown: slid up from the bottom. (From the first frame drawn: Safari
+// stops drawing as the keyboard starts to come, and a slide begun before
+// that was over, unseen, when it drew again.)
+function peekIn() {
+  const panel = $('#vPeek'), my = PEEK.shownAt = performance.now();
+  panel.hidden = false;
+  panel.style.transition = 'none';
+  panel.classList.add('entering'); void panel.offsetWidth;
+  const go = () => {
+    if (PEEK.shownAt !== my || !panel.classList.contains('entering')) return;
+    panel.style.transition = ''; void panel.offsetWidth; panel.classList.remove('entering');
+  };
+  requestAnimationFrame(() => requestAnimationFrame(go));
+  // (Frames aren't drawn in a page out of sight.)
+  setTimeout(go, 600);
+}
+// Its height, as a share of the page area with the keyboard down (so it's
+// as tall with it up): at least 120px, and leaving 80px of the paper
+// showing between it and the bars at the top. (Remembered: your notes, or
+// a report, apart from the split screen.)
+const peekKey = () => $('#vPeek').classList.contains('notes') ? 'notesH' : 'peekH';
+const peekShare = () => store.get(peekKey(), peekKey() === 'notesH' ? 0.36 : 1 / 3);
 function peekLimits() {
-  const H = $('.v-body').clientHeight || window.innerHeight;
-  const bars = $('#viewer').classList.contains('bars-hidden') ? 0 : topH();
-  return { H, min: 120, max: Math.max(120, H - bars - 80) };
+  const v = $('#viewer'), body = $('.v-body').clientHeight || window.innerHeight, up = v.classList.contains('kb-up');
+  const H = body + (up ? KB.h : 0), room = H - (up || KB.soon ? KB.h : 0);
+  const bars = v.classList.contains('bars-hidden') || v.classList.contains('kb-tight') ? 0 : topH();
+  return { H, min: 120, max: Math.max(120, room - bars - 80) };
 }
 function peekHeight(share) {
   const { H, min, max } = peekLimits();
@@ -7909,7 +9239,7 @@ function peekHeight(share) {
     panel.style.transform = '';
     panel.style.height = h + 'px';
     requestAnimationFrame(() => panel.classList.remove('resizing'));
-    store.set('peekH', h / lim.H);
+    store.set(peekKey(), h / lim.H);
     if (PEEK.viewer && PEEK.viewer.pdfDocument) PEEK.viewer.update();
     showBack();
     peekRoom();
@@ -7922,7 +9252,7 @@ function peekHeight(share) {
   grip.addEventListener('touchmove', ev => ev.preventDefault(), { passive: false });
   const reset = ev => {
     if (!handle(ev.target)) return;
-    store.set('peekH', peekHeight(1 / 3));
+    store.set(peekKey(), peekHeight(peekKey() === 'notesH' ? 0.36 : 1 / 3));
     if (PEEK.viewer && PEEK.viewer.pdfDocument) PEEK.viewer.update();
   };
   panel.addEventListener('dblclick', reset);
@@ -7930,10 +9260,10 @@ function peekHeight(share) {
     const step = { ArrowUp: 40, ArrowDown: -40 }[ev.key];
     if (!step) return;
     ev.preventDefault();
-    store.set('peekH', peekHeight((panel.offsetHeight + step) / peekLimits().H));
+    store.set(peekKey(), peekHeight((panel.offsetHeight + step) / peekLimits().H));
     if (PEEK.viewer && PEEK.viewer.pdfDocument) PEEK.viewer.update();
   });
-  window.addEventListener('resize', () => { if (!panel.hidden) peekHeight(store.get('peekH', 1 / 3)); });
+  window.addEventListener('resize', () => { if (!panel.hidden) peekHeight(peekShare()); });
 })();
 // Go there: to the link's destination; in split screen, to where the
 // panel is.
@@ -7949,17 +9279,37 @@ $('#vPeekGo').addEventListener('click', () => {
 });
 $('#vSplitBtn').addEventListener('click', () => {
   if (!V.doc) return;
+  peekGone();
   if (!$('#vPeek').hidden && !$('#vPeek').classList.contains('notes')) { closePeek(); return; }
   closeLinkMenu();
   showPeek(null, { page: V.viewer.currentPageNumber, top: null });
 });
 // Your notes, beside the paper or below it (see RN in notes.js).
-$('#vNotesBtn').addEventListener('click', () => toggleReaderNotes());
+$('#vNotesBtn').addEventListener('click', () => { peekGone(); toggleReaderNotes(); });
 document.addEventListener('keydown', ev => {
   if (ev.key !== 'Escape') return;
   if ($('#linkMenu')) { closeLinkMenu(); ev.stopImmediatePropagation(); ev.preventDefault(); }
-  else if (!$('#vPeek').hidden) { closePeek(); ev.stopImmediatePropagation(); ev.preventDefault(); }
+  // (Not while it has something of its own open: citing, or a link.)
+  else if (!$('#vPeek').hidden && !ciOpen() && !document.querySelector('.nv-linkbox')) { closePeek(); ev.stopImmediatePropagation(); ev.preventDefault(); }
 }, true);
+// Escape, with no tool on and nothing else open: the panel you opened last
+// (the sidebar, or the comments beside the page) is put away, before the
+// paper. One there as the paper opened stays: Escape is the paper's.
+function panelBack() {
+  const open = [[sideOpen() && SIDE.at, () => (rnShown() && RN.where === 'side' ? closeReaderNotes() : toggleSide(false))], [cmShown() && CM.at, () => cmTurn(false)]].filter(p => p[0]).sort((a, b) => b[0] - a[0]);
+  if (!open.length) return false;
+  open[0][1]();
+  return true;
+}
+// (Kept clear of the toolbar as that moves: as the iPad's turned, or a panel
+// opens. Now, and once it's done sliding.)
+let BACK_T = 0;
+function backSoon() {
+  if ($('#vBack').hidden) return;
+  const again = () => { if (!$('#vBack').hidden) showBack(); };
+  requestAnimationFrame(again);
+  clearTimeout(BACK_T); BACK_T = setTimeout(again, 300);
+}
 function showBack() {
   const el = $('#vBack');
   const last = BACK[BACK.length - 1];
@@ -7969,10 +9319,12 @@ function showBack() {
   el.querySelector('span').textContent = last ? 'Back to page ' + last.page : FWD ? 'Return to page ' + FWD.page
     : AWAY.start ? 'Back to page 1'
     : 'Go to page ' + AWAY.page + ', where you were on your ' + (AWAY.name || 'other device');
-  // Stay clear of the markup toolbar and its button.
-  el.style.bottom = '';
+  // Above the panel, when it's open; and there, or not, clear of the markup
+  // toolbar and its button.
+  const peek = peekTaken();
+  let bottom = peek ? peek + 12 : null;
+  el.style.bottom = bottom != null ? bottom + 'px' : '';
   const r = el.getBoundingClientRect();
-  let bottom = null;
   [$('#vPalette'), $('#vpShow')].forEach(o => {
     if (o.hidden) return;
     const q = o.getBoundingClientRect();
@@ -7980,9 +9332,6 @@ function showBack() {
       bottom = Math.max(bottom || 0, $('.v-body').getBoundingClientRect().bottom - q.top + 10);
     }
   });
-  // Above the panel, when it's open.
-  const peek = $('#vPeek');
-  if (!peek.hidden) bottom = Math.max(bottom || 0, peek.offsetHeight + 12);
   if (bottom != null) el.style.bottom = bottom + 'px';
 }
 // The browser's own scroll bar (on a computer): dragging it to another
@@ -8106,10 +9455,12 @@ function drawLibRail() {
   const rail = libRail, max = listEl.scrollHeight - listEl.clientHeight;
   rail.hidden = !TOUCH_UI.matches || !ENTRIES.length || max < 40 || !listEl.offsetParent;
   if (rail.hidden) return;
-  rail.style.top = (listEl.offsetTop + 4) + 'px';
+  // (Below the headings: in Glass, the list runs up behind them and the
+  // toolbar, listOver high.)
+  const H = listEl.clientHeight - listOver - 8, th = Math.max(36, Math.min(H, H * (listEl.clientHeight - listOver) / listEl.scrollHeight));
+  rail.style.top = (listEl.offsetTop + listOver + 4) + 'px';
   rail.style.bottom = 'auto';
-  rail.style.height = (listEl.clientHeight - 8) + 'px';
-  const H = listEl.clientHeight - 8, th = Math.max(36, Math.min(H, H * listEl.clientHeight / listEl.scrollHeight));
+  rail.style.height = H + 'px';
   const g = rail.firstElementChild;
   g.style.height = th + 'px';
   g.style.top = (listEl.scrollTop / max * (H - th)) + 'px';
@@ -8149,21 +9500,29 @@ window.addEventListener('resize', libRailSoon);
 // In the reader, a tap on an empty part of the bar at the top goes back to
 // the top. (In the library, a tap on the tab that's showing does.)
 const bareTap = el => !el.closest('button, a, input, select, textarea, summary, details, label, .tab, .search, .v-tab');
-['.v-bar', '#vTabs'].forEach(sel => $(sel).addEventListener('click', ev => {
-  if (!bareTap(ev.target) || !V.doc) return;
-  $('#vScroll').scrollTo({ top: 0, behavior: 'smooth' });
-}));
-// The page number, for a moment, at the bottom (above the markup toolbar
-// if that's in the way). Not while dragging the scroll bar, which shows it.
+// (Pressed there and let go there: a press begun on a button that moved
+// from under it is the button's.)
+['.v-bar', '#vTabs'].forEach(sel => {
+  let bare = false;
+  $(sel).addEventListener('pointerdown', ev => { bare = bareTap(ev.target); });
+  $(sel).addEventListener('click', ev => {
+    const began = bare || !ev.isTrusted;
+    bare = false;
+    if (!began || !bareTap(ev.target) || !V.doc) return;
+    $('#vScroll').scrollTo({ top: 0, behavior: LESS_MOTION.matches ? 'auto' : 'smooth' });
+  });
+});
+// The page number (or the zoom: zoomPill), for a moment, at the bottom
+// (above the markup toolbar if that's in the way). Not while dragging the scroll bar, which shows it.
 function showPagePill(n, total) {
   const pill = $('#vPagePill');
-  if (RAIL.drag || $('#viewer').hidden || !total) return;
-  pill.textContent = n + ' / ' + total;
+  if (RAIL.drag || $('#viewer').hidden || (total != null && !total)) return;
+  pill.textContent = total == null ? n : n + ' / ' + total;
   pill.style.bottom = '';
   pill.classList.add('show');
   const r = pill.getBoundingClientRect();
   let bottom = null;
-  [$('#vPalette'), $('#vpShow'), $('#vBack')].forEach(o => {
+  [$('#vPalette'), $('#vpShow'), $('#vpPanel'), $('#vBack')].forEach(o => {
     if (o.hidden) return;
     const q = o.getBoundingClientRect();
     if (q.width && q.left < r.right && q.right > r.left && q.top < r.bottom && q.bottom > r.top) {
@@ -8218,19 +9577,105 @@ function topSlide(hide) {
 // The on-screen keyboard (an iPad's, typing your notes): Safari leaves the
 // page as tall as the screen and slides it up to show the caret, taking
 // the bars and the sidebar's header off the top. So the reader is made to
-// fit what's left above the keyboard, where it's been slid to.
+// fit what's left above the keyboard, where it's been slid to: the paper
+// stays where it was, and the bars slide back in over it.
+// (Against the page's own height: innerHeight loses the keyboard too.)
+// Writing below the page, it needn't slide at all: the keyboard's height is
+// known from last time (the first time, guessed: an iPad's), so the panel
+// makes room for it before it comes (KB.soon). If none comes (a keyboard
+// of its own), that's known next time.
+const KB = { h: 0, soon: 0, moved: null };
+const kbKey = () => innerWidth > screenH() ? 'kbWide' : 'kbTall';
+const kbGlide = { duration: 280, easing: 'cubic-bezier(.2, .8, .2, 1)' };
+// (The panel below the page, eased from where it was.)
+function peekFrom(top) {
+  const p = $('#vPeek');
+  if (p.hidden || p.classList.contains('leaving')) return;
+  peekHeight(peekShare());
+  if (p.classList.contains('entering')) return;
+  const d = top - p.getBoundingClientRect().top;
+  if (Math.abs(d) > 2 && !LESS_MOTION.matches && p.animate) p.animate({ translate: ['0 ' + d + 'px', '0 0'] }, kbGlide);
+}
 function kbFit() {
-  const vv = window.visualViewport, v = $('#viewer');
-  if (!vv || v.hidden) { v.classList.remove('kb-up'); return; }
-  const up = innerHeight - vv.height > 120, was = v.classList.contains('kb-up');
+  const vv = window.visualViewport, v = $('#viewer'), sc = $('#vScroll');
+  if (!vv || v.hidden) { kbSoonOff(); v.classList.remove('kb-up', 'kb-tight', 'kb-lift'); KB.moved = null; return; }
+  const h = document.documentElement.clientHeight - vv.height * (vv.scale || 1), up = h > 120, was = v.classList.contains('kb-up');
+  if (!up && KB.soon) return;
+  const p0 = $('#vPeek').hidden ? 0 : $('#vPeek').getBoundingClientRect().top;
+  const grew = Math.abs(KB.h - h) > 2;
+  if (up) { KB.h = h; store.set(kbKey(), h); }
+  kbSoonOff();
   v.classList.toggle('kb-up', up);
-  // (The toolbar measured with the keyboard up would stay short: fitted again.)
-  if (was !== up) setTimeout(placePalette, 50);
+  // (Held wide, the keyboard leaves little: the bars and the toolbar make
+  // way for what's being written, unless it's in the bars.)
+  const tight = up && vv.height < 420 && !$('#vTop').contains(document.activeElement);
+  v.classList.toggle('kb-tight', tight);
+  // (Writing beside or below the paper, it moves up to where they were.)
+  v.classList.toggle('kb-lift', tight && !!document.activeElement.closest('#vSide, #vPeek'));
   v.style.setProperty('--vv-top', (up ? vv.offsetTop : 0) + 'px');
   v.style.setProperty('--vv-h', vv.height + 'px');
+  // (Turned, or a taller keyboard, with it up: the panel fitted again.)
+  if (was === up) { if (up && grew && p0) peekHeight(peekShare()); return; }
+  if (up && vv.offsetTop > 1) {
+    const at = sc.scrollTop;
+    BARS.quietTill = Date.now() + 120;
+    sc.scrollTop = at + vv.offsetTop;
+    KB.moved = { by: sc.scrollTop - at, at: sc.scrollTop };
+    if (!tight && !v.classList.contains('bars-hidden') && !LESS_MOTION.matches && $('#vTop').animate) $('#vTop').animate({ translate: ['0 -100%', '0 0'] }, kbGlide);
+  } else if (!up && KB.moved) {
+    BARS.quietTill = Date.now() + 120;
+    if (Math.abs(sc.scrollTop - KB.moved.at) < 3) sc.scrollTop -= KB.moved.by;
+    KB.moved = null;
+  }
+  if (p0) peekFrom(p0);
+  // (The toolbar measured with the keyboard up would stay short: fitted again.)
+  setTimeout(placePalette, 50);
 }
+function kbSoonOff() {
+  if (!KB.soon) return;
+  clearTimeout(KB.soon); KB.soon = 0;
+  $('#viewer').classList.remove('kb-soon');
+}
+$('#vPeekNotes').addEventListener('focusin', ev => {
+  const v = $('#viewer'), h = store.get(kbKey(), Math.round(screenH() * (innerWidth > screenH() ? 0.5 : 0.33))), panel = $('#vPeek');
+  if (!coarseMQ.matches || !window.visualViewport || KB.soon || v.classList.contains('kb-up') || !(h > 120) || !ev.target.closest('input, textarea, [contenteditable="true"]')) return;
+  const top = panel.getBoundingClientRect().top, fresh = performance.now() - (PEEK.shownAt || 0) < 100;
+  // (The Pencil: the iPad writes by hand then, with no keyboard, and the
+  // panel moving would take the words from under its stroke.)
+  if (!fresh && Date.now() - penAt < 1500) return;
+  KB.h = h;
+  KB.soon = setTimeout(() => {
+    const t = panel.getBoundingClientRect().top;
+    store.set(kbKey(), 0);
+    kbSoonOff();
+    peekFrom(t);
+  }, 1600);
+  v.style.setProperty('--kb-h', h + 'px');
+  v.classList.add('kb-soon');
+  if (!fresh) { peekFrom(top); return; }
+  // (Just opened: put where it goes, clear of the keyboard, and uncovered
+  // from the bottom up. Slid up instead, Safari found what's written in
+  // out of sight below and moved the whole page to it.)
+  const my = PEEK.shownAt = performance.now(), shut = 'inset(calc(100% + ' + h + 'px) 0 -100vh 0)';
+  peekHeight(peekShare());
+  panel.style.transition = 'none'; panel.classList.remove('entering');
+  if (LESS_MOTION.matches || !panel.animate) return;
+  panel.style.clipPath = shut;
+  const go = () => {
+    if (!panel.style.clipPath) return;
+    panel.style.clipPath = ''; panel.style.transition = '';
+    if (PEEK.shownAt === my && !panel.hidden) panel.animate({ clipPath: [shut, 'inset(-30px 0 -100vh 0)'] }, kbGlide);
+  };
+  requestAnimationFrame(() => requestAnimationFrame(go));
+  setTimeout(go, 600);
+});
 if (window.visualViewport) { visualViewport.addEventListener('resize', kbFit); visualViewport.addEventListener('scroll', kbFit); }
-const keepBars = () => !TOUCH_UI.matches || !$('#vFind').hidden || sideOpen() || fsideOpen() || !$('#vComment').hidden || !$('#vpPanel').hidden || $('#vShare').open || $('#vRLMenu').open || V.selected;
+const keepBars = () => !TOUCH_UI.matches || !$('#vFind').hidden || sideOpen() || fsideOpen() || !$('#vComment').hidden || panelOpen() || $('#vShare').open || $('#vRLMenu').open || V.selected;
+// Something open that a tap on the page puts away, as it's pressed (it's
+// gone by the time the tap is known for one): that tap does only that.
+const tapCloses = () => !$('#vComment').hidden || !$('#vProof').hidden || panelOpen() || !!V.selected || !!document.querySelector('#viewer details.menu[open], #vTone, #linkMenu, #openMenu, #tabsMenu, .cc-card, #vRegion:not([hidden])') || !!(QUOTE.el && !QUOTE.el.hidden && !$('#viewer').classList.contains('bars-hidden'));
+// (With the bars hidden, a tap on a passage selected still brings them back.)
+window.addEventListener('pointerdown', () => { BARS.closes = tapCloses(); }, true);
 // (Scrolling leaves them as they are: only a tap hides or shows them.)
 // The link within the paper nearest a point, if one is within reach (px).
 // (Not links to websites: a near miss shouldn't open another page.)
@@ -8307,7 +9752,7 @@ $('#vScroll').addEventListener('pointerup', ev => {
   BARS.lastTap = { t: now, x, y };
   // A tap on a citation shows its card (see citecard.js), not the bars,
   // hidden or not; a second tap is still a double tap.
-  if (ccTapAt(x, y)) return;
+  if (ccTapAt(x, y) || BARS.closes) return;
   BARS.tapTimer = setTimeout(() => {
     BARS.lastTap = null;
     const hidden = $('#viewer').classList.contains('bars-hidden');
@@ -8364,6 +9809,7 @@ function doubleTapZoom(x, y, before) {
     const fit = V.viewer.currentScale, r0 = page.getBoundingClientRect();
     const was = { left: r0.left, top: r0.top, width: r0.width, page };
     V.viewer.currentScaleValue = 'page-width';
+    zoomPill();
     // (On a phone held upright the whole page and the page's width are the
     // same size: skip on to the column.)
     if (Math.abs(V.viewer.currentScale - fit) <= 0.02) { settle(); doubleTapZoom(x, y, was); return; }
@@ -8374,6 +9820,7 @@ function doubleTapZoom(x, y, before) {
     tapZoomGlide(page, () => {
       V.viewer.currentScaleValue = 'page-fit';
       V.viewer.scrollPageIntoView({ pageNumber: +page.dataset.pageNumber });
+      zoomPill();
     }, before);
     return;
   }
@@ -8424,7 +9871,10 @@ $('#vBackX').addEventListener('click', () => { const off = AWAY && !AWAY.start; 
 const zoomBy = (factor, x, y) => {
   if (!V.viewer || !V.doc) return;
   const r = $('#vScroll').getBoundingClientRect();
-  V.viewer.updateScale({ scaleFactor: factor, origin: [x == null ? r.left + r.width / 2 : x, y == null ? r.top + r.height / 2 : y], drawingDelay: 300 });
+  V.zoomAt = true;
+  try { V.viewer.updateScale({ scaleFactor: factor, origin: [x == null ? r.left + r.width / 2 : x, y == null ? r.top + r.height / 2 : y], drawingDelay: 300 }); }
+  finally { V.zoomAt = false; }
+  zoomPill();
 };
 // (Library, chosen: the library, even from a draft opened in Reviews; Esc
 // goes back to where you came from.)
@@ -8450,20 +9900,45 @@ function tabsIn(box) {
     requestAnimationFrame(() => tabsIn(was ? $('#tabs') : $('#vTabs')));
   }).observe(vw, { attributes: true, attributeFilter: ['hidden'] });
 }
-$('#vZoomIn').addEventListener('click', () => { if (V.doc) V.viewer.increaseScale(); });
-$('#vZoomOut').addEventListener('click', () => { if (V.doc) V.viewer.decreaseScale(); });
-// The zoom level is also the fit button: each tap goes on to the next of
-// the whole page, the page's width, and actual size (100%).
-const FITS = [['page-fit', 'the whole page'], ['page-width', 'the page\u2019s width'], ['page-actual', 'actual size']];
-function zoomLabel(preset) {
-  const b = $('#vZoomLevel'), i = FITS.findIndex(([v]) => v === preset), next = FITS[(i + 1) % FITS.length];
-  b.title = 'Fit ' + next[1];
-  b.setAttribute('aria-label', 'Zoom ' + b.textContent + ', fit ' + next[1]);
+// Page and zoom (#vView, in the bar): the page, to go to another; the zoom;
+// and the page's fits. Neither number stays in the bar: each shows on the
+// page for a moment as it changes.
+function pageShown(n, total) {
+  const inp = $('#vPageNo');
+  $('#vPage').textContent = total ? 'of ' + total : '';
+  if (document.activeElement !== inp) inp.value = total ? n : '';
 }
-$('#vZoomLevel').addEventListener('click', () => {
+function zoomPill() {
+  if (V.doc && !$('#vView').open) showPagePill(Math.round(V.viewer.currentScale * 100) + '%');
+}
+function zoomStep(up) {
   if (!V.doc) return;
-  const i = FITS.findIndex(([v]) => v === V.viewer.currentScaleValue);
-  V.viewer.currentScaleValue = FITS[(i + 1) % FITS.length][0];
+  if (up) V.viewer.increaseScale(); else V.viewer.decreaseScale();
+  zoomPill();
+}
+function fitShown(preset) {
+  // (As a paper opens: the page's width, up to 125%.)
+  if (preset === 'auto' && V.viewer && V.viewer.currentScale < 1.25) preset = 'page-width';
+  document.querySelectorAll('#vView [data-fit]').forEach(b => b.setAttribute('aria-checked', String(b.dataset.fit === preset)));
+}
+$('#vZoomIn').addEventListener('click', () => zoomStep(true));
+$('#vZoomOut').addEventListener('click', () => zoomStep(false));
+$('#vView').addEventListener('click', ev => {
+  const b = ev.target.closest('[data-fit]');
+  if (b && V.doc) V.viewer.currentScaleValue = b.dataset.fit;
+});
+$('#vView').addEventListener('toggle', () => { if (V.doc) pageShown(V.viewer.currentPageNumber, V.viewer.pagesCount); });
+$('#vPageNo').addEventListener('focus', ev => ev.target.select());
+$('#vPageNo').addEventListener('keydown', ev => {
+  if (ev.key !== 'Enter' || !V.doc) return;
+  ev.preventDefault();
+  const n = parseInt(ev.target.value, 10);
+  if (!(n >= 1 && n <= V.viewer.pagesCount)) { toast('This paper has pages 1 to ' + V.viewer.pagesCount + '.', 2500); ev.target.select(); return; }
+  ev.target.blur();
+  $('#vView').open = false;
+  if (n === V.viewer.currentPageNumber) return;
+  pushBack();
+  V.viewer.currentPageNumber = n;
 });
 
 // Search in the paper with PDF.js's find controller: every match is
@@ -8486,13 +9961,14 @@ function toggleFSide(open) {
   if (open && typeof barsHidden === 'function') barsHidden(false);
   // (Put away with the find bar not showing, as on a phone: matches unlit.)
   if (!open && $('#vFind').hidden && V.bus) V.bus.dispatch('findbarclose', { source: null });
-  $('#vFSide').hidden = !open;
   if (!open) { $('#viewer').classList.remove('srch-marks'); srchMarkSoon(); }
-  const was = $('#viewer').classList.contains('fside-open');
-  $('#viewer').classList.toggle('fside-open', open && !sidePhone());
+  paneSlide($('#vFSide'), 'right', open, () => {
+    $('#vFSide').hidden = !open;
+    const was = $('#viewer').classList.contains('fside-open');
+    $('#viewer').classList.toggle('fside-open', open && !sidePhone());
+    return was !== $('#viewer').classList.contains('fside-open');
+  });
   $('#vFindBtn').setAttribute('aria-pressed', String(open || !$('#vFind').hidden));
-  if (was !== $('#viewer').classList.contains('fside-open')) refit();
-  placePalette();
   if (open) showSearch();
 }
 const searchShowing = () => !$('#vFind').hidden || fsideOpen();
@@ -8648,14 +10124,17 @@ function srchSnip(text, i, len, around) {
   if (b < text.length) { const sp = text.lastIndexOf(' ', b); if (sp > i + len) b = sp; }
   return (a ? '\u2026' : '') + esc(text.slice(a, i)) + '<mark>' + esc(text.slice(i, i + len)) + '</mark>' + esc(text.slice(i + len, b)) + (b < text.length ? '\u2026' : '');
 }
-// The paper's text, page by page, read once (for this copy of it).
+// The paper's text, page by page, read once (for this copy of it). A word
+// broken over two lines is joined, just as PDF.js's find joins it (its
+// normalize): the list and the page then count the same matches.
+const srchJoin = s => s.replace(/(\p{Ll})-\n(?=\p{Ll})|(\p{Lu})-\n(?=\p{L})/gu, '$1$2').replace(/(\S-)\n/gu, '$1').replace(/\s+/g, ' ');
 function srchPages() {
   if (SRCH.doc === V.doc && SRCH.loading) return SRCH.loading;
   const doc = SRCH.doc = V.doc;
   SRCH.loading = (async () => {
     const out = [];
     for (let n = 1; n <= doc.numPages; n++) {
-      try { out.push((await (await doc.getPage(n)).getTextContent()).items.map(it => it.str + (it.hasEOL ? ' ' : '')).join('').replace(/\s+/g, ' ')); }
+      try { out.push(srchJoin((await (await doc.getPage(n)).getTextContent()).items.map(it => it.str + (it.hasEOL ? '\n' : '')).join(''))); }
       catch (err) { out.push(''); }
     }
     if (SRCH.doc === doc) SRCH.pages = out;
@@ -9346,6 +10825,13 @@ async function spPrintedRange(r) {
   return { a: a.page, b: b.page };
 }
 const spPP = pr => pr.a === pr.b ? 'p. ' + pr.a : 'pp. ' + pr.a + '\u2013' + pr.b;
+// The page an entry of the PDF's outline goes to, or 0.
+async function outlinePage(doc, it) {
+  try {
+    const d = typeof it.dest === 'string' ? await doc.getDestination(it.dest) : it.dest;
+    return !Array.isArray(d) || d[0] == null ? 0 : typeof d[0] === 'object' ? (await doc.getPageIndex(d[0])) + 1 : Number.isInteger(d[0]) ? d[0] + 1 : 0;
+  } catch (err) { return 0; }
+}
 // The book's chapters (the entry's, or the book it's a chapter of), each
 // found in the PDF by its printed pages; else the PDF's contents.
 async function spFindPicks() {
@@ -9374,11 +10860,7 @@ async function spFindPicks() {
   if (items.length === 1 && items[0].items && items[0].items.length > 1) items = items[0].items;
   const starts = [];
   for (const it of items.slice(0, 300)) {
-    let p = 0;
-    try {
-      const d = typeof it.dest === 'string' ? await doc.getDestination(it.dest) : it.dest;
-      if (Array.isArray(d) && d[0] != null) p = typeof d[0] === 'object' ? (await doc.getPageIndex(d[0])) + 1 : Number.isInteger(d[0]) ? d[0] + 1 : 0;
-    } catch (err) { p = 0; }
+    const p = await outlinePage(doc, it);
     if (p >= 1 && p <= N) starts.push({ title: String(it.title || '').trim() || 'Untitled', from: p });
   }
   starts.sort((a, b) => a.from - b.from);
@@ -9407,9 +10889,9 @@ async function spPicksHTML() {
 }
 // The range typed: "61" and "83", or "61-83" in the first box; kept to the
 // PDF's pages, a backwards one turned round, an empty "to" one page.
-function spRead() {
-  const N = SP.N, num = v => /^\s*\d+\s*$/.test(v) ? +v : null;
-  let a = $('#spFrom').value, b = $('#spTo').value;
+const spRead = () => pageRange($('#spFrom').value, $('#spTo').value, SP.N);
+function pageRange(a, b, N) {
+  const num = v => /^\s*\d+\s*$/.test(v) ? +v : null;
   const m = /^\s*(\d+)\s*[-\u2013\u2014:]+\s*(\d+)\s*$/.exec(a);
   if (m) { a = m[1]; b = m[2]; }
   const x0 = num(a), y0 = String(b).trim() === '' ? x0 : num(b);

@@ -1,8 +1,8 @@
 ﻿// Linden: a citation's card, in the reader: the pointer rested on a citation (or on an entry in the reference list), or a tap on one, shows the work cited, from your library or found online.
 // (One of the app's scripts, which share one scope, loaded in order by
-// index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, commentsview, abstract, tour, tryit, start.)
+// index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, ownstyle, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, commentsview, abstract, pdfmatch, tour, tryit, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/citecard.js'] = '2026-12-26.01';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/citecard.js'] = '2026-12-28.10';
 /* ------------------------------------------------------------ a citation's card */
 // Rest the pointer on a citation in the text, "Siegel (2010)" or "(Burge,
 // 2010; Siegel, 2010)" (each name and year its own), on a link to the
@@ -152,7 +152,17 @@ function ccByIni(list, ini, given) {
   return most ? list.filter((x, i) => fit[i] === most) : [];
 }
 function ccCiteAt(win) {
-  return ccCiteList(win.text).find(c => win.pos >= c.start && win.pos < c.end) || null;
+  const c = ccCiteList(win.text).find(c => win.pos >= c.start && win.pos < c.end) || null;
+  // (A name broken at a line's end, "McClel-land", whole again; not
+  // "Johnson-Laird".)
+  if (c) for (const { at } of win.segs || []) {
+    if (win.text[at - 1] !== '-') continue;
+    const a = /[\p{L}'\u2019]+$/u.exec(win.text.slice(0, at - 1)), b = /^\p{Ll}[\p{L}'\u2019]*/u.exec(win.text.slice(at));
+    if (!a || !b || !c.who.includes(a[0] + '-' + b[0])) continue;
+    c.who = c.who.replace(a[0] + '-' + b[0], a[0] + b[0]);
+    c.fam = ccFam(([...c.who.matchAll(new RegExp(CC_NAME, 'gu'))].map(x => x[0])[0] || c.fam).replace(/['\u2019]s$/, ''));
+  }
+  return c;
 }
 // Every author-year citation in a text, in order.
 function ccCiteList(text) {
@@ -172,11 +182,11 @@ function ccCiteList(text) {
       const after = win.text.slice(yEnd, yEnd + 12), lead = win.text.slice(Math.max(0, base + at - 3), base + at);
       if (!/^\)?\s*\d+\s*[:(]/.test(after) && !/\u00a9|\(c\)/i.test(lead)) {
         const ini = CC_INI.exec(before.slice(0, at)), from = ini ? at - ini[1].length : at;
-        cite = { who: before.slice(from, w.index + w[1].length).replace(/\s+/g, ' '), fam: ccFam(names[0][0]), ini: ini ? ccInitials(ini[1]) : '', start: base + from };
+        cite = { who: before.slice(from, w.index + w[1].length).replace(/\s+/g, ' '), fam: ccFam(names[0][0].replace(/['\u2019]s$/, '')), ini: ini ? ccInitials(ini[1]) : '', start: base + from };
       }
-    } else if (!w && prev && /^\s*[a-z]?\s*,\s*$/.test(win.text.slice(prev.end, yAt))) cite = { who: prev.who, fam: prev.fam, ini: prev.ini, start: yAt };
+    } else if (!w && prev && /^\s*[a-z]?\s*[,;]\s*$/.test(win.text.slice(prev.end, yAt))) cite = { who: prev.who, fam: prev.fam, ini: prev.ini, start: yAt };
     if (!cite) { prev = null; continue; }
-    Object.assign(cite, { year: m[2], end: yEnd + (win.text[yEnd] === ')' ? 1 : 0) });
+    Object.assign(cite, { year: m[2], letter: m[3] || '', end: yEnd + (win.text[yEnd] === ')' ? 1 : 0) });
     out.push(cite);
     prev = { who: cite.who, fam: cite.fam, ini: cite.ini, end: yEnd };
   }
@@ -187,8 +197,8 @@ function ccCiteList(text) {
 function ccNoteCites(text, works) {
   if (works && works.length) return [];
   const seen = new Set();
-  return ccCiteList(text).filter(c => { const k = (c.ini || '') + '|' + c.fam + '|' + c.year; if (seen.has(k)) return false; seen.add(k); return true; })
-    .map(c => ({ who: c.who, fam: c.fam, ini: c.ini, year: c.year, as: text.slice(c.start, c.end) }));
+  return ccCiteList(text).filter(c => { const k = (c.ini || '') + '|' + c.who + '|' + c.year + c.letter; if (seen.has(k)) return false; seen.add(k); return true; })
+    .map(c => ({ who: c.who, fam: c.fam, ini: c.ini, year: c.year, letter: c.letter, as: text.slice(c.start, c.end) }));
 }
 // The page a layer is on.
 const ccPageOf = el => { const p = el.closest('.page'); return p ? +p.dataset.pageNumber : 0; };
@@ -362,6 +372,21 @@ function ccNoteAt(hit, x, y) {
 // note's full citation. For a short note's card, and a note's number in
 // the text. (Built in the background; used once it's there.)
 const CC_FOOT_JUNK = /^(this content downloaded|all use subject|downloaded from|copyright|\u00a9)/i;
+// (What comes after a paper's endnotes.)
+const CC_NOTES_END = /^\s*(?:references(?: cited)?|bibliography|works cited|literature cited|appendix(?:\s+[\dA-Z])?|acknowledge?ments?|open peer commentary|authors?['\u2019]?s? response)\s*:?\s*$/i;
+// The gap between a page's two columns: an upright strip near its middle
+// that what's on both sides keeps clear of (0: one column).
+function ccGutter(items, Wd) {
+  const runs = items.filter(it => it.str && it.str.trim()).map(it => ({ l: it.transform[4], r: it.transform[4] + (it.width || 0) }));
+  if (runs.length <= 20) return 0;
+  let best = null;
+  for (let x = Wd * 0.35; x <= Wd * 0.65; x += 2) {
+    let cross = 0, left = 0, right = 0;
+    for (const u of runs) { if (u.l < x - 1 && u.r > x + 1) cross++; else if (u.r <= x + 1) left++; else right++; }
+    if (left >= 6 && right >= 6 && (!best || cross < best.cross)) best = { x, cross, n: Math.min(left, right) };
+  }
+  return best && best.cross <= best.n * 0.15 ? best.x : 0;
+}
 function ccNotes() {
   const doc = V.doc;
   if (!doc) return null;
@@ -374,7 +399,7 @@ function ccNotes() {
       let tc, view;
       try { const pg = await doc.getPage(n); tc = await pg.getTextContent(); view = pg.view; } catch (err) { continue; }
       const H = view ? view[3] - view[1] : 792, Wd = view ? view[2] - view[0] : 612;
-      const rows = [];
+      const rows = [], gut = ccGutter(tc.items, Wd);
       tc.items.forEach(it => {
         if (!it.str || !it.str.trim()) return;
         const y = it.transform[5], h = Math.abs(it.transform[3]) || it.height || 0, row = rows.find(r => Math.abs(r.y - y) < Math.max(1.5, h * 0.3));
@@ -388,7 +413,8 @@ function ccNotes() {
         let c = null;
         r.items.forEach(it => {
           const x = it.transform[4], h = Math.abs(it.transform[3]) || r.h;
-          if (c && x - c.r > Math.max(14, h * 2)) c = null;
+          // (Never across the gap between two columns, however narrow.)
+          if (c && (x - c.r > Math.max(14, h * 2) || (gut && c.r <= gut + 2 && x >= gut - 2))) c = null;
           if (!c) { c = { y: r.y, h: 0, x, r: x, text: '' }; cells.push(c); }
           else if (x - c.r > h * 0.15 && !/\s$/.test(c.text) && !/^\s/.test(it.str)) c.text += ' ';
           c.text += it.str; c.r = x + (it.width || 0); c.h = Math.max(c.h, h);
@@ -398,8 +424,8 @@ function ccNotes() {
       // (Not a page's number, at its top or foot.)
       cells = cells.filter(c => c.text && !(/^[\divxlc]{1,4}$/i.test(c.text) && (c.y < H * 0.07 || c.y > H * 0.93) && !cells.some(d => d !== c && Math.abs(d.y - c.y) < 2)));
       // (Two columns: down the left, then the right.)
-      const two = cells.filter(c => c.x > Wd * 0.45).length >= 6 && cells.filter(c => c.r < Wd * 0.55).length >= 6;
-      const colOf = c => (two && c.x > Wd * 0.45 ? 1 : 0);
+      const two = gut || (cells.filter(c => c.x > Wd * 0.45).length >= 6 && cells.filter(c => c.r < Wd * 0.55).length >= 6);
+      const colOf = c => (two && c.x > (gut ? gut - 2 : Wd * 0.45) ? 1 : 0);
       cells.sort((a, b) => colOf(a) - colOf(b) || b.y - a.y || a.x - b.x);
       // (A note's number raised on its own: put on the line below it.)
       for (let i = 0; i + 1 < cells.length; i++) {
@@ -414,29 +440,56 @@ function ccNotes() {
     // all its pages; a page mostly of notes has the notes' size most.)
     const body = [...sizes.entries()].sort((a, b) => b[1] - a[1])[0];
     const bodyH = body ? body[0] : 10;
+    // (Running heads and feet, the same on several pages but for the
+    // page's number: no part of a note.)
+    const edge = (r, H) => (r.y > H * 0.9 || r.y < H * 0.1 ? r.text.replace(/[\d\s]+/g, '') : ''), runs = new Map();
+    for (const p of pages) new Set(p.rowsC.map(r => edge(r, p.H)).filter(k => k.length > 3)).forEach(k => runs.set(k, (runs.get(k) || 0) + 1));
+    for (const p of pages) {
+      const head = r => { const k = edge(r, p.H); return !!k && runs.get(k) >= 3; }, ys = p.rowsC.filter(head).map(r => r.y);
+      // (And the page's number beside one.)
+      p.rowsC = p.rowsC.filter(r => !head(r) && !(/^[\divxlc]{1,4}$/i.test(r.text) && ys.some(y => Math.abs(y - r.y) < 3)));
+    }
+    // (A "Notes" heading; or "Note", with one below it.)
+    const isHead = (rows, i) => /^\s*(?:end)?notes\s*$/i.test(rows[i].text) || (/^\s*note\s*$/i.test(rows[i].text) && !!rows[i + 1] && /^\s*1\b/.test(rows[i + 1].text));
+    let noteH = 0, off = false, held = null;
     for (const { n, H, rowsC, colOf } of pages) {
       // (The notes: smaller lines in the lower part; or, from a "Notes"
       // heading on, every line.)
-      if (rowsC.some(r => /^\s*(?:end)?notes\s*$/i.test(r.text))) inEnd = true;
-      let cur = null;
-      const headAt = rowsC.findIndex(r => /^\s*(?:end)?notes\s*$/i.test(r.text));
+      let cur = inEnd && !off ? ni.notes[ni.notes.length - 1] || null : null;
       // (Below the column's last line of body text: not a quotation set
       // small within it.)
       const lastBody = [0, 1].map(k => { let j = -1; rowsC.forEach((r, i) => { if (colOf(r) === k && r.h >= bodyH * 0.97 && r.text.length >= 40 && r.y > H * 0.07 && !CC_FOOT_JUNK.test(r.text)) j = i; }); return j; });
       rowsC.forEach((r, i) => {
-        const foot = inEnd ? (headAt < 0 || i > headAt) : r.h < bodyH * 0.93 && r.y < H * 0.55 && i > lastBody[colOf(r)];
+        if (isHead(rowsC, i)) { inEnd = true; off = false; held = null; cur = null; noteH = 0; last = 0; return; }
+        // (The gap was above the column's foot: they go on in the next.)
+        if (inEnd && off && (!i || colOf(rowsC[i - 1]) !== colOf(r))) { off = false; cur = held; }
+        // (Endnotes end at the next heading, or where larger type goes on;
+        // past a wide gap, only the next note's number goes on with them.)
+        if (inEnd && ni.notes.length && noteH) {
+          const larger = x => !x || x.h > noteH * 1.1, nx = rowsC[i + 1], up = rowsC[i - 1];
+          if (CC_NOTES_END.test(r.text) || (r.h > noteH * 1.3 && r.text.length > 3) || (larger(r) && larger(nx) && larger(rowsC[i + 2]) && r.text.length > 20)) { inEnd = false; cur = null; }
+          else if (up && colOf(up) === colOf(r) && up.y - r.y > noteH * 3.2) { if (!off) held = cur; off = true; cur = null; }
+        }
+        const foot = inEnd ? true : r.h < bodyH * 0.93 && r.y < H * 0.55 && i > lastBody[colOf(r)];
         if (!foot || CC_FOOT_JUNK.test(r.text)) return;
         const m = /^\s*[.\u00b7]?\s*(\d{1,3})(?![\d,.]\d)\.?\s*(?=\S)/.exec(r.text), num = m ? +m[1] : 0;
         // (Numbered on from the last, through the paper or a chapter: a
         // jump only to a page's first footnote, a note or two missed by
         // a scan otherwise.)
         const firstHere = !ni.notes.length || ni.notes[ni.notes.length - 1].page !== n;
-        if (m && ((num === 1 && (firstHere || !last)) || (num > last && num <= last + (firstHere && !inEnd ? 20 : 2)))) {
-          last = num;
+        if (m && ((num === 1 && (firstHere || !last)) || (num > last && num <= last + (off ? 1 : firstHere && !inEnd ? 20 : 2)))) {
+          last = num; off = false;
+          if (inEnd) noteH = noteH || r.h;
           cur = { n: num, page: n, end: inEnd, text: r.text.slice(m[0].length) };
           ni.notes.push(cur);
-        } else if (cur && (cur.page === n || cur.end)) cur.text += (/-$/.test(cur.text) ? '' : ' ') + r.text;
+        } else if (cur && (cur.page === n || cur.end)) cur.text += ' ' + r.text;
       });
+    }
+    // (With endnotes, a small line or two elsewhere that begins with a
+    // number, as a figure's or a section's: not footnotes.)
+    if (ni.notes.filter(x => x.end).length >= 3) {
+      const run = ni.notes.map((x, i) => !x.end && [ni.notes[i - 1], ni.notes[i + 1]].some(y => y && !y.end && Math.abs(y.n - x.n) === 1));
+      ni.notes = ni.notes.filter((x, i) => x.end || run[i]);
     }
     // (Each note's works, in order: what a short note or Ibid. points back to.)
     ni.notes.forEach((note, i) => {
@@ -526,8 +579,15 @@ function ccNoteNumAt(hit) {
   const r = document.createRange();
   r.setStart(hit.node, a); r.setEnd(hit.node, b);
   const box = r.getBoundingClientRect(), line = ccLines(hit.layer).find(L => L.runs.some(u => u.node === hit.node));
+  // (Not the page's own number, in its head or foot.)
+  const lr = hit.layer.getBoundingClientRect();
+  if (box.bottom < lr.top + lr.height * 0.055 || box.top > lr.bottom - lr.height * 0.055) return null;
   const lh = line ? line.b - line.t : box.height;
   const alone = !d.slice(0, a).trim() && !d.slice(b).trim();
+  // (Nor digits as large as the word they touch, and level with it: part
+  // of a name in small capitals.)
+  const lb = hit.layer.getBoundingClientRect().left, ri = alone && line ? line.runs.findIndex(u => u.node === hit.node) : -1, pv = ri > 0 ? line.runs[ri - 1] : null, me = line && line.runs[ri];
+  if (pv && /\p{L}\s*$/u.test(pv.node.data) && box.left - lb - pv.r < 1.5 && Math.abs((pv.b - pv.t) - (me.b - me.t)) < 1 && Math.abs(pv.b - me.b) < 1) return null;
   const glued = a > 0 && /[\p{L}.,;:!?)\u201d\u2019'"]/u.test(d[a - 1]) && !/\d/.test(d[b] || '');
   const lettered = glued && /\p{L}/u.test(d[a - 1]) && box.height >= lh * 0.85;
   if (!(alone && box.height < lh * 0.85) && !glued && !(alone && line && box.bottom < line.b - lh * 0.15)) return null;
@@ -652,7 +712,7 @@ function ccTargetAt(x, y) {
   // (Not a running head or a footer: "Analytic Philosophy, 2026".)
   const lr = hit.layer.getBoundingClientRect();
   if (rects.length && (rects[0].bottom < lr.top + lr.height * 0.055 || rects[0].top > lr.bottom - lr.height * 0.055)) return null;
-  return { kind: 'cite', page: ccPageOf(hit.layer), key: 'C:' + ccPageOf(hit.layer) + ':' + cite.who + ':' + cite.year + ':' + Math.round(rects[0] ? rects[0].top : 0), who: cite.who, fam: cite.fam, ini: cite.ini, year: cite.year, rects };
+  return { kind: 'cite', page: ccPageOf(hit.layer), key: 'C:' + ccPageOf(hit.layer) + ':' + cite.who + ':' + cite.year + cite.letter + ':' + Math.round(rects[0] ? rects[0].top : 0), who: cite.who, fam: cite.fam, ini: cite.ini, year: cite.year, letter: cite.letter, rects };
 }
 
 /* ---- the works it could be */
@@ -709,14 +769,31 @@ function ccRefPages() {
 // (Where the next entry starts: "Smith, J." after a full stop that isn't
 // an initial's (". Smith" but not "J. P. Forgas, W."), or after a DOI or
 // a page number.)
-const CC_NEXT_ENTRY = /(?:(?<![\s.(]\p{Lu})\.|\d|\/\S*)\s+(?=(?:(?:van|von|de|der|den|del|da|di|du|la|le)\s+)*\p{Lu}[\p{L}'\u2019-]+(?:\s+(?:van|von|de|der|den|Van|Von|De|Der)){0,2}(?:\s+\p{Lu}[\p{L}'\u2019-]+)?,\s*\p{Lu}\.)/u;
+const CC_NEXT_ENTRY = /(?:(?<![\s.(]\p{Lu})\.|\d|\/\S*|\])\s+(?=(?:(?:van|von|de|der|den|del|da|di|du|la|le)\s+)*\p{Lu}[\p{L}'\u2019-]+(?:\s+(?:van|von|de|der|den|Van|Von|De|Der)){0,2}(?:\s+\p{Lu}[\p{L}'\u2019-]+)?,\s*\p{Lu}\.)/u;
+// (Another work by the same people as the entry before it, their names left
+// out, or a dash for them: "(1988) Cognitive penetration ...".)
+const CC_SAME_WHO = /(?:[.\]]|\d|\/\S*)\s+(?:[\u2014\u2013_-]{2,}|\u2014)?[.,]?\s*\(?((?:1[5-9]|20)\d\d)([a-z])?(?:\/\d{4})?\)?[.,:]?\s+(?=[\p{Lu}\u201c\u2018"'])/gu;
+// (What a list puts after an entry: "[aWJML]", who cites it there.)
+const ccUntag = s => s.replace(/\s*\[[A-Za-z][A-Za-z, ]{0,80}\]\s*$/, '').trim();
 // (With the initials cited, theirs, of two of one name; else the first.)
-async function ccEntryFor(fam, year, near, ini) {
+async function ccEntryFor(fam, year, near, ini, letter, who) {
   if (!V.doc) return null;
   const re = new RegExp('(^|[^a-z])' + ccEsc(fam) + '(?![a-z])', 'g');
-  let first = null;
-  const look = (n, text, strict) => {
+  const tidyWords = s => {
+    // (Up to who cites it, "[aWJML]", if the list says.)
+    const tag = /[.\d]\s*\[[A-Za-z][A-Za-z, ]{0,80}\]/.exec(s);
+    return ccUntag((tag ? s.slice(0, tag.index + 1) : s).trim().replace(/-\s+(?=\p{Ll})/gu, '').replace(/(10\.\d{4,9}\/(?:\S*[/.\-(])?)\s+(?=[\w(])/g, '$1'));
+  };
+  // (Every entry it could be, and the one that fits best: written as an
+  // entry is, with the initials cited, and the co-authors.)
+  const look = (n, text, strict, pageAt) => {
     const fold = srchFold(text);
+    let best = null;
+    const add = (f, names, starts) => {
+      const given = (/^[^\s,]+\s*,?\s*([^,(&\d]{1,40})/.exec(names) || ['', ''])[1].replace(/\s+and\s.*$/, '');
+      const fit = (starts ? 100 : 0) + (ini ? ccIniFit(ini, given) * 10 : 0) + ccWhoFit(who, names);
+      if (!best || fit > best.fit) best = Object.assign(f, { fit });
+    };
     for (const m of fold.matchAll(re)) {
       const at = m.index + m[1].length;
       // (Not a co-author's name: "Jones, A., & Smith, B.")
@@ -724,25 +801,41 @@ async function ccEntryFor(fam, year, near, ini) {
       // (Off the list's pages: only as an entry starts, "Zizzo, D. J.",
       // not a citation in the text, "Zizzo, 2010".)
       if (strict && !/^,\s*(?:\p{Lu}\.|\p{Lu}\p{Ll}+\s+(?!&|and\b))/u.test(text.slice(at + fam.length - 1).replace(/^[^,\s]*/, ''))) continue;
-      // (Its own year: the first after the name, not the next entry's; its
+      // (Its own year, or "(in press)": the first after the name, not the next entry's; its
       // words up to where the next entry starts.)
-      const after = text.slice(at, at + 400), fy = /(^|\D)((?:1[5-9]|20)\d\d)(?!\d)/.exec(after);
-      if (!fy || fy[2] !== year || fy.index > 120) continue;
-      const ye = fy.index + fy[0].length, nx = CC_NEXT_ENTRY.exec(after.slice(ye));
-      // (Words and DOIs broken at a line's end, joined.)
-      const words = after.slice(0, nx ? ye + nx.index + nx[0].length : 320).trim()
-        .replace(/-\s+(?=\p{Ll})/gu, '').replace(/(10\.\d{4,9}\/(?:\S*[/.\-(])?)\s+(?=[\w(])/g, '$1');
-      const f = { page: n, text: words };
-      if (!ini) return f;
-      const given = (/^[^\s,]+\s*,?\s*([^,(&\d]{1,40})/.exec(after) || ['', ''])[1].replace(/\s+and\s.*$/, '');
-      if (ccIniFit(ini, given) === 2) return f;
-      if (!first || (ccIniFit(ini, given) && !first.near)) first = Object.assign(f, { near: !!ccIniFit(ini, given) });
+      const after = text.slice(at, at + 1000), fy = /(^|\D)((?:1[5-9]|20)\d\d)([a-z](?![a-z]))?(?!\d)|\((?:in press|in prep(?:aration|\.)?|submitted|forthcoming|to appear|under review|unpublished|n\.\s?d\.)[^()]{0,12}\)/i.exec(after);
+      // (Many authors, as an entry starts: its year further on.)
+      const starts = /^[^\s,]+,\s*\p{Lu}\./u.test(after);
+      if (!fy || fy.index > (starts ? 400 : 120)) continue;
+      const names = after.slice(0, fy.index).replace(/[\s(]+$/, ''), from = fy.index + fy[0].length;
+      // (Not a citation in the text: "Levelt et al. (1991)".)
+      if (/^\S+(?:\s+et\s+al\.?|\s+(?:&|and)\s+\S+)$/.test(names)) continue;
+      if (fy[2] === year && !(letter && fy[3] && fy[3] !== letter)) {
+        const nx = CC_NEXT_ENTRY.exec(after.slice(from));
+        let len = nx ? from + nx.index + nx[0].length : Math.max(from + 200, 320);
+        const sm = [...after.slice(from, len).matchAll(CC_SAME_WHO)].find(s => /\]|\(/.test(s[0]));
+        if (sm) len = from + sm.index + 1;
+        // (Words and DOIs broken at a line's end, joined.)
+        add({ page: pageAt ? pageAt(at) : n, text: tidyWords(after.slice(0, len)) }, names, starts);
+      } else if (!strict && starts) {
+        // (Theirs, but of another year: one below it with no name of its own.)
+        const rest = text.slice(at + from, at + from + 6000), nm = CC_NEXT_ENTRY.exec(rest), part = nm ? rest.slice(0, nm.index + nm[0].length) : rest;
+        const same = [...part.matchAll(CC_SAME_WHO)], i = same.findIndex(s => s[1] === year && (!letter || !s[2] || s[2] === letter));
+        if (i < 0) continue;
+        const s = same[i], open = s.index + s[0].search(/\(?(?:1[5-9]|20)\d\d/), end = i + 1 < same.length ? same[i + 1].index + 1 : part.length;
+        add({ page: pageAt ? pageAt(at + from + open) : n, text: tidyWords(names + ' ' + part.slice(open, Math.min(end, open + 400))), bare: part.slice(open, open + 24).trim() }, names, starts);
+      }
     }
-    return null;
+    return best;
   };
   const list = await ccRefPages();
-  for (const { n, text } of list) { const f = look(n, text, false); if (f) return f; }
-  if (first) return first;
+  // (The list as one text: an entry, or the works of one name, can run
+  // over a page's end.)
+  let whole = '';
+  const marks = list.map(({ n, text }) => { const at = whole.length; whole += text + ' '; return { n, at }; });
+  const pageAt = i => { let n = marks.length ? marks[0].n : 0; for (const m of marks) if (m.at <= i) n = m.n; return n; };
+  const hit = look(0, whole, false, pageAt);
+  if (hit) return hit;
   // (A collection, each part with its own list, as commentaries are: the
   // citation's page and the next few.)
   if (near) {
@@ -754,7 +847,17 @@ async function ccEntryFor(fam, year, near, ini) {
       if (f) return f;
     }
   }
-  return first;
+  return null;
+}
+// How well an entry's authors fit those cited: "Meyer & Schriefers" with
+// Schriefers second, "Meyer et al." with three or more, "Meyer" alone.
+function ccWhoFit(who, names) {
+  if (!who) return 0;
+  const cited = [...String(who).replace(/['\u2019]s$/, '').matchAll(new RegExp(CC_NAME, 'gu'))].map(m => ccFam(m[0])).slice(1);
+  const f = srchFold(names), more = (f.match(/,\s*(?:\p{Ll}\.[\s-]*)+|\s(?:&|and)\s/gu) || []).length;
+  if (/\bet\s+al\b/.test(who)) return more > 2 || /\bet al\b/.test(f) ? 3 : more > 1 ? 1 : 0;
+  if (cited.length) return cited.every(c => f.includes(c)) ? 3 : 0;
+  return /\s(?:&|and)\s|\bet al\b/.test(f) ? 0 : 3;
 }
 // A page's text, read once.
 async function ccPageText(n) {
@@ -808,16 +911,24 @@ async function ccForText(text) {
 // (Yours at once, if the list isn't here yet: not waited for.)
 const ccRefsNow = () => { const e = infoEntry(); return e ? relState(e).refs || null : null; };
 async function ccForCite(t) {
-  const k = 'C|' + (infoEntry() ? infoEntry().k : '') + '|' + (t.ini || '') + '|' + t.fam + '|' + t.year;
+  const k = 'C|' + (infoEntry() ? infoEntry().k : '') + '|' + (t.ini || '') + '|' + (t.who || t.fam) + '|' + t.year + (t.letter || '');
   if (CC.found.has(k)) return CC.found.get(k);
-  const mine = ccByIni(ccMine(t.fam, t.year), t.ini, x => ((x.a && x.a[0]) || (x.e && x.e[0]) || [])[1]);
-  if (!ccRefsNow() && mine.length) return ccDedupe(mine.map(e => ({ e }))).slice(0, 4);
+  const byWho = (l, people) => { const fit = l.map(x => ccWhoFit(t.who, people(x).map((p, i) => (i ? ' & ' : '') + p).join(''))), most = Math.max(0, ...fit); return l.filter((x, i) => fit[i] === most); };
+  const mine = byWho(ccByIni(ccMine(t.fam, t.year), t.ini, x => ((x.a && x.a[0]) || (x.e && x.e[0]) || [])[1]), x => (x.a && x.a.length ? x.a : x.e || []).map(p => p[0]));
+  if (!ccRefsNow() && mine.length && !(t.letter && mine.length > 1)) return ccDedupe(mine.map(e => ({ e }))).slice(0, 4);
   const refs = await ccRefs();
-  let list = ccByIni((refs || []).filter(c => c.year === t.year && c.people[0] && ccFam(tsFamily(c.people[0])) === t.fam), t.ini, c => c.people[0].split(',')[1]);
+  let list = byWho(ccByIni((refs || []).filter(c => c.year === t.year && c.people[0] && ccFam(tsFamily(c.people[0])) === t.fam), t.ini, c => c.people[0].split(',')[1]), c => c.people.map(p => tsFamily(p)));
   if (!list.length) list = mine.map(e => ({ e }));
   if (!list.length) {
-    t.entry = t.entry || await ccEntryFor(t.fam, t.year, t.page, t.ini);
+    t.entry = t.entry || await ccEntryFor(t.fam, t.year, t.page, t.ini, t.letter, t.who);
     if (t.entry) list = await ccForText(t.entry.text);
+  }
+  // ("1997b", of several that year: the one its entry is.)
+  if (t.letter && list.length > 1) {
+    t.entry = t.entry || await ccEntryFor(t.fam, t.year, t.page, t.ini, t.letter, t.who);
+    const q = t.entry && refQuery(t.entry.text), fit = q ? list.filter(c => refFit(c.e ? { title: String(c.e.f.title || '').replace(/[{}]/g, ''), people: (c.e.a || []).map(p => p[0]), year: c.e.f.year } : c, q) > 0) : [];
+    if (fit.length) list = fit;
+    else if (t.entry) { const l = await ccForText(t.entry.text); if (l.length) list = l; }
   }
   list = ccDedupe(list).slice(0, 4);
   // (Nothing found isn't kept: it may be found later, back online.)
@@ -879,7 +990,7 @@ function ccLinkCite(t) {
   if (!r) return null;
   const hit = ccSpanAt(r.left + Math.min(4, r.width / 2), r.top + r.height / 2), win = hit && ccWindow(hit);
   const c = win && ccCiteAt(win);
-  if (c) return { fam: c.fam, ini: c.ini, year: c.year };
+  if (c) return { fam: c.fam, ini: c.ini, year: c.year, letter: c.letter, who: c.who };
   const fam = ccLinkFam(t);
   return fam ? { fam, year: null } : null;
 }
@@ -1100,7 +1211,7 @@ async function ccShow(t, pinned) {
         if (l[0]) list.push(Object.assign({}, l[0], { citedAs: w }));
       }
       for (const c of (t.note.cites || []).slice(0, 6)) {
-        const l = await ccForCite({ fam: c.fam, ini: c.ini, year: c.year, who: c.who, page: t.note.page });
+        const l = await ccForCite({ fam: c.fam, ini: c.ini, year: c.year, letter: c.letter, who: c.who, page: t.note.page });
         if (my !== CC.seq) return;
         if (l[0]) list.push(Object.assign({}, l[0], { citedAs: c.as }));
       }
@@ -1111,7 +1222,7 @@ async function ccShow(t, pinned) {
       // works found, those that fit them, if any do.)
       const c = ccLinkCite(t);
       t.text = await ccDestText(t.dest, t.where, c && c.fam);
-      if (c && c.year && !(t.text && ccHasCite(t.text, c))) { const en = await ccEntryFor(c.fam, c.year, t.a ? ccPageOf(t.a) : 0, c.ini); if (en) t.text = en.text; }
+      if (c && c.year && !(t.text && ccHasCite(t.text, c))) { const en = await ccEntryFor(c.fam, c.year, t.a ? ccPageOf(t.a) : 0, c.ini, c.letter, c.who); if (en) t.text = en.text; }
       list = t.text ? await ccForText(t.text) : [];
       if (c && c.year) { const fit = list.filter(x => ccFits(x, c)); if (fit.length) list = fit; }
     } else if (t.kind === 'entry') list = await ccForText(t.text);
@@ -1121,7 +1232,7 @@ async function ccShow(t, pinned) {
     }
     else {
       list = await ccForCite(t);
-      if (!t.entry) ccEntryFor(t.fam, t.year, t.page, t.ini).then(en => { if (en && my === CC.seq && CC.t === t) { t.entry = en; ccDraw(); } }).catch(() => {});
+      if (!t.entry) ccEntryFor(t.fam, t.year, t.page, t.ini, t.letter, t.who).then(en => { if (en && my === CC.seq && CC.t === t) { t.entry = en; ccDraw(); } }).catch(() => {});
     }
   } catch (err) { console.warn('A citation\u2019s card:', err); }
   if (my !== CC.seq || !CC.el) return;
@@ -1194,8 +1305,9 @@ function ccClick(ev) {
 // once the page is drawn, scrolled to and lit for a moment.
 async function ccGoToEntry(t, peek) {
   const first = new RegExp('^\\W*(?:\\[\\d+\\]\\s*|\\d+\\.\\s*)?' + ccEsc(srchFold(t.fam)) + '(?![a-z])'), any = new RegExp('(^|[^a-z])' + ccEsc(srchFold(t.fam)) + '(?![a-z])');
+  const bare = t.entry.bare && t.entry.bare.replace(/\s+/g, ' ').slice(0, 14);
   const has = (lines, j, re) => re.test(srchFold(lines[j].text)) && (lines[j].text + ' ' + ((lines[j + 1] || {}).text || '')).includes(t.year);
-  return ccToLine(t.entry.page, peek, lines => lines.find((x, j) => has(lines, j, first)) || lines.find((x, j) => has(lines, j, any)));
+  return ccToLine(t.entry.page, peek, lines => (bare && lines.find(L => L.text.replace(/\s+/g, ' ').startsWith(bare))) || lines.find((x, j) => has(lines, j, first)) || lines.find((x, j) => has(lines, j, any)));
 }
 // To a note: the line it starts on (its number, then its first words), lit.
 function ccGoToNote(note, peek) {

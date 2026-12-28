@@ -19,7 +19,7 @@
  */
 (function (root) {
   'use strict';
-  if (root.document) (root.LIBLANDE_PARTS = root.LIBLANDE_PARTS || {}).edits = '2026-12-26.01';
+  if (root.document) (root.LIBLANDE_PARTS = root.LIBLANDE_PARTS || {}).edits = '2026-12-28.10';
   const READING_FILE = 'reading-list.json',
     INBOX_FOLDER = 'Inbox', INBOX_FILE = 'LibLande inbox.bib', BACKUP_FOLDER = 'Backups';
   const READING_GROUP = '★ Reading List';
@@ -57,7 +57,22 @@
   // {text: the new text, or null to leave the file as it is, ...} or
   // throws, saying why nothing was saved.
   const CHANGED = 'Tap Refresh, wait for the library to update, and make your change again.';
-  const hashOf = (text, key) => { const loc = locateEntry_(text, key); return fingerprint_(text.slice(loc.start, loc.end)); };
+  const hashOf = (text, key) => { const loc = locateEntry_(text, key); return entryMark_(text.slice(loc.start, loc.end)); };
+  // BibDesk keeps each publication's link a second time, as bdsk-url-1, and
+  // stops to convert one with a url and no bdsk- field when it opens the
+  // .bib. In a .bib it has written, so, that's added with whatever else is
+  // saved, and one the same as the url follows it when it changes.
+  const macBib = text => /\n[ \t]*bdsk-(file|url)-\d/.test(text);
+  function withMacUrl(fields, set) {
+    const had = Object.keys(fields).filter(n => /^bdsk-(url|file)-\d+$/.test(n)).concat(Object.keys(set).filter(n => /^bdsk-(url|file)-\d+$/.test(n)));
+    const plain = v => String(v == null ? '' : v).trim().replace(/\\([_%&#~$])/g, '$1');
+    const url = plain('url' in set ? set.url : fields.url), was = plain(fields.url), ok = /^[a-z][a-z0-9+.-]*:\/\/[^\s{}\\]+$/i.test(url);
+    const more = {};
+    if (!had.length) { if (ok) more['bdsk-url-1'] = url; }
+    else if ('url' in set && was && url !== was) had.filter(n => /^bdsk-url-/.test(n) && !(n in set) && plain(fields[n]) === was).forEach(n => { more[n] = ok ? url : ''; });
+    return Object.keys(more).length ? Object.assign({}, set, more) : set;
+  }
+  const isAsRead = (text, key, h) => { const loc = locateEntry_(text, key); return markIs_(text.slice(loc.start, loc.end), h); };
   const groupsHashOf = parsed => fingerprint_(groupsComment_(parsed[1]));
   // (Also returns the .bib, read.)
   function checkGroup(text, name, keys, fileName) {
@@ -112,10 +127,12 @@
     // (As Code.gs's saveEntry, between reading the file and writing it.)
     saveEntry(text, req, fileName, stamp) {
       const before = parseBib_(text);
-      const clash = !!req.expectHash && hashOf(text, req.key) !== req.expectHash;
+      const clash = !!req.expectHash && !isAsRead(text, req.key, req.expectHash);
       const changingGroups = !!req.groups && ((req.groups.add || []).length + (req.groups.remove || []).length > 0);
-      const set = Object.assign({}, req.set || {});
-      const retype = !!req.type && (before[0].find(e => e[1] === req.key) || [])[0] !== String(req.type).toLowerCase();
+      let set = Object.assign({}, req.set || {});
+      const mine = before[0].find(e => e[1] === req.key);
+      if (Object.keys(set).length && mine && macBib(text)) set = withMacUrl(mine[2], set);
+      const retype = !!req.type && (mine || [])[0] !== String(req.type).toLowerCase();
       if (Object.keys(set).length || changingGroups || retype) set['date-modified'] = req.modified;
       let edited = Object.keys(set).length ? editEntry_(text, req.key, set) : text;
       if (retype) edited = setEntryType_(edited, req.key, req.type);
@@ -228,7 +245,7 @@
     // (groups: static groups it goes in, those there aren't yet made.)
     addToMain(text, type, key, fields, groups) {
       const before = parseBib_(text)[0];
-      let next = appendEntry_(text, bibEntryText_(type, key, fields));
+      let next = appendEntry_(text, bibEntryText_(type, key, macBib(text) ? withMacUrl({}, fields) : fields));
       (groups || []).forEach(name => { next = editGroups_(newGroup(next, name), key, [name], []); });
       const parsed = parseBib_(next), after = parsed[0];
       if (after.length !== before.length + 1 || !after.some(e => e[1] === key)) {
@@ -244,12 +261,15 @@
     // checked once. An entry that can't be edited is left out, with why.
     // An item can also go into static groups, or out of them (groups: {add,
     // remove}), which leaves its fields and date be.
+    // An item's type can change too (type), and was ({field: its value as
+    // it should be now, or null for none}) leaves the entry alone if one of
+    // those is something else.
     // (Also new entries added (adds: {type, key, fields}, at the end, so a
     // book comes after the chapters that name it, as BibTeX wants), and
     // entries taken out (removes: {key, expectHash}, as Undo does with
     // ones added so), in the same save.)
     saveMany(text, items, modified, adds, removes) {
-      const before = parseBib_(text)[0];
+      const before = parseBib_(text)[0], mac = macBib(text), fieldsOf = new Map(before.map(e => [e[1], e[2]]));
       let cur = text;
       const applied = [], skipped = [];
       adds = adds || []; removes = removes || [];
@@ -257,11 +277,11 @@
       adds.forEach(a => {
         if (have.has(a.key)) throw new Error('There\u2019s already a publication with the cite key ' + a.key + ', so Linden didn\u2019t save the changes.');
         have.add(a.key);
-        cur = appendEntry_(cur, bibEntryText_(a.type, a.key, a.fields));
+        cur = appendEntry_(cur, bibEntryText_(a.type, a.key, mac ? withMacUrl({}, a.fields) : a.fields));
       });
       const grouped = new Set(staticGroups_(parseBib_(text)[1]).flatMap(g => g.keys));
       removes.forEach(r => {
-        if (r.expectHash && hashOf(cur, r.key) !== r.expectHash) throw new Error(r.key + ' has been changed since it was added, so Linden didn\u2019t take it out.');
+        if (r.expectHash && !isAsRead(cur, r.key, r.expectHash)) throw new Error(r.key + ' has been changed since it was added, so Linden didn\u2019t take it out.');
         if (grouped.has(r.key)) throw new Error(r.key + ' is in a static group, so Linden didn\u2019t take it out.');
         const loc = locateEntry_(cur, r.key);
         let s = loc.start;
@@ -270,15 +290,22 @@
       });
       for (const it of items) {
         try {
-          if (it.expectHash && hashOf(cur, it.key) !== it.expectHash) throw new Error('It has been changed since Linden last read it (perhaps in another app).');
-          const fields = it.set && Object.keys(it.set).length;
-          const set = fields ? Object.assign({}, it.set, { 'date-modified': modified }) : {};
+          if (it.expectHash && !isAsRead(cur, it.key, it.expectHash)) throw new Error('It has been changed since Linden last read it (perhaps in another app).');
+          if (it.was) {
+            const now = before.find(e => e[1] === it.key);
+            if (!now) throw new Error('It isn\u2019t in the library any more.');
+            if (Object.keys(it.was).some(n => (now[2][n] || '') !== (it.was[n] || '')) || (it.wasType && now[0] !== it.wasType)) throw new Error('It has been changed since Linden last read it (perhaps in another app).');
+          }
+          const fields = (it.set && Object.keys(it.set).length) || it.type;
+          let set = fields ? Object.assign({}, it.set, { 'date-modified': modified }) : {};
+          if (fields && mac) set = withMacUrl(fieldsOf.get(it.key) || {}, set);
           const g = it.groups || {}, add = g.add || [], remove = g.remove || [];
           let next = fields ? editEntry_(cur, it.key, set) : cur;
+          if (it.type) next = setEntryType_(next, it.key, it.type);
           if (add.length) add.forEach(name => { next = ensureStaticGroup_(next, name); });
           if (add.length || remove.length) next = editGroups_(next, it.key, add, remove);
           cur = next;
-          applied.push({ key: it.key, set, add, remove });
+          applied.push({ key: it.key, set, add, remove, type: it.type });
         } catch (e) {
           skipped.push({ key: it.key, reason: e.message });
         }
@@ -289,6 +316,7 @@
       const keysAfter = new Set(after.map(e => e[1]));
       if (adds.some(a => !keysAfter.has(a.key)) || removes.some(r => keysAfter.has(r.key))) throw new Error('The publications added or taken out didn\u2019t come out as expected, so Linden didn\u2019t save the changes.');
       const byKey = new Map(after.map(e => [e[1], e]));
+      applied.forEach(a => { if (a.type && byKey.get(a.key)[0] !== a.type) throw new Error('The type of ' + a.key + ' didn\u2019t come out as expected, so Linden didn\u2019t save the updates.'); });
       applied.forEach(a => Object.keys(a.set).forEach(n => {
         const want = a.set[n] == null ? '' : String(a.set[n]), e = byKey.get(a.key);
         const got = e && e[2][n] !== undefined ? e[2][n] : '';
@@ -310,7 +338,7 @@
     trashEntry(text, key, expectHash) {
       const before = parseBib_(text);
       if (!before[0].some(e => e[1] === key)) throw new Error(key + ' isn\u2019t in the library any more. ' + CHANGED);
-      if (expectHash && hashOf(text, key) !== expectHash) throw new Error('This publication has been changed since Linden last read it (perhaps in another app). ' + CHANGED);
+      if (expectHash && !isAsRead(text, key, expectHash)) throw new Error('This publication has been changed since Linden last read it (perhaps in another app). ' + CHANGED);
       const groups = staticGroups_(before[1]).filter(g => g.keys.indexOf(key) >= 0).map(g => g.name);
       const loc0 = locateEntry_(text, key), entry = text.slice(loc0.start, loc0.end);
       let cur = groups.length ? editGroups_(text, key, [], groups) : text;
@@ -354,10 +382,10 @@
       if (!keys.has(req.key) && nk && keys.has(nk)) {
         // (Only if it's this one: its text with the old key back is what it was.)
         const l = locateEntry_(text, nk), asOld = text.slice(l.start, l.end).replace(nk, req.key);
-        if (!req.expectHash || fingerprint_(asOld) === req.expectHash) return { text: null, already: true, hash: hashOf(text, nk), gh: groupsHashOf(parseBib_(text)) };
+        if (!req.expectHash || markIs_(asOld, req.expectHash)) return { text: null, already: true, hash: hashOf(text, nk), gh: groupsHashOf(parseBib_(text)) };
       }
       const loc = locateEntry_(text, req.key);
-      if (req.expectHash && fingerprint_(text.slice(loc.start, loc.end)) !== req.expectHash) {
+      if (req.expectHash && !markIs_(text.slice(loc.start, loc.end), req.expectHash)) {
         throw new Error('This publication has been changed since Linden last read it (perhaps in another app). Tap Refresh, wait for the library to update, and try again.');
       }
       const newKey = String(req.newKey || '').trim();
@@ -401,6 +429,8 @@
           key: e[1], paths: f.file ? fileFieldPaths_(f.file) : [],
           fields: { author: f.author || '', editor: f.editor || '', title: f.title || '', year },
           added: !!f['date-added'], modified: !!f['date-modified'],
+          // (As they read, to match PDFs to.)
+          type: String(e[0] || '').toLowerCase(), title: clean_(latexToUnicode_(f.title || '')), who: parseNames_(f.author || f.editor || '').map(n => n[0]), year, doi: f.doi || '', venue: clean_(latexToUnicode_(f.journal || f.booktitle || '')),
         });
       });
       return { entries };
@@ -422,17 +452,37 @@
       }
       return { text: next };
     },
+    // The .bib without its links' bookmarks (slimBib_ in Build.gs), checked:
+    // nothing else changed. text: null if it has none. urls: the links
+    // BibDesk would stop to convert (withMacUrl) put in too.
+    slim(text, urls) {
+      const out = slimBib_(text), bare = t => t.replace(/(\n[ \t]*bdsk-file-\d+\s*=\s*\{)[A-Za-z0-9+\/=\s]*\}/gi, '$1}');
+      if (bare(out) !== bare(text)) throw new Error('Making the .bib smaller changed something else in it, so it was left as it was.');
+      let next = out;
+      if (urls && macBib(out)) {
+        const list = parseBib_(out)[0];
+        list.slice().sort((x, y) => y[3] - x[3]).forEach(([, key, fields, start, end]) => {
+          const set = withMacUrl(fields, {});
+          if (set['bdsk-url-1']) next = next.slice(0, start) + editEntry_(next.slice(start, end), key, set) + next.slice(end);
+        });
+        const after = parseBib_(next)[0];
+        if (after.length !== list.length || after.some((e, i) => e[1] !== list[i][1] || Object.keys(list[i][2]).some(n => e[2][n] !== list[i][2][n]))) throw new Error('Making the .bib smaller changed something else in it, so it was left as it was.');
+      }
+      return { text: next === text ? null : next };
+    },
     // attachPdf: the entry's fields, and which bdsk-file-N the PDF takes.
     attachPrepare(text, req) {
       const loc = locateEntry_(text, req.key);
-      if (req.expectHash && fingerprint_(text.slice(loc.start, loc.end)) !== req.expectHash) {
+      if (req.expectHash && !markIs_(text.slice(loc.start, loc.end), req.expectHash)) {
         throw new Error('This publication has been changed since Linden last read it (perhaps in another app). ' +
           'Tap Refresh, wait for the library to update, and try again.');
       }
       const fields = parseBib_(text.slice(loc.start, loc.end))[0][0][2];
       const nums = Object.keys(fields).map(n => /^bdsk-file-(\d+)$/.exec(n)).filter(Boolean).map(x => Number(x[1])).sort((a, b) => a - b);
       const n = req.replace && nums.length ? nums[0] : (nums.length ? nums[nums.length - 1] + 1 : 1);
-      return { fields, nums, n };
+      // (Sent again: linked already, if its file is where the link says.)
+      const linked = nums.map(k => { try { return plistRelativePath_(Array.from(atob(fields['bdsk-file-' + k].replace(/\s+/g, '')), c => c.charCodeAt(0))); } catch (e) { return null; } });
+      return { fields, nums, n, linked, hash: hashOf(text, req.key) };
     },
     attachEdit(text, req, n, value) {
       const set = {};
@@ -519,7 +569,7 @@
       const base = m.name.replace(/\.bib$/i, '');
       const copy = await S.copy(m.id, folder.id, base + ' ' + (when || fileTime()) + '.bib', 'id,size');
       if (!copy || String(copy.size) !== String(m.size)) throw new Error('Linden couldn’t make a backup copy, so it didn’t save.');
-      return folder;
+      return Object.assign({}, folder, { copyId: copy.id });
     }
     // Which copies of the file are kept: the newest KEEP_RECENT, then the
     // newest of each day for KEEP_DAYS days, then of each week for
@@ -546,21 +596,33 @@
     // file changed while this ran, its side effects are undone and it runs
     // again on the new text; after 3 tries, nothing is saved.
     // step(what), if given, hears each step as it starts.
-    async function changeFile(id, change, when, step) {
+    // (early: the backup is made while the change is worked out, for one that
+    // does nothing but that; let go again if there's nothing to save.)
+    async function changeFile(id, change, when, step, early) {
       step = step || (() => {});
       for (let attempt = 0; attempt < 3; attempt++) {
         step('Reading your .bib file');
         const { m, text } = await read(id);
         step('Making the changes');
-        const out = await change(text, m);
+        const copying = early ? backup(m, when).then(folder => ({ folder }), error => ({ error })) : null;
+        const unused = () => { if (copying) copying.then(c => c.folder && S.trash(c.folder.copyId)).catch(() => {}); };
+        let out;
+        try { out = await change(text, m); } catch (e) { unused(); throw e; }
+        if (!out || out.text == null || out.text === text) unused();
         if (!out || out.text == null || out.text === text) return Object.assign({ m }, out || {});
+        // (Kept small, if that's chosen: whatever bookmarks another app put
+        // back taken out as this is saved.)
+        try {
+          const st = await settings();
+          if (st && st.smallBib && st.bibId === id) { const slim = await run('slim', out.text); if (slim.text) out.text = slim.text; }
+        } catch (e) { console.warn('Keeping the .bib small:', e.message); }
         // (The backup first, then the check right before writing, so a
         // change made meanwhile, as by BibDesk, has as little time as can
         // be to slip in between and be overwritten.)
         let folder;
         try {
           step('Making a backup copy');
-          folder = await backup(m, when);
+          if (copying) { const c = await copying; if (c.error) throw c.error; folder = c.folder; } else folder = await backup(m, when);
         } catch (e) {
           if (out.undo) await out.undo();
           throw e;
@@ -646,7 +708,8 @@
       });
       const folder = await authorFolder(rootId, name.folder, blocked);
       const taken = {};
-      (await S.children(folder.id, { fields: 'name' })).forEach(f => { taken[f.name.normalize('NFC')] = true; });
+      const there = await S.children(folder.id, { fields: 'id,name' });
+      there.forEach(f => { if (f.id !== uploadId) taken[f.name.normalize('NFC')] = true; });
       const file = await meta(uploadId, 'id,name,parents');
       const ext = ((/\.[A-Za-z0-9]{1,5}$/.exec(file.name) || ['.pdf'])[0]).toLowerCase();
       let fileName = null;
@@ -656,7 +719,8 @@
       }
       if (!fileName) throw new Error('The folder ' + folder.name + ' already has 100 files named “' + name.base + '”.');
       const oldParent = file.parents && file.parents[0], oldName = file.name;
-      await S.move(file.id, folder.id, oldParent, fileName);
+      // (There already: filed before, and the link not made.)
+      if (oldParent !== folder.id || oldName !== fileName) await S.move(file.id, folder.id, oldParent, fileName);
       const relPath = segs.concat([folder.name, fileName]).join('/');
       return {
         relPath,
@@ -764,7 +828,7 @@
       req = Object.assign({}, req, { set: texSafe(Object.assign({}, req.set || {})) });
       const id = req.where === 'inbox' ? await inboxFile(false) : await mainBibId();
       if (!id) throw new Error('Linden couldn’t find the file to edit.');
-      const out = await changeFile(id, async (text, m) => run('saveEntry', text, req, m.name, req.where !== 'inbox' ? Date.parse(m.modifiedTime) : null), req.backupName);
+      const out = await changeFile(id, async (text, m) => run('saveEntry', text, req, m.name, req.where !== 'inbox' ? Date.parse(m.modifiedTime) : null), req.backupName, null, true);
       if (!out.text) return { stamp: Date.parse(out.m.modifiedTime), unchanged: true, hash: out.hash, already: !!out.already };
       return { stamp: out.stamp, hash: out.hash, groupsHash: out.groupsHash };
     });
@@ -791,7 +855,7 @@
           if (filed) await filed.undo();
           throw e;
         }
-      }, req.backupName);
+      }, req.backupName, null, true);
       if (filed) noteFiled(filed);
       return { key: req.key, hash: out.hash, gh: out.gh || null, file: filed && filed.info, already: !!out.already };
     });
@@ -800,10 +864,16 @@
     // attachPdf). With replace, it takes the place of the first linked
     // file, which goes to the Drive trash.
     F.attachPdf = req => serial(async () => {
-      let filed = null, nums = [];
+      let filed = null, nums = [], already = null;
       const out = await changeFile(await mainBibId(), async (text, m) => {
         const pre = await run('attachPrepare', text, req);
         nums = pre.nums;
+        // (Perhaps done before, its answer lost: not filed or linked twice.)
+        if (req.again) {
+          const f = await meta(req.uploadId, 'id,name');
+          const rel = pre.linked.find(p => p && p.split('/').pop().normalize('NFC') === f.name.normalize('NFC'));
+          if (rel) { already = { n: f.name, p: rel, id: f.id }; return { text: null, hash: pre.hash }; }
+        }
         filed = await filePdf(m, req.uploadId, pre.fields, req.prefix, req.avoid);
         try {
           return Object.assign(await run('attachEdit', text, req, pre.n, bdskValue(filed.relPath)), { undo: filed.undo });
@@ -811,16 +881,25 @@
           await filed.undo();
           throw e;
         }
-      }, req.backupName);
-      noteFiled(filed);
+      }, req.backupName, null, true);
+      if (filed) noteFiled(filed);
       let trash = null;
       if (req.replace && req.replaceId) {
         try {
+          const d = already && await B.readJson(await B.dataFolder(), TRASH_FILE);
+          if (d && Object.values(d.items || {}).some(x => (x.files || []).some(g => g.id === req.replaceId))) return { hash: out.hash, file: already, replaced: true, trash: d };
           const f = await toTrash(req.replaceId);
           trash = await trashNote({ id: trashId(), kind: 'pdf', key: req.key, files: [f], title: req.title || f.n, who: req.who || '', year: req.year || '', deletedAt: Date.now() });
         } catch (e) { try { await S.trash(req.replaceId); } catch (e2) { /* already gone */ } }
       }
-      return { hash: out.hash, file: filed.info, replaced: !!(req.replace && nums.length), trash };
+      return { hash: out.hash, file: already || filed.info, replaced: !!(req.replace && nums.length), trash };
+    });
+    // The .bib made smaller now (slimBib_ in Build.gs), backed up first as
+    // for any change. Answers with its size before and after.
+    F.slimBib = req => serial(async () => {
+      const out = await changeFile(await mainBibId(), text => run('slim', text, true), req && req.backupName);
+      const was = Number(out.m.size) || 0;
+      return { was, now: out.saved ? Number(out.saved.size) || 0 : was, stamp: out.stamp || null };
     });
 
     /* -------------------------------------------- the Trash */
@@ -936,7 +1015,19 @@
     // written only if the file hasn't changed since it was read (else read
     // again), so two devices adding at once both stay.
     const INBOX_JSON = 'inbox.json', blankInbox = () => ({ v: 1, items: {} });
-    F.getInbox = async () => (await B.readJson(await B.dataFolder(), INBOX_JSON)) || blankInbox();
+    // (With its stamp, given back next time: not changed since, only the
+    // stamp comes, and the file isn't fetched.)
+    const readIfNew = async (name, blank, stamp) => {
+      const f = await B.named(await B.dataFolder(), name, 'id,modifiedTime');
+      if (!f) return blank();
+      const now = f.modifiedTime ? f.id + ' ' + f.modifiedTime : '';
+      if (now && now === stamp) return { stamp };
+      const raw = await B.text(f.id);
+      let v = null;
+      try { v = JSON.parse(raw); } catch (e) { /* as blank */ }
+      return Object.assign(v && typeof v === 'object' ? v : blank(), { stamp: now });
+    };
+    F.getInbox = stamp => readIfNew(INBOX_JSON, blankInbox, stamp);
     F.putInbox = req => serial(async () => changeJson(INBOX_JSON, blankInbox, d => {
       d.items = d.items || {};
       let n = 0;
@@ -947,7 +1038,7 @@
     // Reviews (LibLande/reviews.json: drafts you review, see app/reviews.js):
     // each draft and each group kept at its latest change, as the Inbox.
     const REVIEWS_JSON = 'reviews.json', blankReviews = () => ({ v: 1, items: {}, groups: {} });
-    F.getReviews = async () => (await B.readJson(await B.dataFolder(), REVIEWS_JSON)) || blankReviews();
+    F.getReviews = stamp => readIfNew(REVIEWS_JSON, blankReviews, stamp);
     F.putReviews = req => serial(async () => changeJson(REVIEWS_JSON, blankReviews, d => {
       let n = 0;
       ['items', 'groups', 'prefs'].forEach(k => {
@@ -1048,8 +1139,9 @@
       return serial(async () => {
       const items = (req.items || []).map(x => Object.assign({}, x, x.set ? { set: texSafe(Object.assign({}, x.set)) } : {}));
       const adds = (req.adds || []).map(a => Object.assign({}, a, { fields: texSafe(Object.assign({}, a.fields)) }));
-      const out = await changeFile(await mainBibId(), text => run('saveMany', text, items, req.modified, adds, req.removes || []), req.backupName, step);
-      return { stamp: out.stamp || null, hashes: out.hashes || {}, skipped: out.skipped || [], gh: out.gh || null };
+      const out = await changeFile(await mainBibId(), text => run('saveMany', text, items, req.modified, adds, req.removes || []), req.backupName, step, true);
+      // (sets: the fields as they were written, a bare & made \&.)
+      return { stamp: out.stamp || null, hashes: out.hashes || {}, skipped: out.skipped || [], gh: out.gh || null, sets: Object.fromEntries(items.filter(x => x.set).map(x => [x.key, x.set])) };
       });
     };
 
@@ -1142,9 +1234,14 @@
     // it fails partway.
     // req: {name, bibText, files: [{path (from the .bib's folder), file}],
     // now (BibDesk's time), onProgress(done, total)}.
+    // Or, with PDFs matched to its references (app/pdfmatch.js): links,
+    // [{key, file, name}], what goes with what, in place of its own links;
+    // and adds, [{type, key, fields}], works to put in with them.
+    F.importPlan = text => run('importPlan', text);
     F.importLibrary = async req => {
-      const text = String(req.bibText || '').replace(/^\uFEFF/, '');
+      let text = String(req.bibText || '').replace(/^\uFEFF/, '');
       if (!/@\w+\s*\{/.test(text)) throw new Error('That .bib has no publications in it.');
+      for (const a of req.adds || []) text = (await run('addToMain', text, a.type, a.key, texSafe(Object.assign({}, a.fields)), [])).text;
       const plan = await run('importPlan', text);
       const norm = p => String(p || '').replace(/\\/g, '/').replace(/^(\.\/)+/, '').normalize('NFC');
       const byPath = new Map(), byName = new Map();
@@ -1158,7 +1255,10 @@
       const local = p => byPath.get(norm(p)) || byName.get(norm(p).split('/').pop()) || null;
       const jobs = [];
       let missing = 0;
-      plan.entries.forEach(e => e.paths.forEach((p, i) => {
+      if (req.links) {
+        const byKey = new Map(plan.entries.map(e => [e.key, e]));
+        req.links.forEach((l, i) => { const e = byKey.get(l.key); if (e) jobs.push({ e, i, x: { path: l.name, file: l.file } }); });
+      } else plan.entries.forEach(e => e.paths.forEach((p, i) => {
         if (/\.html?$/i.test(p)) return;
         const x = local(p);
         if (x) jobs.push({ e, i, x }); else missing++;
