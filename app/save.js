@@ -1,8 +1,8 @@
 ﻿// Linden: saving the marks: to Google Drive (checked first), kept on this device between uploads, and auto-save.
 // (One of the app's scripts, which share one scope, loaded in order by
-// index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, ownstyle, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, commentsview, abstract, pdfmatch, tour, tryit, start.)
+// index.html: files, library, apa, csl, marks, reader, figures, save, contents, bookmarks, pdflib, editing, cite, ownstyle, notes, citecheck, newpapers, ocr, split, addpages, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, commentsview, abstract, pdfmatch, tour, tryit, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/save.js'] = '2026-12-28.11';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/save.js'] = '2026-12-29.04';
 /* ---- saving markup */
 // A new mark isn't in the PDF's annotations until PDF.js commits it (on a
 // change of tool), so anything done with a tool counts as possibly
@@ -350,7 +350,9 @@ async function checkPdf(bytes, pages) {
 // Drive), and the paper is opened again where you are (or, if it's open
 // behind the library, when you go back to it).
 // (opts.page: the page to open it at, as when pages were added;
-// opts.samePages: the edit keeps the page count, which is checked.)
+// opts.samePages: the edit keeps the page count, which is checked, as is
+// opts.pages, the count it should have; opts.saved: run once it's uploaded,
+// before the paper's opened again.)
 async function rewritePdf(file, edit, opts = {}) {
   const showing = () => V.file && V.file.id === file.id && V.doc;
   if (!showing()) throw new Error('the paper isn\u2019t open.');
@@ -359,7 +361,7 @@ async function rewritePdf(file, edit, opts = {}) {
     if (r !== true) throw new Error('your marks couldn\u2019t be saved first' + (r === 'kept' ? ' (you\u2019re offline)' : '') + '.');
   }
   if (!showing()) throw new Error('the paper was closed.');
-  const md5 = V.md5, pages = opts.samePages ? V.doc.numPages : 0, out = await edit(V.bytes);
+  const md5 = V.md5, pages = opts.pages || (opts.samePages ? V.doc.numPages : 0), out = await edit(V.bytes);
   const now = await pdfMd5(file).catch(() => null);
   if (md5 && now && now !== md5) throw new Error('the PDF changed on ' + STORE_NAME() + ' meanwhile.');
   await callServer('backupPdf', file.id);
@@ -367,6 +369,7 @@ async function rewritePdf(file, edit, opts = {}) {
   recentPdfs.delete(file.id); recentPdfs.set(file.id, out); trimRecentPdfs();
   if (newMd5) recentMd5.set(file.id, newMd5); else recentMd5.delete(file.id);
   THUMBS.delete(file.id);
+  if (opts.saved) opts.saved();
   // (Marks made in the moment since are offered to Combine, as the PDF on
   // Drive is newer.) The sidebar as it was: open (even on a phone, to
   // turn another page), scrolled to the same place.

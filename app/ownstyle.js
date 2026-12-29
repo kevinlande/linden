@@ -1,8 +1,8 @@
 ﻿// Linden: Your own citation styles: a style kept as chips (which fields, in what order, how each looks, and the punctuation around it), and turned into a CSL style for citeproc-js (ownCsl). docs/custom-styles-plan.md.
 // (One of the app's scripts, which share one scope, loaded in order by
-// index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, ownstyle, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, commentsview, abstract, pdfmatch, tour, tryit, start.)
+// index.html: files, library, apa, csl, marks, reader, figures, save, contents, bookmarks, pdflib, editing, cite, ownstyle, notes, citecheck, newpapers, ocr, split, addpages, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, commentsview, abstract, pdfmatch, tour, tryit, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/ownstyle.js'] = '2026-12-28.11';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/ownstyle.js'] = '2026-12-29.04';
 /* ---- a style, as chips */
 // A style is { name, base, t: { cite, article, book... }, and the rest of
 // it, for every type (OWN_REST) }. A chip is { f, form, b, a, st, w }: the

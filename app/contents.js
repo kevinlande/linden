@@ -1,8 +1,8 @@
 ﻿// Linden: an outline made from the printed Contents of a scanned or unmarked book.
 // (One of the app's scripts, which share one scope, loaded in order by
-// index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, ownstyle, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, commentsview, abstract, pdfmatch, tour, tryit, start.)
+// index.html: files, library, apa, csl, marks, reader, figures, save, contents, bookmarks, pdflib, editing, cite, ownstyle, notes, citecheck, newpapers, ocr, split, addpages, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, commentsview, abstract, pdfmatch, tour, tryit, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/contents.js'] = '2026-12-28.11';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/contents.js'] = '2026-12-29.04';
 /* ---- an outline from the printed Contents */
 // For a PDF with no outline of its own: its Contents page (in the first 25
 // pages, perhaps running over several) read line by line: each entry, its

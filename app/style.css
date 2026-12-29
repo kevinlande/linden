@@ -152,7 +152,7 @@
 :root[data-glass] .v-tabs { background: linear-gradient(to bottom, color-mix(in srgb, var(--panel) 80%, transparent), color-mix(in srgb, var(--panel) 55%, transparent)); }
 /* (The light rim along a glass top edge only on what floats: on the bars
    at the top of the screen it drew a thin line under the status bar.) */
-:root[data-glass] .v-palette, :root[data-glass] .vp-show, :root[data-glass] .menu-list, :root[data-glass] .quote-bar, :root[data-glass] .ref-card, :root[data-glass] .rel-card, :root[data-glass] .cc-card, :root[data-glass] #vPages .editToolbar, :root[data-glass] .listwrap > .pick-bar, :root[data-glass] .vp-panel, :root[data-glass] .v-comment, :root[data-glass] .np, :root[data-glass] .access-card, :root[data-glass] .v-ocr, :root[data-glass] .v-tone, :root[data-glass] .ci-list:not(.ci-strip), :root[data-glass] .ci-sel {
+:root[data-glass] .v-palette, :root[data-glass] .vp-show, :root[data-glass] .menu-list, :root[data-glass] .quote-bar, :root[data-glass] .v-region, :root[data-glass] .ref-card, :root[data-glass] .rel-card, :root[data-glass] .cc-card, :root[data-glass] #vPages .editToolbar, :root[data-glass] .listwrap > .pick-bar, :root[data-glass] .vp-panel, :root[data-glass] .v-comment, :root[data-glass] .np, :root[data-glass] .access-card, :root[data-glass] .v-ocr, :root[data-glass] .v-tone, :root[data-glass] .ci-list:not(.ci-strip), :root[data-glass] .ci-sel {
   background: color-mix(in srgb, var(--panel) 62%, transparent);
   -webkit-backdrop-filter: saturate(190%) blur(26px); backdrop-filter: saturate(190%) blur(26px);
   border-color: var(--glass-edge); box-shadow: inset 0 1px 0 var(--glass-rim), inset 0 0 0 .5px var(--glass-rim), var(--shadow);
@@ -533,7 +533,7 @@ svg.i { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor;
 #setup .set-top:has(> .sheet-head[hidden]) { position: static; margin: 0; padding: 0; border: 0; background: none; }
 #setup .set-top .sheet-head { position: static; margin: 0; padding-left: 0; padding-right: 0; padding-bottom: 2px; background: none !important; border-bottom: 0; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
 /* The tabs: the segmented control (scrolling sideways when narrow). */
-.set-tabs { display: flex; width: max-content; max-width: 100%; overflow-x: auto; scrollbar-width: none; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); }
+.set-tabs { display: flex; width: max-content; max-width: 100%; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); }
 .set-tabs[hidden] { display: none; }
 /* (The card's parts no wider than it: the tabs scroll sideways instead.) */
 #setup .setup-card > * { min-width: 0; }
@@ -1071,7 +1071,7 @@ body:has(#sheet:not([hidden])) .pick-bar { visibility: hidden; }
 .tab-x .i { width: 12px; height: 12px; stroke-width: 2.2; }
 /* Recently viewed: a button among the tabs, highlighted when showing. */
 .tb-tabs #recentBtn { flex: none; height: 28px; padding: 0 6px; margin-left: 2px; }
-.tab-scroll { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 2px; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch; }
+.tab-scroll { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 2px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch; }
 .tab-scroll::-webkit-scrollbar { display: none; }
 /* A tab being dragged to another place (tabDrag): lifted, over the others. */
 .tab-scroll .tab, .v-tabs .v-tab { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
@@ -1156,7 +1156,10 @@ body:has(#sheet:not([hidden])) .pick-bar { visibility: hidden; }
   .tb-reader .ct, .v-half-r .ct, .tb-reviews .ct, .rv-th .ct, .v-rv .ct { min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--accent); color: var(--accent-ink); font: 600 11px var(--ui); display: inline-grid; place-items: center; font-variant-numeric: tabular-nums; }
   .tb-reader .ct:empty, .v-half-r .ct:empty, .tb-reviews .ct:empty, .rv-th .ct:empty, .v-rv .ct:empty { display: none; }
   .v-rv .ct { margin-left: 6px; }
-  /* (No \u25be: the count lists the open papers.) */
+  /* (Its count lists the open papers: a small arrow in it says so.) */
+  .tb-reader .ct, .v-half-r .ct, #rvToReader .ct { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 4px; height: 20px; padding: 0 7px 0 8px; border-radius: 10px; }
+  .tb-reader .ct::after, .v-half-r .ct::after, #rvToReader .ct::after { content: ""; flex: none; width: 4px; height: 4px; margin-top: -3px; border: solid currentColor; border-width: 0 1.6px 1.6px 0; transform: rotate(45deg); transition: transform var(--dur-q) var(--ease); }
+  .v-half-r .ct[aria-expanded="true"]::after { transform: rotate(225deg); margin-top: 2px; }
   .toolbar .tb-reader-pair .tb-btn.tb-reader-more { display: none; }
   .tb-reader .ct, #rvToReader .ct { cursor: pointer; transition: transform .1s, box-shadow .1s; }
   @media (hover: hover) { .tb-reader .ct:hover, #rvToReader .ct:hover { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 25%, transparent); } }
@@ -1823,8 +1826,10 @@ details.d-sec[open] summary { margin-bottom: 8px; }
      them: its glass blur makes it a layer of its own.) */
   position: relative; z-index: 2;
 }
-/* Open papers, as tabs under the viewer's bar. */
-.v-tabs { flex: none; display: flex; align-items: center; gap: 2px; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch;
+/* Open papers, as tabs under the viewer's bar. (Sideways only: a tab's x
+   has a touch area taller than the strip, which else could be dragged up
+   and down in it.) */
+.v-tabs { flex: none; display: flex; align-items: center; gap: 2px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch;
   padding: 4px calc(8px + env(safe-area-inset-right, 0px)) 4px calc(8px + env(safe-area-inset-left, 0px)); background: var(--panel); border-bottom: 1px solid var(--line); }
 .v-tabs::-webkit-scrollbar { display: none; }
 .v-tabs:empty, .v-tabs.single { display: none; }
@@ -1874,14 +1879,17 @@ details.d-sec[open] summary { margin-bottom: 8px; }
 /* The bars at the top float over the page (which starts below them), so
    while reading on a touch screen they can slide away without the page
    moving: a tap on the page hides them or brings them back. (The markup
-   toolbar stays; its own button hides it.) --top-h is their height. */
+   toolbar stays; its own button hides it. At the top it's their last row,
+   and they slide up only as far as it: --bar-keep, barsKeep in reader.js.)
+   --top-h is their height. */
 .v-top { position: absolute; z-index: 8; top: 0; left: 0; right: 0; transition: transform .3s cubic-bezier(.2, .8, .2, 1); will-change: transform; }
-.viewer.bars-hidden .v-top, .viewer.kb-tight .v-top { transform: translateY(-100%); }
+.viewer.bars-hidden .v-top { transform: translateY(calc(-100% + var(--bar-keep, 0px))); }
+.viewer.kb-tight .v-top { transform: translateY(-100%); }
 .viewer.kb-tight :is(.v-side, .v-fside) { top: 0; }
 .viewer.kb-tight :is(.v-palette, .vp-show) { opacity: 0; pointer-events: none; }
 .viewer.kb-lift .v-scroll .pdfViewer { padding-top: 8px; }
 .viewer.kb-tight .rn-foot { display: none; }
-.viewer.kb-tight .rn-tools { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+.viewer.kb-tight .rn-tools { flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
 .viewer.kb-tight .rn-tools > * { flex-shrink: 0; }
 /* Showing and hiding: an eased glide (as iOS's), the fade a touch quicker. */
 .v-palette, .vp-show, .vp-panel { --glide: cubic-bezier(.32, .72, 0, 1); }
@@ -2255,7 +2263,7 @@ body.is-offline .fileicon:not(.saved), body.is-offline .pdf:not(.saved) { opacit
 .np-jrow .np-jadd .i { transform: none; }
 .np-jrow .np-jadd.on { color: var(--accent); }
 .np-jfind { margin: 0 0 8px; }
-.np-tabs.np-journals { flex: 1; min-width: 0; flex-wrap: nowrap; overflow-x: auto; margin: 0; padding: 2px 0; scrollbar-width: none; overscroll-behavior-x: contain; }
+.np-tabs.np-journals { flex: 1; min-width: 0; flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; margin: 0; padding: 2px 0; scrollbar-width: none; overscroll-behavior-x: contain; }
 .np-journals::-webkit-scrollbar { display: none; }
 .np-journals .np-tab { flex: none; font-size: 12.5px; padding: 3px 9px; white-space: nowrap; }
 .np-err { margin: 0; font-size: 13px; color: var(--warn); }
@@ -2346,15 +2354,32 @@ a.ms-ib { text-decoration: none; }
 .tb-add-pair:has(#addBtn[hidden]) { display: none; }
 .menu-list .op-row { display: flex; align-items: center; gap: 2px; }
 .menu-list .op-row > button:first-child { flex: 1; min-width: 0; }
-.menu-list.open-menu button[data-op] { grid-template-columns: 34px minmax(0, 1fr); align-items: center; gap: 10px; flex: 1; min-width: 0; }
+.menu-list.open-menu button[data-op] { grid-template-columns: 46px minmax(0, 1fr); align-items: center; gap: 11px; flex: 1; min-width: 0; }
 .menu-list button.op-x { display: grid; place-items: center; width: 30px; height: 30px; flex: none; padding: 0; border-radius: 50%; color: var(--faint); }
 @media (hover: hover) { .menu-list button.op-x:hover { color: var(--text); background: var(--side-hover); } }
 .menu-list button.op-x .i { width: 15px; height: 15px; }
 .open-menu .op-text { display: grid; gap: 1px; min-width: 0; }
-.open-menu .op-thumb { display: grid; place-items: center; width: 34px; height: 44px; overflow: hidden; border: 1px solid var(--line); border-radius: 3px; background: #fff; color: var(--faint); }
+.open-menu .op-thumb { display: grid; place-items: center; width: 46px; height: 60px; overflow: hidden; border: 1px solid var(--line); border-radius: 3px; background: #fff; color: var(--faint); }
 .open-menu .op-thumb img { width: 100%; height: 100%; object-fit: cover; object-position: top; }
 .open-menu .op-thumb .i { width: 18px; height: 18px; }
-.open-menu [aria-current="true"] .rc-title::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 7px; vertical-align: 2px; border-radius: 50%; background: var(--accent); }
+.menu-list.open-menu { display: flex; flex-direction: column; overflow: hidden; }
+.open-menu > .menu-head { flex: none; }
+.op-rows { min-height: 0; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+.menu-list .op-row[hidden] { display: none; }
+/* (The one in front: its row tinted, its picture outlined.) */
+.op-row { border-radius: 8px; }
+.op-row.on { background: var(--accent-soft); }
+.op-row.on .op-thumb { border-color: transparent; box-shadow: 0 0 0 2px var(--accent); }
+.op-row.on button.op-x { color: var(--muted); }
+@media (hover: hover) { .menu-list .op-row.on button:hover { background: color-mix(in srgb, var(--accent) 12%, transparent); } }
+/* Its author and page, then whether it's kept on this device. */
+.op-sub { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.op-st, .op-kept { flex: none; display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--muted); }
+.op-st:empty { display: none; }
+.op-kept .kept-badge { margin-left: 3px; width: 16px; height: 13.5px; --bf: transparent; }
+body.is-offline .op-row:not(.kept):not(.on) :is(.op-thumb, .rc-title) { opacity: .45; }
+.menu-list .cite-find.op-find { flex: none; margin: 4px 4px 6px; }
+@media (pointer: coarse) { .menu-list .cite-find.op-find { height: 40px; } .op-find input { font-size: 16px; } }
 #readerBtn, #addBtn, .icon-menu button, .add-menu { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 .menu-list.add-menu button.mi { display: flex; align-items: center; gap: 11px; }
 .add-menu .mi > .i { width: 20px; height: 20px; flex: none; }
@@ -2399,7 +2424,7 @@ a.ms-ib { text-decoration: none; }
 .v-rail[hidden] { display: none; }
 /* (With the top bar hidden, the scroll bar runs from the window's top.) */
 .v-rail { transition: top .3s cubic-bezier(.2, .8, .2, 1); }
-.viewer.bars-hidden .v-rail { top: calc(env(safe-area-inset-top, 0px) + 6px); }
+.viewer.bars-hidden .v-rail { top: calc(max(env(safe-area-inset-top, 0px), var(--bar-keep, 0px)) + 6px); }
 @media (prefers-reduced-motion: reduce) { .v-rail { transition: none; } }
 .l-rail { z-index: 6; }
 .v-grab-tip:empty { display: none; }
@@ -2539,6 +2564,26 @@ a.ms-ib { text-decoration: none; }
 @media (pointer: coarse) { .v-thumb-rot button { padding: 8px; } }
 .v-thumb-n { font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .v-thumb.current .v-thumb-n { color: var(--accent); font-weight: 600; }
+/* Add pages: the + in the row above; the pages just added; where a PDF
+   dropped here would go; its window. */
+.v-thumbs-head .add { color: var(--accent); }
+.v-thumbs-head span { white-space: nowrap; }
+@media (pointer: coarse) { .v-thumbs-head { gap: 0; } .v-thumbs-head button { padding: 8px 7px; } }
+.v-thumb.added .v-thumb-n::after { content: " \00b7  added"; color: var(--accent); font-weight: 600; }
+.v-thumbs { position: relative; }
+.ap-line { position: absolute; left: 10px; right: 10px; height: 3px; border-radius: 2px; background: var(--accent); pointer-events: none; }
+.ap-seg { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+.sheet .setup-card:has(#apFile) { width: min(480px, 100%); }
+#sheetBody:has(#apFile) .grp-fieldset, #apFile { margin-top: 10px; }
+#apHint { margin-top: 12px; }
+.ap-seg { margin-top: 6px; }
+#sheetBody #apRange { margin-top: 10px; }
+.ap-file { display: flex; align-items: center; gap: 10px; }
+.ap-file > div { flex: 1; min-width: 0; }
+.ap-file b { display: block; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ap-file small { color: var(--muted); font-size: 12.5px; }
+.sheet.compact .setup-card #apRange input { width: 72px; text-align: center; }
+@media (pointer: coarse) { .ap-seg button { min-height: 40px; } .sheet.compact .setup-card #apRange input { height: 44px; font-size: 16px; } }
 .v-marks { padding: 2px 0 24px; }
 /* The annotations' Summary | For AI | To notes: one bar split in equal
    parts, as Related's Cited here | Related, so it fits a narrow sidebar. */
@@ -2589,9 +2634,10 @@ a.ms-ib { text-decoration: none; }
 .v-mark-note { font-size: 12.5px; line-height: 1.4; font-style: italic; }
 /* Bookmarked pages: a ribbon in each page's top right corner, and their
    list in the side panel. The corner shows nothing until tapped: the first
-   tap shows the ribbon's outline, a second bookmarks the page. */
-.pg-mark { position: absolute; z-index: 20; top: 0; right: 0; width: 44px; height: 46px; padding: 0; border: 0; background: none; cursor: pointer; pointer-events: auto; -webkit-tap-highlight-color: transparent; }
-.pg-mark svg { position: absolute; top: 0; right: 12px; width: 20px; height: 28px; fill: none; stroke: rgba(27, 35, 33, .55); stroke-width: 1.4; opacity: 0; transition: opacity .15s, fill .15s, stroke .15s; }
+   tap shows the ribbon's outline, a second bookmarks the page. (In from
+   the page's edge, clear of the scroll bar, 22px wide over it.) */
+.pg-mark { position: absolute; z-index: 20; top: 0; right: 24px; width: 48px; height: 50px; padding: 0; border: 0; background: none; cursor: pointer; pointer-events: auto; -webkit-tap-highlight-color: transparent; }
+.pg-mark svg { position: absolute; top: 0; right: 14px; width: 20px; height: 28px; fill: none; stroke: rgba(27, 35, 33, .55); stroke-width: 1.4; opacity: 0; transition: opacity .15s, fill .15s, stroke .15s; }
 .viewer.dark-pages .pg-mark svg { stroke: rgba(255, 255, 255, .6); }
 .pg-mark.armed svg, .pg-mark[aria-pressed="true"] svg { opacity: 1; }
 .pg-mark[aria-pressed="true"] svg { fill: #e5484d; stroke: #c4363b; filter: drop-shadow(0 1px 1.5px rgba(0, 0, 0, .3)); }
@@ -2690,7 +2736,7 @@ a.ms-ib { text-decoration: none; }
 .v-ocr .btn { flex: none; min-height: 30px; padding: 3px 12px; font-size: 13px; }
 .v-ocr.busy { padding-right: 12px; }
 .v-ocr.busy .btn { margin-right: -6px; }
-.viewer.bars-hidden .v-ocr { top: calc(env(safe-area-inset-top, 0px) + 10px); }
+.viewer.bars-hidden .v-ocr { top: calc(max(env(safe-area-inset-top, 0px), var(--bar-keep, 0px)) + 10px); }
 .v-ocr-x { flex: none; display: flex; border: 0; background: none; color: var(--muted); padding: 6px; }
 .v-ocr-x .i { width: 15px; height: 15px; }
 @media (hover: hover) { .v-ocr-x:hover { color: var(--text); } }
@@ -2732,7 +2778,8 @@ a.ms-ib { text-decoration: none; }
 .v-palette.vertical { flex-direction: column; bottom: auto; overflow-y: auto; scrollbar-width: none; }
 .v-palette.vertical > * { flex-shrink: 0; }
 /* A row of the top bar. */
-.v-palrow { position: relative; display: flex; align-items: center; gap: 2px; padding: 0 8px 4px 4px; background: var(--panel); border-bottom: 1px solid var(--line); overflow: visible; }
+/* (No scroll to begin on it: a finger's flick up puts it away.) */
+.v-palrow { position: relative; touch-action: none; display: flex; align-items: center; gap: 2px; padding: 0 8px 4px 4px; background: var(--panel); border-bottom: 1px solid var(--line); overflow: visible; }
 .v-palrow[hidden] { display: none; }
 .v-palrow > .v-palette.in-bar { position: static; flex: none; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; transition: none; z-index: auto; -webkit-backdrop-filter: none; backdrop-filter: none; }
 .v-palrow.landing { background: color-mix(in srgb, var(--accent) 16%, var(--panel)); border-bottom-color: var(--accent); }
@@ -2760,13 +2807,17 @@ a.ms-ib { text-decoration: none; }
 .ic-fill, .ic-ink, .ic-halo { display: none; }
 .v-palette :is(.ic-fill, .ic-ink) { display: inline; }
 .v-palette .ic-plain { display: none; }
-.ic-fill { fill: var(--sw); stroke: none; }
-.ic-ink { stroke: var(--sw); stroke-width: 3; }
+.ic-fill { fill: var(--ink, var(--sw)); stroke: none; }
+.ic-ink { stroke: var(--ink, var(--sw)); stroke-width: 3; }
+/* (The highlighter's colours are pale: a little quieter here than on the
+   page, so they don't glare, and with no light edge.) */
+.v-palette :is([data-tool="markup"], [data-tool="comment"]) { --ink: color-mix(in srgb, var(--sw) 86%, #000); }
+:root[data-theme="dark"] .v-palette :is([data-tool="markup"], [data-tool="comment"]) { --ink: color-mix(in srgb, var(--sw) 78%, var(--panel)); }
 .ic-halo { stroke: rgba(255, 255, 255, .62); stroke-width: 4.6; }
-:root[data-theme="dark"] .v-palette .ic-halo { display: inline; }
+:root[data-theme="dark"] .v-palette button:not([data-tool="markup"]) .ic-halo { display: inline; }
 .v-palette button:not(.vp-grip) .i { width: var(--vi); height: var(--vi); stroke-width: 1.6; }
 .v-palette [data-tool] .i { transition: scale .2s var(--glide); }
-.v-palette .held .i { scale: 1.18; }
+.v-palette .held .i, .v-palette .vp-well.held i { scale: 1.18; }
 /* The tool in use opens: its colour, a button joined to it. */
 .v-palette .vp-well { width: 0; margin-left: -2px; overflow: hidden; opacity: 0; visibility: hidden; border-radius: 0 9px 9px 0; background: var(--accent-soft); color: var(--accent); transition: width .24s var(--glide), height .24s var(--glide), opacity .18s, visibility 0s .24s; }
 /* (inherit, not visible: that shows through a closed reader, which is
@@ -2892,7 +2943,7 @@ a.ms-ib { text-decoration: none; }
 /* A drawing or text box picked up: a box of ours round it, in place of
    PDF.js's (a drawing's turned with it: inkFrameShow), its corners to size
    it. A fixed green, as it's on the page, not the app. */
-#vPages { --box: #2f7f6d; }
+#vPages, .v-marquee { --box: #2f7f6d; }
 .annotationEditorLayer > .inkEditor, .annotationEditorLayer > .inkEditor:hover, .annotationEditorLayer > .freeTextEditor.selectedEditor, .annotationEditorLayer > .freeTextEditor.selectedEditor:hover { border-color: transparent !important; outline: none !important; }
 .annotationEditorLayer > :is(.inkEditor, .freeTextEditor).selectedEditor::before { display: none !important; }
 .annotationEditorLayer > .inkEditor .resizers { display: none !important; }
@@ -3031,17 +3082,28 @@ a.ms-ib { text-decoration: none; }
 #vPages .editToolbar .buttons > button.has-icon { display: inline-flex; align-items: center; justify-content: center; }
 #vPages .editToolbar .buttons > button.has-icon::before { display: none !important; }
 #vPages .editToolbar .buttons > button.has-icon svg { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
-.note-pins { position: absolute; top: 0; right: 0; bottom: 0; width: 0; z-index: 6; pointer-events: none; }
-.note-pin { position: absolute; right: 4px; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 6px; display: grid; place-items: center; background: none; pointer-events: auto; cursor: pointer; }
+.note-pins { position: absolute; inset: 0; z-index: 6; pointer-events: none; }
+.note-pin { position: absolute; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 6px; display: grid; place-items: center; background: none; pointer-events: auto; cursor: pointer; }
 /* (A small bubble in its mark's colour, with a darker line round it, so a
    pale one shows on white and a dark one on a dark page.) */
 .note-pin svg { width: 20px; height: 20px; fill: color-mix(in srgb, var(--c, #ffd84a) 75%, #fff); stroke: color-mix(in srgb, var(--c, #ffd84a) 58%, #000); stroke-width: 1.7; stroke-linejoin: round; }
 .viewer.dark-pages .note-pin svg { stroke: color-mix(in srgb, var(--c, #ffd84a) 45%, #fff); }
-@media (pointer: coarse) { .note-pin::after { content: ""; position: absolute; inset: -1px -4px -1px -14px; } }
+@media (pointer: coarse) { .note-pin::after { content: ""; position: absolute; inset: -10px -6px -10px -14px; } .note-pin.r::after { inset: -10px -14px -10px -6px; } .note-pin.c::after { inset: -8px; } .note-pin.close::after { top: -1px; bottom: -1px; } }
 @media (hover: hover) { .note-pin:hover { transform: scale(1.12); } }
-.v-region { position: fixed; z-index: 9; top: 0; left: 0; min-width: 160px; }
-.v-region button { display: flex; align-items: center; gap: 10px; }
-.v-region button .i { color: var(--muted); }
+.v-region { position: fixed; z-index: 9; top: 0; left: 0; display: flex; align-items: center; padding: 3px; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); box-shadow: var(--shadow);
+  color: var(--text); font: 500 11px/1.15 var(--ui); -webkit-user-select: none; user-select: none; }
+.v-region button { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; height: 42px; min-width: 46px; padding: 0 6px; border: 0; border-radius: 11px; background: transparent; color: inherit; font: inherit; white-space: nowrap; cursor: pointer; }
+.v-region button .i { width: 16px; height: 16px; }
+@media (hover: hover) { .v-region button:hover { background: var(--side-hover); } }
+.v-region .first, .v-region .last { position: relative; }
+.v-region .first { margin-right: 5px; }
+.v-region .last { margin-left: 5px; }
+.v-region .first::after, .v-region .last::after { content: ""; position: absolute; top: 10px; bottom: 10px; width: 1px; background: var(--line); }
+.v-region .first::after { right: -3px; }
+.v-region .last::after { left: -3px; }
+#vRegionFit { color: var(--accent); font-weight: 600; }
+#vRegionCap[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); }
+@media (pointer: coarse) { .v-region button { height: 46px; min-width: 50px; } }
 /* A drawing in your notes: its picture (from the paper, while it's open)
    over its words and page; a tap on it goes there. */
 .ink-fig { display: inline-block; max-width: 100%; margin: 4px 0; padding: 6px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); vertical-align: top; cursor: pointer; -webkit-user-select: none; user-select: none; }
@@ -3050,7 +3112,26 @@ a.ms-ib { text-decoration: none; }
 .ink-fig.no-pic { padding: 4px 8px; }
 .ink-fig.no-pic .ink-cap { margin: 0; }
 .ink-fig.rn-new { outline: 2px solid var(--accent); outline-offset: 2px; }
-.v-marquee { position: fixed; z-index: 7; pointer-events: none; border: 1.5px dashed var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); border-radius: 3px; }
+/* (The select tool's box, in the fixed green of a mark's box, as it's on the
+   page. Its presses are found by the reader: the page still scrolls.) */
+.v-marquee { position: fixed; z-index: 7; pointer-events: none; border: 1.5px dashed var(--box); background: color-mix(in srgb, var(--box) 9%, transparent); border-radius: 2px; }
+.v-marquee.ready { border-style: solid; }
+.v-marquee.glide { transition: left .22s cubic-bezier(.2,.8,.2,1), top .22s cubic-bezier(.2,.8,.2,1), width .22s cubic-bezier(.2,.8,.2,1), height .22s cubic-bezier(.2,.8,.2,1); }
+@media (prefers-reduced-motion: reduce) { .v-marquee.glide { transition: none; } }
+.v-marquee i { display: none; position: absolute; width: 12px; height: 12px; margin: -6px 0 0 -6px; border: 1.5px solid var(--box); border-radius: 50%; background: #fff; }
+.v-marquee.ready i { display: block; }
+.v-marquee i:is([data-h="n"], [data-h="s"]) { left: 50%; width: 22px; height: 7px; margin: -3.5px 0 0 -11px; border-radius: 4px; }
+.v-marquee i:is([data-h="e"], [data-h="w"]) { top: 50%; width: 7px; height: 22px; margin: -11px 0 0 -3.5px; border-radius: 4px; }
+.v-marquee.small i:is([data-h="n"], [data-h="s"], [data-h="e"], [data-h="w"]) { display: none; }
+.v-marquee i[data-h*="w"] { left: 0; }
+.v-marquee i[data-h*="e"] { left: 100%; }
+.v-marquee i[data-h^="n"] { top: 0; }
+.v-marquee i[data-h^="s"] { top: 100%; }
+.viewer[data-grip="move"] .v-scroll * { cursor: move !important; }
+.viewer[data-grip="ns"] .v-scroll * { cursor: ns-resize !important; }
+.viewer[data-grip="ew"] .v-scroll * { cursor: ew-resize !important; }
+.viewer[data-grip="nwse"] .v-scroll * { cursor: nwse-resize !important; }
+.viewer[data-grip="nesw"] .v-scroll * { cursor: nesw-resize !important; }
 .v-comment { position: fixed; z-index: 8; display: grid; gap: 8px; padding: 10px; border-radius: 10px; background: var(--panel); border: 1px solid var(--line); box-shadow: var(--shadow); }
 .v-comment textarea { width: 100%; min-height: 90px; resize: vertical; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--text); font: 14px/1.45 var(--ui); }
 .v-comment textarea:focus { border-color: var(--accent); outline: none; }
@@ -3091,6 +3172,13 @@ a.ms-ib { text-decoration: none; }
 @media (hover: hover) { .cm:hover { background: var(--side-hover); } }
 .cm:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .cm-line { position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: visible; pointer-events: none; }
+/* (The picked one's words, outlined: in the mark's own colour, deeper, so a
+   pale one shows on the page.) */
+.cm-ring { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 5; overflow: visible; pointer-events: none; }
+.cm-ring path { fill: none; stroke: color-mix(in srgb, var(--c) 58%, #000); stroke-width: 2; stroke-linejoin: round; vector-effect: non-scaling-stroke; animation: cm-ring .22s ease; }
+.viewer.dark-pages .cm-ring path { stroke: color-mix(in srgb, var(--c) 78%, #fff); }
+@keyframes cm-ring { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .cm-ring path { animation: none; } }
 .cm-line path { fill: none; stroke: color-mix(in srgb, var(--c) 70%, #555); stroke-width: 1.5; }
 .cm-col .v-comment { position: absolute; z-index: 2; width: calc(var(--cm-w) - 14px); padding: 9px 10px 8px 14px; gap: 6px; grid-template-columns: max-content minmax(0, 1fr); -webkit-user-select: text; user-select: text; transition: top .18s ease; }
 .cm-col .v-comment::before { left: -1px; top: 9px; bottom: 9px; }
@@ -3261,6 +3349,7 @@ a.ms-ib { text-decoration: none; }
      from one to the other.) */
   .v-halves { height: 30px; min-height: 30px; }
   .v-halves .v-half-r { height: auto; }
+  .v-half-r .ct::before { content: ''; position: absolute; inset: -12px -8px; }
   /* (Its other half a place to tap as tall as a finger needs, though it
      looks no taller: above and below it, behind its words.) */
   .v-halves .tb-btn.v-lib, .toolbar .tb-reader-pair .tb-btn.tb-reader, .toolbar .tb-reader-pair .tb-btn.tb-reviews, .rv-switch .tb-btn.rv-th { position: relative; z-index: 1; }
@@ -3849,7 +3938,7 @@ button.rel-title, a.rel-title { cursor: pointer; }
 @media (hover: hover) { .np-q:hover { background: var(--side-hover); color: var(--text); } .np-title:hover { color: var(--accent); } }
 .np-add .i, .np-q .i { width: 16px; height: 16px; }
 @media (pointer: coarse) { .np-add, .np-q { width: 44px; height: 44px; } }
-.np-tabs:not(.np-journals) { display: flex; flex-wrap: nowrap; gap: 0; width: max-content; max-width: 100%; overflow-x: auto; scrollbar-width: none; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); }
+.np-tabs:not(.np-journals) { display: flex; flex-wrap: nowrap; gap: 0; width: max-content; max-width: 100%; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); }
 .np-tabs:not(.np-journals) .np-tab { flex: none; min-height: 30px; padding: 0 12px; border: 0; border-radius: 0; font-size: 12.5px; color: var(--muted); }
 .np-tabs:not(.np-journals) .np-tab + .np-tab { border-left: 1px solid var(--line); }
 .np-tabs:not(.np-journals) .np-tab[aria-selected="true"] { background: var(--accent-soft); color: var(--text); font-weight: 600; border-color: var(--line); }
@@ -4307,7 +4396,7 @@ button.rel-title, a.rel-title { cursor: pointer; }
 :root[data-glass] .tb-reader-pair.sliding .mode-lib { background: none; box-shadow: none; }
 @media (hover: hover) { :root[data-glass] .v-tab:not([aria-selected="true"]):hover { background: color-mix(in srgb, var(--side-hover) 55%, transparent); } }
 .rv-tabs { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; }
-.rv-tabs { gap: 2px; overflow-x: auto; scrollbar-width: none; }
+.rv-tabs { gap: 2px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
 .rv-tabs::-webkit-scrollbar { display: none; }
 .rv-tab { height: 30px; box-sizing: border-box; padding: 0 9px 0 10px; margin: 0 2px; cursor: pointer; }
 .rv-dot { flex: none; width: 8px; height: 8px; margin: 0 4px; border-radius: 50%; background: var(--muted); }
@@ -4734,6 +4823,8 @@ button.rel-title, a.rel-title { cursor: pointer; }
 .ci-ft { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 4px 0 0; padding: 6px 8px 3px; border-top: 1px solid var(--line); font-size: 11px; color: var(--muted); }
 .ci-ft kbd { font: 600 11px var(--ui); color: var(--text); }
 @media (hover: hover) { .ci-it:hover { background: var(--side-hover); } .ci-it.cur:hover { background: var(--accent-soft); } }
+/* (Touch, with no full keyboard: a list with the comment or the line.) */
+.ci-touch:not(.ci-strip) .ci-it { min-height: 44px; align-items: center; }
 .ci-list.ci-strip { left: 0 !important; right: 0; width: auto; max-height: none; display: flex; gap: 6px; align-items: center; overflow-x: auto; overflow-y: hidden; padding: 6px 8px; border: 0; border-top: 1px solid var(--line); border-radius: 0; background: var(--panel); box-shadow: none; }
 .ci-strip .ci-it { flex: none; width: auto; max-width: 70vw; min-height: 44px; align-items: center; padding: 0 14px; border-radius: 22px; background: var(--side-hover); }
 .ci-strip .ci-it.cur { background: var(--accent-soft); }
@@ -4846,7 +4937,7 @@ button.rel-title, a.rel-title { cursor: pointer; }
 }
 @media (max-width: 699px) {
   .os-main { grid-template-columns: minmax(0, 1fr); }
-  .os-types { display: flex; gap: 4px; overflow-x: auto; border-right: 0; border-bottom: 1px solid var(--line); scrollbar-width: none; }
+  .os-types { display: flex; gap: 4px; overflow-x: auto; overflow-y: hidden; border-right: 0; border-bottom: 1px solid var(--line); scrollbar-width: none; }
   .os-types button { flex: none; width: auto; white-space: nowrap; }
   .os-types button:last-child { margin-top: 0; }
   .os-r > b { width: 100%; }

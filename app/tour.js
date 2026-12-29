@@ -1,8 +1,8 @@
 ﻿// Linden: Features (everything Linden does, in one list) and the tour (played through the app itself).
 // (One of the app's scripts, which share one scope, loaded in order by
-// index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, ownstyle, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, commentsview, abstract, pdfmatch, tour, tryit, start.)
+// index.html: files, library, apa, csl, marks, reader, figures, save, contents, bookmarks, pdflib, editing, cite, ownstyle, notes, citecheck, newpapers, ocr, split, addpages, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, commentsview, abstract, pdfmatch, tour, tryit, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/tour.js'] = '2026-12-28.11';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/tour.js'] = '2026-12-29.04';
 /* -------------------------------------------------------------- features */
 // What Linden does, by area: each feature, what it's for, where to find
 // it, its icon (see featIcon), and other words it's found by (as "tag"
@@ -83,7 +83,7 @@ const FEATURES = [
     ['Comments', 'A comment on any highlight, shown when you click or tap it; or pinned to a spot on the page. With a passage selected, Comment (N) puts one on those words, highlighted. Add to notes, in a comment, puts it in your notes: under a quotation of its highlight, or with its page.', 'Click or tap a highlight; Comment (N) in the markup toolbar', '#vPalette [data-tool="comment"]', 'annotation'],
     ['Eraser', 'Rub out marks, or just part of a highlight.', 'The eraser (E) in the markup toolbar', '#vPalette [data-tool="eraser"]', 'delete remove'],
     ['Undo and redo', 'Step back and forward through your changes.', 'Undo, in the markup toolbar: hold it for Redo', '#vpUndo'],
-    ['Copy a region', 'Drag a box to copy its text or a picture of it, share it, or add a picture of it to your notes, with its page.', 'Select marks (V) in the markup toolbar', '#vPalette [data-tool="select"]', 'screenshot snapshot figure'],
+    ['Copy a region', 'Tap a figure or table, or drag a box, to add a picture of it to your notes, with its page, or to copy or share the picture or copy its text.', 'Select marks (V) in the markup toolbar', '#vPalette [data-tool="select"]', 'screenshot snapshot figure table marquee box crop caption'],
     ['A toolbar that moves', 'Drag the markup toolbar to the left, right or bottom of the page, or up into the top bar. Click or tap its handle to tuck it away.', 'The dots at its end', '#vpGrip', 'palette grip handle move dock hide'],
     ['Annotations', 'Every highlight and comment in a paper, by colour: go to one, copy them with the citation (Summary), or add them to your notes.', 'Annotations, in the reader\u2019s sidebar', '#vSide [data-vtab="marks"]', 'highlights marks export comments summary for ai claude to notes to report'],
   ] },
@@ -96,6 +96,7 @@ const FEATURES = [
     ['Bookmarks', 'Mark pages to come back to.', 'Click or tap a page\u2019s top right corner twice, or B; Bookmarks in the reader\u2019s sidebar', '#vSide [data-vtab="bookmarks"]'],
     ['Make a scan searchable', 'Reads a scanned PDF on your device (OCR) and adds its words as hidden text, to search, select and highlight.', 'The notice on a scan, or Search in it', '#vOcr', 'ocr text recognition'],
     ['Rotate pages', 'Turn one page, or all of them; saved into the PDF.', 'Pages, in the reader\u2019s sidebar', 'path:M19.5 9.5A8 8 0 1 0 18 16.5M20 4.5v5h-5'],
+    ['Add pages', 'Put another PDF\u2019s pages, or a blank page, into the paper you\u2019re reading: all or some, at the start, the end or after a page. Or drop a PDF among the thumbnails.', 'The + in Pages, in the reader\u2019s sidebar', 'path:M12 5v14M5 12h14', 'merge combine join insert append supplement appendix'],
     ['Split two-page scans', 'A scan of an open book, two pages to each, cut into single pages; one or all at once.', 'Pages, in the reader\u2019s sidebar', '#vCut'],
   ] },
   { area: 'Citing and writing', items: [
@@ -140,14 +141,12 @@ function featIcon(spec) {
 // after an update that has them (and from Settings, beside Version).
 // Rewritten for each promotion to the public site, never for a beta alone:
 // a new id, and seven items at most, a sentence or two each.
-const NEWS = { id: '2026-12-28', items: [
-  ['A new markup toolbar', 'Drag it by its grip to any edge of the page, or into the top bar. Hold a tool and slide to change its colour.', 'ICON:pencil'],
-  ['Cleaner highlights and quotations', 'A highlight over a page break leaves out page numbers and running heads, and quotations no longer miss letters.', 'path:M5 19h14M8 15l-1-3 8-8 4 4-8 8z'],
-  ['Add several PDFs at once', 'Each is attached to its publication, or added as a new one. It\u2019s in the arrow beside +.', 'path:M8 3.5h7l4 4V17H8zM15 3.5v4h4M5 7v13.5h11'],
-  ['Chapters from a book\u2019s PDF', 'Attach takes a chapter\u2019s pages from its book. Read in book opens the book at that chapter.', 'path:M12 6c-2-1.6-5-2-8-1.5v13c3-.5 6 0 8 1.5 2-1.5 5-2 8-1.5v-13c-3-.5-6-.1-8 1.5zM12 6v13'],
-  ['Drafts into your library', 'Add a student\u2019s or colleague\u2019s draft from Reviews as an unpublished work, with your marks and notes.', 'path:M4 13l2.5-7.5h11L20 13v6H4zM12 4v8M9 9.5l3 3 3-3'],
-  ['Your own citation style', 'Start from APA, Chicago, MLA, Harvard or IEEE and rearrange its parts, in Settings \u203a Citing.', 'path:M5 7h14M5 12h9M5 17h11'],
-  ['Better with the Apple Pencil', 'Scratch out words in your notes to delete them.', 'path:M5 19c2-6 3-9 5-9s0 7 2 7 2-9 4-9 1 5 3 5'],
+const NEWS = { id: '2026-12-29', items: [
+  ['Figures and tables', 'With the select tool, tap one to box it, then add it to your notes, with its page, or copy or share it.', 'path:M4 8V5.5A1.5 1.5 0 0 1 5.5 4H8M16 4h2.5A1.5 1.5 0 0 1 20 5.5V8M20 16v2.5a1.5 1.5 0 0 1-1.5 1.5H16M8 20H5.5A1.5 1.5 0 0 1 4 18.5V16M8 15l3-4 2 2.5 1.5-1.5L17 15z'],
+  ['Add pages to a PDF', 'Put in another PDF\u2019s pages, or a blank one, with the + in the sidebar\u2019s Pages, or by dropping a PDF there.', 'path:M7 3.5h7l4 4V20H7zM14 3.5v4h4M12.5 11v6M9.5 14h6'],
+  ['Your open papers', 'Press the number on Reader to see them all, which are kept on this device, and to find one.', 'path:M8 4h11v13H8zM5 7v13h11M11 8h5M11 11h5'],
+  ['Comments in two columns', 'On a page in two columns, each comment\u2019s bubble is beside its own column, clear of the scroll bar and the toolbar.', 'path:M5 4.5h14A1.5 1.5 0 0 1 20.5 6v9a1.5 1.5 0 0 1-1.5 1.5h-7l-4.5 3.5v-3.5H5A1.5 1.5 0 0 1 3.5 15V6A1.5 1.5 0 0 1 5 4.5z'],
+  ['Word on the web', 'The add-in for Word now works in a browser too, with your citations and a list of references.', 'path:M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17zM3.5 12h17M12 3.5c5 5 5 12 0 17M12 3.5c-5 5-5 12 0 17'],
 ] };
 function openNews() {
   store.set('newsSeen', NEWS.id);

@@ -1,8 +1,8 @@
 ﻿// Linden: the PDF reader: pages, marks, tools, saving, the sidebar.
 // (One of the app's scripts, which share one scope, loaded in order by
-// index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, ownstyle, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, commentsview, abstract, pdfmatch, tour, tryit, start.)
+// index.html: files, library, apa, csl, marks, reader, figures, save, contents, bookmarks, pdflib, editing, cite, ownstyle, notes, citecheck, newpapers, ocr, split, addpages, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, commentsview, abstract, pdfmatch, tour, tryit, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reader.js'] = '2026-12-28.11';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/reader.js'] = '2026-12-29.04';
 // A press in the margin's comments (commentsview.js) isn't on the page: no
 // tool, tap or gesture of the pages' starts from one.
 (() => {
@@ -720,7 +720,8 @@ function ensureViewer(lib, VL) {
     ocrNotice(V.doc, V.file).catch(err => console.warn('Is it a scan:', err));
     highlighterFor(V.doc, V.file).catch(() => {});
   });
-  bus.on('scalechanging', () => railSoon());
+  // (Zoomed, a marquee's box would be round something else.)
+  bus.on('scalechanging', () => { railSoon(); if (REGION.rect) hideRegionMenu(); });
   // (PDF.js 6 calls it editingstateschanged; 5, annotationeditorstateschanged.)
   const onEditingStates = e => {
     if (e.details && e.details.hasSelectedEditor) { setTimeout(toolbarAtTap, 0); setTimeout(toolbarAtTap, 120); }
@@ -772,7 +773,7 @@ function ensureViewer(lib, VL) {
     const d = params && params.destArray, kind = d && d[1] && d[1].name;
     if (kind === 'FitR') params = Object.assign({}, params, { destArray: [d[0], { name: 'XYZ' }, d[2], d[5], null] });
     else if (kind === 'XYZ' && d[4] && ['auto', 'page-width', 'page-fit'].includes(viewer.currentScaleValue)) params = Object.assign({}, params, { destArray: [d[0], d[1], d[2], d[3], null] });
-    const bars = $('#viewer').classList.contains('bars-hidden') ? 0 : topH(), loc = viewer._location, a = params && params.destArray;
+    const bars = barsNow(), loc = viewer._location, a = params && params.destArray;
     const same = !!(a && loc && params.allowNegativeOffset && a[1] && a[1].name === 'XYZ' && a[4] === null && params.pageNumber === loc.pageNumber && a[2] === loc.left && a[3] === loc.top);
     const resized = same && scaleWas && scaleWas !== viewer.currentScale;
     scrollTo(params);
@@ -1742,7 +1743,21 @@ function closeOpenMenu() { RB.hov = false; clearTimeout(RB.hide); const m = $('#
 // on the Reader half of its switch.
 // In Reviews, under its own Reader thumb.)
 const openMenuAt = () => !$('#viewer').hidden ? $('#vReaderCt') : !$('#reviews').hidden ? $('#rvToReader') : $('#readerBtn');
-function openPapersMenu(focus) {
+// Whether a paper's here to read offline: the cloud with a tick, as in the
+// library's list; or, in words, that it isn't. (Not when trying Linden
+// out, or before what's kept has been looked at.)
+function opKept(id) {
+  if (!gs || !SAVED_KNOWN || window.LIBLANDE_TRY) return '';
+  return SAVED.has(id) ? `<span class="op-kept" role="img" aria-label="Kept on this device" title="Kept on this device, to read offline">${KEPT_BADGE}</span>`
+    : PINNED.has(id) ? `<span class="op-kept" title="On a list kept offline: it downloads when Linden is open">${WAIT_BADGE}Not downloaded yet</span>`
+    : '<span class="op-kept" title="Not kept on this device: it needs a connection">\u00b7 Online only</span>';
+}
+function opKeptShow() {
+  const m = $('#openMenu');
+  if (m) m.querySelectorAll('.op-row').forEach(r => { r.querySelector('.op-st').innerHTML = opKept(r.dataset.opFile); r.classList.toggle('kept', SAVED.has(r.dataset.opFile)); });
+}
+// keep: as the list was ({ q, top }), drawn again as one's closed from it.
+function openPapersMenu(focus, keep) {
   closeOpenMenu();
   const btn = openMenuAt();
   if (!PTABS.list.length || ($('#viewer').hidden ? btn.hidden : !btn.textContent || !btn.offsetWidth)) return;
@@ -1751,16 +1766,39 @@ function openPapersMenu(focus) {
   m.id = 'openMenu';
   m.setAttribute('role', 'menu');
   m.setAttribute('aria-label', 'Open papers');
-  m.innerHTML = `<div class="menu-head">Open paper${PTABS.list.length === 1 ? '' : 's'}</div>` + PTABS.list.map((t, i) => {
+  const rows = PTABS.list.map((t, i) => {
     const x = tabEntry(t);
     if (!x) return '';
     const e = x.e, sub = [e.authorsShort || '', e.f.year || '', t.page > 1 ? 'p. ' + t.page : ''].filter(Boolean).join(' \u00b7 ');
     const title = e.f.title || x.f.n;
-    return `<div class="op-row"><button type="button" role="menuitem" data-op="${i}"${i === PTABS.active ? ' aria-current="true"' : ''}>${opThumb(t.fileId)}` +
-      `<span class="op-text"><span class="rc-title">${esc(title)}</span>${sub ? `<span class="rc-sub">${esc(sub)}</span>` : ''}</span></button>` +
+    return `<div class="op-row${i === PTABS.active ? ' on' : ''}${SAVED.has(t.fileId) ? ' kept' : ''}" data-op-file="${esc(t.fileId)}" data-op-words="${esc(norm([title, e.f.author || e.authorsShort || '', e.f.year || ''].join(' ')))}"><button type="button" role="menuitem" data-op="${i}"${i === PTABS.active ? ' aria-current="true"' : ''}>${opThumb(t.fileId)}` +
+      `<span class="op-text"><span class="rc-title">${esc(title)}</span><span class="op-sub">${sub ? `<span class="rc-sub">${esc(sub)}</span>` : ''}<span class="op-st">${opKept(t.fileId)}</span></span></span></button>` +
       `<button type="button" class="op-x" data-op-x="${i}" aria-label="Close ${esc(title)}" title="Close">${ICON.x}</button></div>`;
-  }).join('');
+  }).filter(Boolean);
+  // (Enough of them to look through: a box to find one.)
+  const many = rows.length >= 8;
+  m.innerHTML = `<div class="menu-head">Open paper${PTABS.list.length === 1 ? '' : 's'}</div>` +
+    (many ? '<div class="cite-find op-find"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg><input type="search" placeholder="Find an open paper" aria-label="Find an open paper" autocomplete="off" autocapitalize="off" spellcheck="false"></div>' : '') +
+    `<div class="op-rows">${rows.join('')}<p class="rc-none" hidden>No open paper matches.</p></div>`;
   document.body.appendChild(m);
+  const find = m.querySelector('.op-find input'), box = m.querySelector('.op-rows');
+  const sift = () => {
+    const words = norm(find.value).split(/\s+/).filter(Boolean);
+    let n = 0;
+    m.querySelectorAll('.op-row').forEach(r => { const yes = words.every(w => r.dataset.opWords.includes(w)); r.hidden = !yes; if (yes) n++; });
+    m.querySelector('.rc-none').hidden = n > 0;
+  };
+  if (find) {
+    // (It keeps its width as they go.)
+    m.style.width = m.offsetWidth + 'px';
+    if (keep && keep.q) { find.value = keep.q; sift(); }
+    find.addEventListener('input', () => { sift(); box.scrollTop = 0; });
+  }
+  // (Only the list scrolled, to the one in front: scrollIntoView moved the page.)
+  const front = m.querySelector('.op-row.on');
+  if (keep) box.scrollTop = keep.top;
+  else if (front) box.scrollTop = front.offsetTop - box.offsetTop + front.offsetHeight + 40 - box.clientHeight;
+  refreshSaved().then(opKeptShow);
   (btn === $('#readerBtn') ? $('#readerMore') : btn).setAttribute('aria-expanded', 'true');
   opThumbs(m);
   const r = btn.getBoundingClientRect();
@@ -1775,11 +1813,16 @@ function openPapersMenu(focus) {
     switchPaperTab(+b.dataset.op);
   });
   m.addEventListener('pointerenter', () => clearTimeout(RB.hide));
-  m.addEventListener('pointerleave', ev => { if (ev.pointerType === 'mouse') RB.hide = setTimeout(closeOpenMenu, 250); });
+  // (Not while one's being looked for.)
+  m.addEventListener('pointerleave', ev => { if (ev.pointerType === 'mouse' && (!find || document.activeElement !== find)) RB.hide = setTimeout(closeOpenMenu, 250); });
   m.addEventListener('keydown', ev => {
-    const items = [...m.querySelectorAll('[data-op]')], i = items.indexOf(document.activeElement);
-    if (ev.key === 'ArrowDown') { ev.preventDefault(); items[Math.min(items.length - 1, i + 1)].focus(); }
-    else if (ev.key === 'ArrowUp') { ev.preventDefault(); if (i <= 0) btn.focus(); else items[i - 1].focus(); }
+    const items = [...m.querySelectorAll('.op-row:not([hidden]) [data-op]')], i = items.indexOf(document.activeElement);
+    if (ev.target === find) {
+      if (ev.key === 'Enter' && !ev.isComposing && items[0]) { ev.preventDefault(); items[0].click(); return; }
+      if (ev.key !== 'ArrowDown' && ev.key !== 'ArrowUp') return;
+    }
+    if (ev.key === 'ArrowDown') { ev.preventDefault(); if (items.length) items[Math.min(items.length - 1, i + 1)].focus(); }
+    else if (ev.key === 'ArrowUp') { ev.preventDefault(); if (i <= 0) (find && ev.target !== find ? find : btn).focus(); else items[i - 1].focus(); }
   });
   if (focus) { const first = m.querySelector('[aria-current]') || m.querySelector('[data-op]'); if (first) first.focus(); }
 }
@@ -1793,8 +1836,9 @@ coarseMQ.addEventListener('change', readerMoreShown);
 // saved first, as when its tab is closed; the list then drawn again, or
 // put away with none left. (Recently closed, in the reader, reopens it.)
 async function closeFromList(i) {
-  const t = PTABS.list[i];
+  const t = PTABS.list[i], m = $('#openMenu');
   if (!t) return;
+  const keep = m && { q: (m.querySelector('.op-find input') || {}).value || '', top: m.querySelector('.op-rows').scrollTop };
   // (In the reader: as its tab's x does.)
   if (!$('#viewer').hidden) await closePaperTab(i);
   else if (V.doc && V.file && V.file.id === t.fileId) {
@@ -1805,7 +1849,7 @@ async function closeFromList(i) {
     PTABS.active = PTABS.list.length ? Math.max(0, Math.min(i, PTABS.list.length - 1)) : -1;
     renderPaperTabs();
   } else await closePaperTab(i);
-  if (PTABS.list.length) openPapersMenu(); else { closeOpenMenu(); openMenuAt().focus(); }
+  if (PTABS.list.length) openPapersMenu(false, keep); else { closeOpenMenu(); openMenuAt().focus(); }
 }
 // (Pictures from Drive, as the details' thumbnails, kept with them.)
 const opThumb = id => `<span class="op-thumb" data-op-thumb="${esc(id)}">${THUMBS.get(id) ? `<img src="${esc(THUMBS.get(id))}" alt="">` : ICON.doc}</span>`;
@@ -1881,7 +1925,8 @@ document.addEventListener('keydown', ev => {
   closeOpenMenu();
   if (back) openMenuAt().focus();
 }, true);
-window.addEventListener('resize', closeOpenMenu);
+// (Not for a keyboard coming up to look for one.)
+window.addEventListener('resize', () => { if (!document.activeElement || !document.activeElement.closest('.op-find')) closeOpenMenu(); });
 $('#vTitleX').addEventListener('click', () => { if (PTABS.list.length) closePaperTab(PTABS.active >= 0 ? PTABS.active : 0); });
 // Recently viewed: pressed again, back to the list you were on.
 $('#recentBtn').addEventListener('click', () => {
@@ -2095,8 +2140,6 @@ function setTool(tool) {
   hideRegionMenu();
   if (!$('#vComment').hidden) closeComment(true);
   proofClose();
-  // (Its options are in the top bar with it: not a tool on, and they hidden.)
-  if (tool !== 'read' && !V.toolBack && paletteDock() === 'top' && $('#viewer').classList.contains('bars-hidden') && !$('#vPalette').hidden) barsHidden(false);
   $('#viewer').dataset.markup = tool;
   $('#viewer').dataset.hl = MARK.hlMode;
   // (Nothing stays picked up under the eraser: a mark just drawn with the
@@ -2173,10 +2216,10 @@ function applyMarkParams() {
   if (V.tool === 'text') { param(P.FREETEXT_COLOR, MARK.textColor); param(P.FREETEXT_SIZE, MARK.textSize); }
 }
 // (The toolbar's icons carry their tool's colour, --sw on the button: a part
-// filled with it (.ic-fill), or a line of it (.ic-ink) with a light edge in
-// the dark (.ic-halo). Hidden where an icon is used elsewhere.)
+// filled with it (.ic-fill: the highlighter's broad stroke), or a line of it
+// (.ic-ink) with a light edge in the dark (.ic-halo). Hidden where an icon is used elsewhere.)
 const KIND_ICONS = {
-  highlight: '<svg class="i" viewBox="0 0 24 24"><path class="ic-fill" d="M14.5 4.5l5 5-7.5 7.5H7v-5z"/><path d="M14.5 4.5l5 5-7.5 7.5H7v-5z"/><path d="M4 20.5h9"/><path class="ic-halo" d="M4 20.5h9"/><path class="ic-ink" d="M4 20.5h9"/><path d="M11 8l5 5"/></svg>',
+  highlight: '<svg class="i" viewBox="0 0 24 24"><path d="M14.5 2.8l5 5-7.5 7.5H7v-5z"/><path d="M11 6.3l5 5"/><path class="ic-plain" d="M4 20.5h9"/><path class="ic-fill" d="M5.4 17.8h15.6l-1.8 4.4H3.6z"/></svg>',
   free: '<svg class="i" viewBox="0 0 24 24"><path d="M4 16c3-6 5-6 7-2s4 4 9-4"/><path d="M4 20.5h16" opacity=".4"/><path class="ic-halo" d="M4 20.5h16"/><path class="ic-ink" d="M4 20.5h16"/></svg>',
   underline: '<svg class="i" viewBox="0 0 24 24"><path d="M7 4v6a5 5 0 0 0 10 0V4"/><path d="M5 20h14"/><path class="ic-halo" d="M5 20h14"/><path class="ic-ink" d="M5 20h14"/></svg>',
   strike: '<svg class="i" viewBox="0 0 24 24"><path d="M16.5 7.5C16 5.6 14.3 4.5 12 4.5c-2.8 0-4.5 1.5-4.5 3.4 0 4.2 9.4 2.6 9.4 7.4 0 2.2-2 3.7-4.9 3.7-2.6 0-4.6-1.3-5-3.3"/><path d="M4 12h16"/><path class="ic-halo" d="M4 12h16"/><path class="ic-ink" d="M4 12h16"/></svg>',
@@ -2236,6 +2279,8 @@ function toolInks() {
 // The tool in use opens to show its colour (the eraser, its size) as a
 // button beside it in the toolbar: pressed, its colours, sizes and kinds.
 const wellOf = b => { const w = b && b.nextElementSibling; return w && w.classList.contains('vp-well') ? w : null; };
+// (Either button's tool.)
+const toolBy = b => (b.classList.contains('vp-well') ? b.previousElementSibling : b);
 function makeWells() {
   $('#vPalette').querySelectorAll('[data-tool]').forEach(b => {
     const k = b.dataset.tool;
@@ -2321,7 +2366,7 @@ function paletteOptions() {
 // right-click, or Down Arrow) picks it up with its colours, sizes and kinds
 // (#vpPanel) open beside it, the colour it has right beside the tool: slide
 // to another and let go, or let go first and press one. The colour button
-// beside a tool in use opens the same (makeWells).
+// beside a tool in use opens the same (makeWells), pressed, or held to slide.
 const panelOpen = () => !$('#vpPanel').hidden;
 function optionsShow() {
   const box = $('#vpPanel'), pal = $('#vPalette');
@@ -2333,19 +2378,28 @@ function optionsShow() {
     if (has && b.getAttribute('aria-pressed') === 'true') b.setAttribute('aria-expanded', String(!box.hidden)); else b.removeAttribute('aria-expanded');
   });
 }
-// In the top row the toolbar stands in the middle, whichever tool's on.
+// In the top row the tools stand in the middle, whichever one's on, and the
+// grip is at the row's left end, the side of the screen.
 function palStart() {
-  const row = $('#vPalRow'), pal = $('#vPalette'), del = $('#vpDelete');
-  if (row.hidden || !row.clientWidth || pal.parentNode !== row) return 0;
+  const row = $('#vPalRow'), pal = $('#vPalette'), del = $('#vpDelete'), grip = $('#vpGrip');
+  // (Not while it's dragged: that room would make the column as wide.)
+  if (DRAG.on || row.hidden || !row.clientWidth || pal.parentNode !== row) return 0;
   // (Delete comes and goes at its end, and doesn't move it; nor does the
   // colour button move the tools before it.)
-  const { base, full } = palSize(), w = base - (del.hidden ? 0 : del.offsetWidth + 2);
-  const x = Math.round(Math.max(0, Math.min((row.clientWidth - w) / 2 - 4, row.clientWidth - full - 12)));
-  pal.style.marginLeft = x + 'px';
+  // (The toolbar's own width takes in the room after the grip.)
+  const gap = parseFloat(grip.style.marginRight) || 0, { base, full } = palSize(), g = grip.offsetWidth;
+  const w = base - gap - g - (del.hidden ? 0 : del.offsetWidth + 2);
+  const x = Math.round(Math.max(0, Math.min((row.clientWidth - w) / 2 - 4 - g, row.clientWidth - (full - gap) - 12)));
+  if (x !== gap) grip.style.marginRight = x + 'px';
   return x;
 }
 // (Its buttons can take their size a moment after it's put there.)
-new ResizeObserver(() => { if (paletteDock() === 'top') palStart(); }).observe($('#vPalette'));
+// (Its groups of buttons and the row watched, not the toolbar: that's made
+// wider by the room after its grip.)
+{
+  const ro = new ResizeObserver(() => { if (paletteDock() === 'top') palStart(); });
+  [...$('#vPalette').querySelectorAll('.vp-group'), $('#vPalRow')].forEach(el => ro.observe(el));
+}
 // (What's chosen first in it, as it opens, is lined up with the tool: which
 // one is kept, so it stays where it is as others are chosen.)
 let PANEL_AT = 0, PANEL_BY = null;
@@ -2461,7 +2515,8 @@ function slideTo(b) {
   if (b) b.classList.add('at');
   panelName(b);
   toolInks();
-  if (b && b.dataset.color) [SLIDE.b.querySelector('.ic-ink, .ic-fill') && SLIDE.b, wellOf(SLIDE.b)].forEach(i => { if (i) i.style.setProperty('--sw', b.dataset.color); });
+  const by = toolBy(SLIDE.b);
+  if (b && b.dataset.color) [by.querySelector('.ic-ink, .ic-fill') && by, wellOf(by)].forEach(i => { if (i) i.style.setProperty('--sw', b.dataset.color); });
 }
 function slideStart(b, ev) {
   if (SLIDE) SLIDE.b.classList.remove('held');
@@ -2495,15 +2550,17 @@ window.addEventListener('pointercancel', ev => slideEnd(ev, true), true);
 // (The slide isn't a scroll of the page, or of a toolbar too long for it.)
 $('#vPalette').addEventListener('touchmove', ev => { if (SLIDE && ev.cancelable) ev.preventDefault(); }, { passive: false });
 // Hold a tool (or right-click it, or press Down Arrow on it) for its colours,
-// sizes and kinds; a tap picks it up or puts it down. Undo, held, is Redo.
+// sizes and kinds; a tap picks it up or puts it down. The colour button
+// beside it, held, is the same. Undo, held, is Redo.
 (() => {
   let hold = null, swapped = 0;
   const options = (b, keys) => {
-    if (!hasOptions(b.dataset.tool) || $('#vPalette').hidden) return;
+    const tool = toolBy(b).dataset.tool;
+    if (!hasOptions(tool) || $('#vPalette').hidden) return;
     if (panelOpen()) hidePanel();
     OPENING = true;
     try {
-      if (!toolOn(b.dataset.tool, V.tool)) setTool(b.dataset.tool);
+      if (!toolOn(tool, V.tool)) setTool(tool);
       openPanel(b);
     } finally { OPENING = false; }
     const c = keys && ($('#vpPanel .on') || $('#vpPanel button'));
@@ -2530,7 +2587,7 @@ $('#vPalette').addEventListener('touchmove', ev => { if (SLIDE && ev.cancelable)
     ['pointerup', 'pointercancel'].forEach(n => window.addEventListener(n, off, { capture: true, once: true }));
   };
   makeWells();
-  const tools = [...$('#vPalette').querySelectorAll('[data-tool]')].filter(b => hasOptions(b.dataset.tool));
+  const tools = [...$('#vPalette').querySelectorAll('[data-tool]')].filter(b => hasOptions(b.dataset.tool)).flatMap(b => [b, wellOf(b)]);
   tools.forEach(b => b.addEventListener('keydown', ev => {
     if (ev.key !== 'ArrowDown' || ev.metaKey || ev.ctrlKey || ev.altKey) return;
     ev.preventDefault(); ev.stopPropagation();
@@ -2620,9 +2677,9 @@ function applyToolPrefs(tools) {
   MARK.markKind = MARK.hlMode === 'free' ? 'free' : 'highlight';
   if (V.viewer) { paletteOptions(); applyMarkParams(); }
 }
-// (Delete comes only for a selection that lasts, and has no toolbar of its
-// own to delete it with, as several marks together: a new mark is selected
-// for an instant as it's made, and the toolbar would flicker.)
+// (Delete comes only for marks selected together, by a box drawn round them,
+// with no toolbar of their own to delete them with. Never for one just made:
+// PDF.js keeps a new drawing selected.)
 let DELETE_TIMER = 0;
 function paletteState() {
   // (Held, it's Redo: so there while either can be done.)
@@ -2632,7 +2689,8 @@ function paletteState() {
   u.classList.toggle('has-alt', !!V.canRedo);
   clearTimeout(DELETE_TIMER);
   const show = on => { if (del.hidden === on) { del.hidden = !on; placePalette(); } };
-  const want = () => !!V.selected && !document.querySelector('#vPages .bar-on, #vPages .ll-boxed');
+  // (Drawings among them show their boxes, but no toolbar.)
+  const want = () => !!V.selected && REGION.picked.length > 0 && REGION.picked.every(isPicked) && !document.querySelector('#vPages .bar-on');
   if (!want()) show(false);
   else if (del.hidden) DELETE_TIMER = setTimeout(() => show(want()), 250);
 }
@@ -2718,13 +2776,18 @@ function placePalette() {
   if (DRAG.on) return;
   const pal = $('#vPalette'), show = $('#vpShow'), row = $('#vPalRow'), body = $('.v-body');
   const dock = paletteDock(), side = dock === 'left' || dock === 'right', top = dock === 'top';
+  const rowWas = !row.hidden;
   row.hidden = !top || pal.hidden || pal.classList.contains('leaving');
+  // (Gone from under hidden bars: they don't slide past where it was.)
+  const jump = rowWas && row.hidden && $('#viewer').classList.contains('bars-hidden');
+  if (jump) $('#vTop').style.transition = 'none';
+  barsKeep();
+  if (jump) { void $('#vTop').offsetWidth; $('#vTop').style.transition = ''; }
   if (top && pal.parentNode !== row) row.prepend(pal);
   else if (!top && pal.parentNode !== body) body.insertBefore(pal, $('#vpPanel').parentNode === body ? $('#vpPanel') : $('#vpShow'));
   pal.classList.toggle('vertical', side);
   pal.classList.toggle('in-bar', top);
-  pal.style.marginLeft = '';
-  if (top) palStart();
+  if (top) palStart(); else $('#vpGrip').style.marginRight = '';
   show.classList.toggle('at-top', top);
   show.classList.toggle('placed', side);
   pal.dataset.dock = show.dataset.dock = dock;
@@ -2739,14 +2802,17 @@ function placePalette() {
   });
   optionsShow();
   backSoon();
+  pinsFit();
 }
 // Moved to an edge: it glides there from where it was.
 function dockTo(d, from) {
   const el = $('#vPalette').hidden ? $('#vpShow') : $('#vPalette');
-  from = from || el.getBoundingClientRect();
+  // (By its tools: at the top, the grip's apart from them.)
+  const by = el.querySelector('.vp-group') || el;
+  from = from || by.getBoundingClientRect();
   if (d !== store.get('paletteDock', null)) setDock(d);
   placePalette();
-  const to = el.getBoundingClientRect();
+  const to = by.getBoundingClientRect();
   if (to.width && from.width && !LESS_MOTION.matches) el.animate([{ translate: (from.left - to.left) + 'px ' + (from.top - to.top) + 'px' }, { translate: '0 0' }], { duration: 220, easing: 'cubic-bezier(.2, .8, .2, 1)' });
   if (!$('#vBack').hidden) showBack();
 }
@@ -2791,16 +2857,33 @@ function tuckPalette(open) {
   // bars back.)
   if (!open && V.tool && V.tool !== 'read') setTool('read');
   store.set('paletteOpen', open);
-  showPalette();
+  clearTimeout(BARS.going);
+  BARS.going = 0;
+  if (paletteDock() !== 'top') { showPalette(); return; }
+  // (At the top, with the bars hidden, it slides up after them first. And
+  // the row it takes or leaves doesn't move what's being read.)
+  const sc = $('#vScroll'), go = () => {
+    const h = topH();
+    BARS.going = 0;
+    showPalette();
+    const d = topH() - h;
+    if (!d) return;
+    $('#viewer').style.setProperty('--top-h', topH() + 'px');
+    if (sc.scrollTop > h) { BARS.quietTill = Date.now() + 120; sc.scrollTop += d; }
+  };
+  if (open || LESS_MOTION.matches || !$('#viewer').classList.contains('bars-hidden') || $('#vPalRow').hidden) { go(); return; }
+  BARS.going = setTimeout(go, 300);
+  barsKeep();
 }
 (() => {
   const FLICK = 40, QUICK = 400, EDGE = 28;
   const toward = (edge, dx, dy) => ({ left: -dx, right: dx, top: -dy, bottom: dy })[edge];
   const across = (edge, dx, dy) => (edge === 'left' || edge === 'right' ? Math.abs(dy) : Math.abs(dx));
   let f = null;
-  $('#vPalette').addEventListener('pointerdown', ev => {
+  // (At the top, from anywhere along its row.)
+  [$('#vPalette'), $('#vPalRow')].forEach(el => el.addEventListener('pointerdown', ev => {
     f = ev.target.closest('#vpGrip') ? null : { x: ev.clientX, y: ev.clientY, t: performance.now(), id: ev.pointerId };
-  }, true);
+  }, true));
   // (A flick can start a little way out from it too, on the page: with a
   // finger, so a Pencil stroke near it isn't taken for one; not under the
   // top bar, where it would be a scroll.)
@@ -2835,16 +2918,18 @@ function tuckPalette(open) {
     e0 = null;
     if (!gs || !$('#vPalette').hidden || ev.pointerType === 'mouse') return;
     const r = $('#vScroll').getBoundingClientRect(), edge = paletteDock();
-    const d = { left: ev.clientX - r.left, right: r.right - ev.clientX, top: ev.clientY - Math.max(r.top, $('#vTop').getBoundingClientRect().bottom), bottom: r.bottom - ev.clientY }[edge];
+    const d = { left: ev.clientX - r.left, right: r.right - ev.clientX, top: ev.clientY - Math.max(r.top + capH(), $('#vTop').getBoundingClientRect().bottom), bottom: r.bottom - ev.clientY }[edge];
     if (d >= 0 && d <= EDGE) e0 = { x: ev.clientX, y: ev.clientY, t: performance.now(), id: ev.pointerId, edge };
   }, true);
-  window.addEventListener('pointermove', ev => {
-    if (!e0 || e0.id !== ev.pointerId) return;
-    const dx = ev.clientX - e0.x, dy = ev.clientY - e0.y, away = -toward(e0.edge, dx, dy);
+  const inward = (x, y) => {
+    const dx = x - e0.x, dy = y - e0.y, away = -toward(e0.edge, dx, dy);
     if (performance.now() - e0.t > 700) { e0 = null; return; }
     if (away >= FLICK && across(e0.edge, dx, dy) < away) { e0 = null; tuckPalette(true); }
-  }, true);
-  window.addEventListener('pointerup', () => { e0 = null; }, true);
+  };
+  window.addEventListener('pointermove', ev => { if (e0 && e0.id === ev.pointerId) inward(ev.clientX, ev.clientY); }, true);
+  // (Taken for a scroll, a finger's pointer events stop; its touches go on.)
+  $('#vScroll').addEventListener('touchmove', ev => { if (e0 && ev.touches.length === 1) inward(ev.touches[0].clientX, ev.touches[0].clientY); }, { passive: true });
+  ['pointerup', 'touchend', 'touchcancel'].forEach(n => window.addEventListener(n, () => { e0 = null; }, true));
 })();
 // Dragged by its grip (or the button it's tucked into), the toolbar follows
 // the pointer, turned the way it will lie along the nearest edge, which
@@ -2854,7 +2939,9 @@ function tuckPalette(open) {
 const DRAG = { on: false, stop: null };
 function dockNear(x, y, was) {
   const b = $('.v-body').getBoundingClientRect(), A = pageArea(), row = $('#vPalRow');
-  const far = { top: y - b.top - A.T + (row.hidden ? 0 : row.offsetHeight), bottom: b.top + A.H - y };
+  // (Still in the top bar's row: its grip is by the left edge there.)
+  if (was === 'top' && !row.hidden && y < row.getBoundingClientRect().bottom) return 'top';
+  const far = { top: y - b.top - barsNow() + (row.hidden ? 0 : row.offsetHeight), bottom: b.top + A.H - y };
   if (!phoneMQ.matches) { far.left = x - b.left - A.L; far.right = b.left + A.W - A.R - x; }
   // (A little further to leave the edge it's at: no flicker between two.)
   if (was in far) far[was] -= 24;
@@ -2877,14 +2964,14 @@ function dockNear(x, y, was) {
       const op = box.offsetParent.getBoundingClientRect();
       const gx = whole ? h.offsetLeft + h.offsetWidth / 2 : h.offsetWidth / 2, gy = whole ? h.offsetTop + h.offsetHeight / 2 : h.offsetHeight / 2;
       // (Not under the top bar, unless it's from there.)
-      const low = box.parentNode === row ? -1e4 : A.T + 4;
+      const low = box.parentNode === row ? -1e4 : barsNow() + 4;
       box.style.left = last.clientX - op.left - gx + 'px';
       box.style.top = Math.max(low, last.clientY - op.top - gy) + 'px';
       const w = box.offsetWidth, hh = box.offsetHeight, bar = to === 'top' && whole;
       row.classList.toggle('landing', bar && !row.hidden);
       land.hidden = bar && !row.hidden;
       land.classList.toggle('bar', bar);
-      const p = bar ? { left: 0, top: A.T } : edgeSpot(to, w, hh, !whole);
+      const p = bar ? { left: 0, top: barsNow() } : edgeSpot(to, w, hh, !whole);
       Object.assign(land.style, { left: p.left + 'px', top: p.top + 'px', width: (bar ? A.W : w) + 'px', height: (bar ? h.offsetHeight + 9 : hh) + 'px', borderRadius: bar ? '0' : getComputedStyle(box).borderRadius });
     };
     const move = e => {
@@ -2897,7 +2984,7 @@ function dockNear(x, y, was) {
         row.style.height = row.hidden ? '' : row.offsetHeight + 'px';
         box.classList.remove('in-bar', 'placed', 'at-top');
         box.classList.add('dragging');
-        box.style.maxHeight = box.style.marginLeft = '';
+        box.style.maxHeight = $('#vpGrip').style.marginRight = '';
       }
       last = e;
       if (!frame) frame = requestAnimationFrame(follow);
@@ -2911,7 +2998,7 @@ function dockNear(x, y, was) {
       DRAG.stop = null;
       if (!DRAG.on) return;
       dragged = Date.now();
-      const from = box.getBoundingClientRect();
+      const from = (box.querySelector('.vp-group') || box).getBoundingClientRect();
       DRAG.on = false;
       land.hidden = true;
       row.classList.remove('landing');
@@ -4696,7 +4783,19 @@ function commentClear() {
   const [from, to] = seenHeight(), at = box.getBoundingClientRect(), top = Math.max(from + 8, Math.min(at.top, to - at.height - 8));
   if (Math.abs(top - at.top) > 1) box.style.top = (parseFloat(box.style.top) || 0) + top - at.top + 'px';
 }
+// (A new mark's comment taken off again: PDF.js, drawing the page after,
+// puts the comment's pop-up away, then fails looking for its place, and
+// leaves the page's other marks undone. That one failure passed over.)
+function commentGoes(ed) {
+  const was = ed.updateFakeAnnotationElement;
+  if (ed._llGoes || typeof was !== 'function') return;
+  ed._llGoes = true;
+  ed.updateFakeAnnotationElement = function (layer) {
+    try { return was.call(this, layer); } catch (err) { if (this.deleted || commentText(this)) throw err; return undefined; }
+  };
+}
 function openComment(ed, isNew, anchor) {
+  commentGoes(ed);
   const box = $('#vComment'), ta = $('#vCommentText');
   // (Another being written: kept first; the tool stays, as this one needs it.)
   if (!box.hidden && box._ed && box._ed !== ed) { const back = V.toolBack; V.toolBack = null; closeComment(true); V.toolBack = back; }
@@ -5038,10 +5137,15 @@ $('#vCommentText').addEventListener('keydown', ev => {
 })();
 
 /* ---- copying part of a page */
-// The select tool's box, once drawn, offers: copy the text inside it, copy
-// a picture of it (drawn fresh from the PDF at twice screen resolution,
-// marks included), and select the marks it touches.
-const REGION = { rect: null, hits: [], png: null, blob: null };
+// The select tool's box, once drawn, can be moved and sized, and has a
+// toolbar: put a picture of it in your notes, copy the text inside it, copy
+// or share the picture (drawn fresh from the PDF at twice screen
+// resolution, marks included), and select the marks in it. Round a figure,
+// Fit takes it to the figure's edges; a figure tapped is boxed so at once
+// (see figures.js), and Caption adds its caption.
+// (drag: the box being drawn, moved or sized; fig: the figure it fits;
+// near: one it's roughly round.)
+const REGION = { rect: null, hits: [], picked: [], png: null, blob: null, drag: null, fig: null, near: null, cap: false, run: 0, shut: 0 };
 // Sharing a file needs the device's share sheet (iPad, iPhone, Mac Safari).
 const CAN_SHARE_IMAGE = (() => {
   try { return !!(navigator.canShare && navigator.canShare({ files: [new File([''], 'x.png', { type: 'image/png' })] })); } catch (err) { return false; }
@@ -5052,6 +5156,84 @@ function pagesIn(r) {
     return b.bottom > r.top && b.top < r.bottom && b.right > r.left && b.left < r.right;
   });
 }
+// The words in a box as they're read: a column at a time, each paragraph's
+// lines joined (a word broken at a line's end too, its hyphen kept if the
+// page has it so elsewhere). Short lines, as a table's or a figure's, stay
+// lines. bits: {x, r, y, h, t}: left, right, middle, height, letters.
+function regionLines(bits) {
+  const lines = [];
+  for (const b of bits.slice().sort((a, c) => a.y - c.y || a.x - c.x)) {
+    const line = lines[lines.length - 1];
+    if (line && Math.abs(b.y - line.y) < Math.max(b.h, line.h) * 0.5) { line.bits.push(b); if (b.h > line.h) { line.h = b.h; line.y = b.y; } }
+    else lines.push({ y: b.y, h: b.h, bits: [b] });
+  }
+  for (const l of lines) {
+    l.bits.sort((a, b) => a.x - b.x);
+    let s = '', end = null;
+    for (const b of l.bits) {
+      if (end != null && b.x - end > b.h * 0.2 && !/\s$/.test(s) && !/^\s/.test(b.t)) s += ' ';
+      s += b.t;
+      end = b.r;
+    }
+    l.x = l.bits[0].x; l.r = Math.max(...l.bits.map(b => b.r));
+    l.t = s.replace(/\s+/g, ' ').trim();
+  }
+  return lines.filter(l => l.t);
+}
+const medianOf = list => list.slice().sort((a, b) => a - b)[list.length >> 1];
+const readsOn = lines => lines.length >= 3 && medianOf(lines.map(l => l.t.length)) >= 18;
+// The white between two columns of running text: where, or null.
+function regionGutter(bits) {
+  if (bits.length < 6) return null;
+  const x0 = Math.min(...bits.map(b => b.x)), x1 = Math.max(...bits.map(b => b.r)), n = 200, step = (x1 - x0) / n, h = medianOf(bits.map(b => b.h));
+  if (!(step > 0)) return null;
+  const over = new Array(n).fill(0), few = bits.length * 0.06;
+  for (const b of bits) for (let i = Math.max(0, Math.ceil((b.x - x0) / step)); i < Math.min(n, Math.floor((b.r - x0) / step)); i++) over[i]++;
+  let best = null;
+  for (let i = 0; i < n; i++) {
+    if (over[i] > few) continue;
+    let j = i;
+    while (j < n && over[j] <= few) j++;
+    if (i > 0 && j < n && (j - i) * step > h * 0.8 && (!best || j - i > best.w)) {
+      const x = x0 + (i + j) / 2 * step;
+      if (readsOn(regionLines(bits.filter(b => b.r <= x))) && readsOn(regionLines(bits.filter(b => b.x >= x)))) best = { x, w: j - i };
+    }
+    i = j;
+  }
+  return best && best.x;
+}
+function regionWords(bits, pageText) {
+  if (!bits.length) return '';
+  const x = regionGutter(bits);
+  if (x != null) {
+    // (A line across both columns, as a title: what's above it is read
+    // first, then it, then what's below.)
+    const across = bits.filter(b => b.x < x - b.h * 0.5 && b.r > x + b.h * 0.5), wide = b => across.some(a => Math.abs(a.y - b.y) < a.h * 0.5);
+    const bands = [];
+    for (const b of bits.slice().sort((a, c) => a.y - c.y)) {
+      const w = wide(b), last = bands[bands.length - 1];
+      if (last && last.w === w) last.bits.push(b); else bands.push({ w, bits: [b] });
+    }
+    return bands.flatMap(b => (b.w ? [regionPara(regionLines(b.bits), pageText)] : [b.bits.filter(c => c.r <= x || c.x + c.r < 2 * x), b.bits.filter(c => !(c.r <= x || c.x + c.r < 2 * x))].map(s => regionWords(s, pageText)))).filter(Boolean).join('\n\n');
+  }
+  return regionPara(regionLines(bits), pageText);
+}
+function regionPara(lines, pageText) {
+  const plain = s => s.replace(/\u00ad(?=.)/g, '').replace(/[\ufb00-\ufb06]/g, c => LIGATURES[c]);
+  if (lines.length < 2 || medianOf(lines.map(l => l.t.length)) < 18) return lines.map(l => plain(l.t).replace(/\u00ad$/, '-')).join('\n');
+  const pitch = medianOf(lines.slice(1).map((l, i) => l.y - lines[i].y)), left = medianOf(lines.map(l => l.x)), right = medianOf(lines.map(l => l.r)), page = norm(pageText);
+  let out = plain(lines[0].t);
+  for (let i = 1; i < lines.length; i++) {
+    const l = lines[i], was = lines[i - 1], t = plain(l.t), into = q => q.x > left + q.h * 0.8;
+    const fresh = l.y - was.y > pitch * 1.45 || Math.abs(l.h - was.h) > Math.max(l.h, was.h) * 0.18 || (into(l) && !into(was))
+      || (was.r < right - (right - left) * 0.18 && /[.!?:)\]"\u201d\u2019\d]$/.test(was.t));
+    if (fresh) { out += '\n\n' + t; continue; }
+    const m = /(\p{L}+)[-\u2010\u00ad]$/u.exec(out), on = /^\p{Ll}\p{L}*/u.exec(t);
+    if (m && on) out = (page.includes(norm(m[1] + '-' + on[0])) ? out.slice(0, -1) + '-' : out.slice(0, -1)) + t;
+    else out += (/[\u2013\u2014-]$/.test(out) ? '' : ' ') + t;
+  }
+  return out;
+}
 function regionText(r) {
   const out = [];
   const rng = document.createRange();
@@ -5061,7 +5243,7 @@ function regionText(r) {
       const sr = span.getBoundingClientRect();
       if (sr.right < r.left || sr.left > r.right || sr.bottom < r.top || sr.top > r.bottom || !sr.width) continue;
       const node = span.firstChild;
-      if (!node || node.nodeType !== 3) continue;
+      if (!node || node.nodeType !== 3 || !node.data.trim()) continue;
       if (sr.left >= r.left && sr.right <= r.right && sr.top >= r.top && sr.bottom <= r.bottom) {
         bits.push({ x: sr.left, r: sr.right, y: sr.top + sr.height / 2, h: sr.height, t: node.data });
         continue;
@@ -5073,24 +5255,7 @@ function regionText(r) {
         if (b.width && cx >= r.left && cx <= r.right && cy >= r.top && cy <= r.bottom) bits.push({ x: b.left, r: b.right, y: cy, h: b.height, t: node.data[i] });
       }
     }
-    // Into lines, top to bottom, left to right, with spaces at gaps.
-    bits.sort((a, b) => a.y - b.y || a.x - b.x);
-    const lines = [];
-    for (const b of bits) {
-      const line = lines[lines.length - 1];
-      if (line && Math.abs(b.y - line.y) < Math.max(b.h, line.h) * 0.5) line.bits.push(b);
-      else lines.push({ y: b.y, h: b.h, bits: [b] });
-    }
-    const text = lines.map(l => {
-      l.bits.sort((a, b) => a.x - b.x);
-      let s = '', end = null;
-      for (const b of l.bits) {
-        if (end != null && b.x - end > b.h * 0.2 && !/\s$/.test(s) && !/^\s/.test(b.t)) s += ' ';
-        s += b.t;
-        end = b.r;
-      }
-      return s.replace(/\s+/g, ' ').trim();
-    }).filter(Boolean).join('\n');
+    const text = regionWords(bits, (page.querySelector('.textLayer') || {}).innerText || '');
     if (text) out.push(text);
   }
   return out.join('\n\n');
@@ -5136,32 +5301,149 @@ async function regionImage(r) {
   }
   return new Promise((resolve, reject) => out.toBlob(b => (b ? resolve(b) : reject(new Error('The picture couldn\u2019t be made.'))), 'image/png'));
 }
-function showRegionMenu(r, hits) {
-  REGION.rect = r; REGION.hits = hits;
-  const m = $('#vRegion'), box = $('#vMarquee');
-  box.hidden = false;
-  box.style.cssText = `left:${r.left}px;top:${r.top}px;width:${r.right - r.left}px;height:${r.bottom - r.top}px`;
+// The marks in a box: at least half of each. (Underlines and strike-throughs
+// saved in the PDF aren't marks PDF.js can edit: those are {id, page}, and
+// get Linden's in their place when they're picked up, as with a tap.)
+function regionHits(r) {
+  const hits = [];
+  const inBox = b => {
+    const w = Math.min(b.right, r.right) - Math.max(b.left, r.left), h = Math.min(b.bottom, r.bottom) - Math.max(b.top, r.top);
+    return w >= 0 && h >= 0 && Math.max(1, w) * Math.max(1, h) >= 0.5 * Math.max(1, b.width) * Math.max(1, b.height);
+  };
+  for (const page of V.ui ? pagesIn(r) : []) {
+    for (const ed of V.ui.getEditors(+page.dataset.pageNumber - 1)) {
+      if (!ed.div || ed.deleted || !ed.div.isConnected) continue;
+      const b = ed.div.getBoundingClientRect();
+      if ((b.width || b.height) && inBox(b)) hits.push({ ed });
+    }
+    page.querySelectorAll('.annotationLayer section.underlineAnnotation, .annotationLayer section.strikeoutAnnotation').forEach(sec => {
+      const id = sec.dataset.annotationId;
+      if (!id || TAKEN.has(id) || V.ui.isDeletedAnnotationElement?.(id)) return;
+      const b = sec.getBoundingClientRect();
+      if (b.width && inBox(b)) hits.push({ id, page });
+    });
+  }
+  return hits;
+}
+// A page's figures, on the screen: {f, page, box, cap}, each a rect.
+async function figuresOn(page) {
+  const list = await pageFigures(+page.dataset.pageNumber), cw = page.querySelector('.canvasWrapper');
+  const o = cw && cw.isConnected && cw.getBoundingClientRect();
+  if (!o || !o.width) return [];
+  const at = b => b && { left: o.left + b[0] * o.width, top: o.top + b[1] * o.height, right: o.left + b[2] * o.width, bottom: o.top + b[3] * o.height };
+  return list.map(f => ({ f, page, box: at(f.box), cap: at(f.cap) }));
+}
+const rectArea = b => Math.max(0, b.right - b.left) * Math.max(0, b.bottom - b.top);
+const rectBoth = (a, b) => ({ left: Math.max(a.left, b.left), top: Math.max(a.top, b.top), right: Math.min(a.right, b.right), bottom: Math.min(a.bottom, b.bottom) });
+async function figureAt(x, y) {
+  const page = pagesIn({ left: x, right: x, top: y, bottom: y })[0];
+  if (!page) return null;
+  return (await figuresOn(page)).filter(g => x >= g.box.left && x <= g.box.right && y >= g.box.top && y <= g.box.bottom).sort((a, b) => rectArea(a.box) - rectArea(b.box))[0] || null;
+}
+// The figure a box is roughly round: most of it in the box, and a good part
+// of the box it. (None if it's fitted already.)
+async function figureIn(r) {
+  for (const page of pagesIn(r)) {
+    for (const g of await figuresOn(page)) {
+      const both = rectArea(rectBoth(g.box, r));
+      if (both < rectArea(g.box) * 0.7 || both < rectArea(r) * 0.35) continue;
+      const f = figureRect(g, false), c = figureRect(g, true), same = q => ['left', 'top', 'right', 'bottom'].every(k => Math.abs(q[k] - r[k]) < 5);
+      return same(f) || same(c) ? null : g;
+    }
+  }
+  return null;
+}
+function figureRect(g, cap) {
+  const b = g.box, c = cap && g.cap, m = 5;
+  return { left: Math.min(b.left, c ? c.left : b.left) - m, top: Math.min(b.top, c ? c.top : b.top) - m, right: Math.max(b.right, c ? c.right : b.right) + m, bottom: Math.max(b.bottom, c ? c.bottom : b.bottom) + m };
+}
+// The box taken to a figure (with its caption, or not).
+async function fitRegion(g, cap) {
+  const run = ++REGION.run, now = (await figuresOn(g.page)).find(x => x.f === g.f);
+  if (!now || run !== REGION.run || V.tool !== 'select') return;
+  $('#vMarquee').classList.add('glide');
+  REGION.cap = !!cap;
+  showRegionMenu(figureRect(now, cap), now);
+}
+function showRegionMenu(r, fig) {
+  const hits = regionHits(r), run = ++REGION.run, bar = $('#vRegion');
+  Object.assign(REGION, { rect: r, hits, fig: fig || null, near: null });
+  if (!fig) REGION.cap = false;
+  $('#vMarquee').hidden = false;
+  $('#vMarquee').classList.add('ready');
+  const marks = hits.length + ' mark' + (hits.length === 1 ? '' : 's');
   $('#vRegionMarks').hidden = !hits.length;
-  $('#vRegionMarks span').textContent = 'Select ' + hits.length + ' mark' + (hits.length === 1 ? '' : 's');
+  $('#vRegionMarks span').textContent = marks;
+  $('#vRegionMarks').setAttribute('aria-label', 'Select ' + marks);
   $('#vRegionShare').hidden = !CAN_SHARE_IMAGE;
   $('#vRegionNote').hidden = !(gs && V.entry && notesEntry() && V.docOf);
+  $('#vRegionFit').hidden = true;
+  $('#vRegionCap').hidden = !(fig && fig.cap);
+  $('#vRegionCap').setAttribute('aria-pressed', String(REGION.cap));
   // The picture is drawn straight away, so it's ready when Copy image or
   // Share image is tapped (the share sheet opens only at once on a tap).
   const png = regionImage(r);
   REGION.png = png; REGION.blob = null;
   png.then(b => { if (REGION.png === png) REGION.blob = b; }, () => {});
-  m.hidden = false;
-  const mw = m.offsetWidth, mh = m.offsetHeight;
-  let top = r.bottom + 8;
-  if (top + mh > window.innerHeight - 8) top = Math.max(8, r.top - mh - 8);
-  m.style.left = Math.max(8, Math.min(window.innerWidth - mw - 8, r.left)) + 'px';
+  bar.hidden = false;
+  REGION.at = { x: $('#vScroll').scrollLeft, y: $('#vScroll').scrollTop };
+  placeRegion();
+  if (!fig) figureIn(r).then(g => {
+    if (!g || run !== REGION.run || !REGION.rect || REGION.drag) return;
+    REGION.near = g;
+    $('#vRegionFit').hidden = false;
+    placeRegion();
+  }, () => {});
+}
+// The box where it is on the page (not drawn over the bars), its toolbar
+// under it, or over it, or in it if it's taller than the screen; both out
+// of sight while it's scrolled out of view.
+function placeRegion() {
+  const r = REGION.rect, m = $('#vRegion'), box = $('#vMarquee'), sc = $('#vScroll').getBoundingClientRect(), bars = Math.max(sc.top, $('.v-top').getBoundingClientRect().bottom);
+  const w = r.right - r.left, h = r.bottom - r.top;
+  box.style.cssText = `left:${r.left}px;top:${r.top}px;width:${w}px;height:${h}px`;
+  box.classList.toggle('small', w < 70 || h < 60);
+  if (r.top < bars + 14 || r.left < sc.left + 14 || r.right > sc.right - 14) box.style.clipPath = `inset(${Math.max(-14, bars - r.top)}px ${Math.max(-14, r.right - sc.right)}px -14px ${Math.max(-14, sc.left - r.left)}px)`;
+  if (m.hidden) return;
+  m.style.visibility = r.bottom > bars && r.top < sc.bottom ? '' : 'hidden';
+  const mw = m.offsetWidth, mh = m.offsetHeight, pal = $('#vPalette');
+  // (Clear of the markup toolbar at the bottom.)
+  const low = !pal.hidden && paletteDock() === 'bottom' && pal.getBoundingClientRect().top, foot = Math.min(sc.bottom, window.innerHeight, low || Infinity) - 8;
+  let top = r.bottom + 14;
+  if (top + mh > foot) top = r.top - mh - 14;
+  if (top < bars + 6) top = Math.max(bars + 6, Math.min(foot, r.bottom - 8) - mh);
+  m.style.left = Math.max(8, Math.min(window.innerWidth - mw - 8, (Math.max(r.left, sc.left) + Math.min(r.right, sc.right) - mw) / 2)) + 'px';
   m.style.top = top + 'px';
 }
+// Scrolled: the box goes with the page. (It stayed where it was on the
+// screen, and Copy text and Add to notes took what had come under it.)
+$('#vScroll').addEventListener('scroll', () => {
+  const r = REGION.rect, at = REGION.at, sc = $('#vScroll');
+  $('#vMarquee').classList.remove('glide');
+  if (REGION.drag) { REGION.drag.draw(); return; }
+  if (!r || !at) return;
+  const dx = at.x - sc.scrollLeft, dy = at.y - sc.scrollTop;
+  if (!dx && !dy) return;
+  REGION.rect = { left: r.left + dx, right: r.right + dx, top: r.top + dy, bottom: r.bottom + dy };
+  REGION.at = { x: sc.scrollLeft, y: sc.scrollTop };
+  placeRegion();
+}, { passive: true });
+window.addEventListener('resize', () => { if (REGION.rect) hideRegionMenu(); });
+document.addEventListener('keydown', ev => {
+  if (ev.key !== 'Escape' || (!REGION.rect && !REGION.drag)) return;
+  ev.preventDefault(); ev.stopPropagation();
+  hideRegionMenu();
+}, true);
 function hideRegionMenu() {
   $('#vRegion').hidden = true;
   $('#vMarquee').hidden = true;
-  REGION.rect = null; REGION.hits = []; REGION.png = null; REGION.blob = null;
+  $('#vMarquee').classList.remove('ready', 'glide');
+  $('#viewer').removeAttribute('data-grip');
+  REGION.run++;
+  Object.assign(REGION, { rect: null, hits: [], png: null, blob: null, drag: null, fig: null, near: null, cap: false });
 }
+$('#vRegionFit').addEventListener('click', () => { const g = REGION.near, r = REGION.rect; if (g) fitRegion(g, !!(g.cap && r && rectArea(rectBoth(g.cap, r)) > rectArea(g.cap) * 0.6)); });
+$('#vRegionCap').addEventListener('click', () => { if (REGION.fig) fitRegion(REGION.fig, !REGION.cap); });
 // Add to notes: a picture of the box in your notes, with its page (on
 // the page it's mostly on), kept as its place, as a drawing's is.
 $('#vRegionNote').addEventListener('click', async () => {
@@ -5220,16 +5502,46 @@ $('#vRegionShare').addEventListener('click', () => {
   if (blob) { shareRegionImage(blob); return; }
   if (png) png.then(shareRegionImage, err => toast('Couldn\u2019t make the picture: ' + errText(err), 5000));
 });
-$('#vRegionMarks').addEventListener('click', () => {
-  const hits = REGION.hits;
+$('#vRegionMarks').addEventListener('click', async () => {
+  const found = REGION.hits, lines = found.filter(h => h.id);
   hideRegionMenu();
+  const hits = [], tok = V.token;
+  for (const h of found) { const ed = h.ed || await takeOverLine(h, true); if (ed) hits.push(ed); }
+  if (lines.length) await redrawPages(lines.map(h => +h.page.dataset.pageNumber));
+  if (!hits.length || tok !== V.token || V.tool !== 'select') return;
   V.ui.unselectAll();
   hits.forEach((ed, i) => { if (i === 0) V.ui.setSelected(ed); else if (!isPicked(ed)) V.ui.toggleSelected(ed); });
+  REGION.picked = hits;
+  paletteState();
   // (Drawings picked up together show their boxes.)
   hits.forEach(ed => { if (isInk(ed)) { ed.div.classList.add('ll-boxed'); inkFrameShow(ed.div); } });
 });
+// Where a press falls on the box: a corner or side ('nw', 'e'), 'move'
+// inside it, or null. (Sides only on one big enough to tell them apart.)
+function regionGrip(ev) {
+  const r = REGION.rect;
+  if (!r || V.tool !== 'select' || (ev.pointerType === 'touch' && V.pencil) || !ev.target.closest || !ev.target.closest('#vScroll')) return null;
+  const x = ev.clientX, y = ev.clientY, w = r.right - r.left, h = r.bottom - r.top, out = ev.pointerType === 'touch' ? 22 : 11;
+  const inX = Math.min(out, w / 4), inY = Math.min(out, h / 4);
+  if (x < r.left - out || x > r.right + out || y < r.top - out || y > r.bottom + out) return null;
+  const k = (y < r.top + inY ? 'n' : y > r.bottom - inY ? 's' : '') + (x < r.left + inX ? 'w' : x > r.right - inX ? 'e' : '');
+  return k || 'move';
+}
 document.addEventListener('pointerdown', ev => {
-  if ($('#vRegion').hidden || ev.target.closest('#vRegion')) return;
+  if ($('#vRegion').hidden || ev.target.closest('#vRegion') || (ev.button <= 0 && regionGrip(ev))) return;
+  // (With the Pencil, a finger on the page scrolls it, and the box stays:
+  // only a tap puts it away.)
+  if (ev.pointerType === 'touch' && V.pencil && ev.target.closest('#vScroll')) {
+    const x = ev.clientX, y = ev.clientY, id = ev.pointerId;
+    const done = e => {
+      if (e.pointerId !== id) return;
+      ['pointerup', 'pointercancel'].forEach(n => document.removeEventListener(n, done, true));
+      if (e.type === 'pointerup' && Math.hypot(e.clientX - x, e.clientY - y) < 6) hideRegionMenu();
+    };
+    ['pointerup', 'pointercancel'].forEach(n => document.addEventListener(n, done, true));
+    return;
+  }
+  REGION.shut = ev.timeStamp;
   hideRegionMenu();
 }, true);
 
@@ -5245,9 +5557,11 @@ function blankOfText(t) {
 
 /* ---- the select tool */
 // Tap a mark to pick it up (then drag to move it; pen strokes and text
-// boxes can be resized). Or drag a box on empty page: then copy the text
-// or a picture of what's inside, or select the marks it touches to
-// delete, recolour, comment on or move them together.
+// boxes can be resized). Or drag a box on empty page, or tap a figure to
+// box it: then copy the text or a picture of what's inside, or select the
+// marks in it to delete, recolour, comment on or move them together. The
+// box's corners, sides and middle can be dragged; held near the top or
+// bottom of the screen, the page scrolls under it.
 // PDF.js, with its highlighting on (as it is while a mark you tapped is
 // picked up, for a moment after a tool is put down, and with the
 // highlighter highlighting text), takes a drag on the page off the words
@@ -5281,65 +5595,110 @@ $('#vScroll').addEventListener('pointerdown', ev => {
 }, true);
 (() => {
   const sc = $('#vScroll'), box = $('#vMarquee');
-  let start = null;
   const ours = ev => V.tool === 'select' && !(ev.pointerType === 'touch' && V.pencil) && V.ui;
+  const CURSOR = { n: 'ns', s: 'ns', e: 'ew', w: 'ew', nw: 'nwse', se: 'nwse', ne: 'nesw', sw: 'nesw', move: 'move' };
+  // The box as it's dragged: from where it was and how far the pointer has
+  // gone, over the page (so scrolling counts).
+  function draw() {
+    const d = REGION.drag;
+    if (!d) return;
+    const dx = d.x + sc.scrollLeft - d.x0, dy = d.y + sc.scrollTop - d.y0;
+    if (!d.moved && Math.hypot(dx, dy) < 5) return;
+    if (!d.moved) { d.moved = true; $('#vRegion').hidden = true; box.classList.remove('glide'); box.classList.toggle('ready', d.how !== 'new'); }
+    const w = d.was;
+    let r;
+    if (d.how === 'new') r = { left: Math.min(d.x0, d.x0 + dx), top: Math.min(d.y0, d.y0 + dy), right: Math.max(d.x0, d.x0 + dx), bottom: Math.max(d.y0, d.y0 + dy) };
+    else if (d.how === 'move') r = { left: w.left + dx, top: w.top + dy, right: w.right + dx, bottom: w.bottom + dy };
+    else {
+      r = Object.assign({}, w);
+      if (/w/.test(d.how)) r.left = Math.min(w.right - 16, w.left + dx);
+      if (/e/.test(d.how)) r.right = Math.max(w.left + 16, w.right + dx);
+      if (/n/.test(d.how)) r.top = Math.min(w.bottom - 16, w.top + dy);
+      if (/s/.test(d.how)) r.bottom = Math.max(w.top + 16, w.bottom + dy);
+    }
+    REGION.rect = { left: r.left - sc.scrollLeft, right: r.right - sc.scrollLeft, top: r.top - sc.scrollTop, bottom: r.bottom - sc.scrollTop };
+    REGION.at = { x: sc.scrollLeft, y: sc.scrollTop };
+    box.hidden = false;
+    placeRegion();
+    if (!d.frame) d.frame = requestAnimationFrame(() => edge(d));
+  }
+  // Held near the top or bottom: the page scrolls, faster nearer the edge.
+  // (Not till it's been away from there, or is going that way.)
+  function edge(d) {
+    d.frame = 0;
+    if (REGION.drag !== d) return;
+    const s = sc.getBoundingClientRect(), top = Math.max(s.top, $('.v-top').getBoundingClientRect().bottom) + 44, foot = Math.min(s.bottom, window.innerHeight) - 44;
+    const by = d.y < top && d.y < d.y1 - 8 ? -(top - d.y) : d.y > foot && d.y > d.y1 + 8 ? d.y - foot : 0;
+    if (!by) return;
+    const was = sc.scrollTop;
+    sc.scrollTop = was + Math.sign(by) * Math.min(16, 2 + Math.abs(by) / 4);
+    if (sc.scrollTop !== was) draw();
+    if (!d.frame) d.frame = requestAnimationFrame(() => edge(d));
+  }
   sc.addEventListener('pointerdown', ev => {
     if (!ours(ev) || ev.button > 0) return;
-    if (ev.target.closest('.annotationEditorLayer > [id], .editToolbar, .note-pin')) return;
-    ev.stopPropagation();
-    ev.preventDefault();
-    const ed = markAt(ev.clientX, ev.clientY);
-    if (ed) { V.ui.setSelected(ed); return; }
-    if (V.fromRead) { const t = V.fromRead === true ? 'read' : V.fromRead; V.ui.unselectAll(); setTool(t); return; }
-    start = { x: ev.clientX, y: ev.clientY };
+    const grip = regionGrip(ev);
+    if (!grip) {
+      if (ev.target.closest('.annotationEditorLayer > [id], .editToolbar, .note-pin')) return;
+      ev.stopPropagation();
+      ev.preventDefault();
+      const ed = markAt(ev.clientX, ev.clientY);
+      if (ed) { V.ui.setSelected(ed); return; }
+      if (V.fromRead) { const t = V.fromRead === true ? 'read' : V.fromRead; V.ui.unselectAll(); setTool(t); return; }
+    } else { ev.stopPropagation(); ev.preventDefault(); }
+    if (REGION.drag) return;
+    const x = ev.clientX, y = ev.clientY, w = grip && REGION.rect;
+    REGION.drag = { id: ev.pointerId, how: grip || 'new', x, y, x0: x + sc.scrollLeft, y0: y + sc.scrollTop, y1: y, draw, moved: false, frame: 0,
+      // (A tap that put a box away, or marks down, does just that.)
+      only: REGION.shut === ev.timeStamp || !!V.selected,
+      was: w && { left: w.left + sc.scrollLeft, right: w.right + sc.scrollLeft, top: w.top + sc.scrollTop, bottom: w.bottom + sc.scrollTop }, cap: REGION.cap, fig: REGION.fig };
+    // The page's figures, found meanwhile.
+    if (!grip) pagesIn({ left: x, right: x, top: y, bottom: y }).forEach(p => pageFigures(+p.dataset.pageNumber));
     try { sc.setPointerCapture(ev.pointerId); } catch (err) { /* fine without */ }
   }, true);
-  const rectOf = (x, y) => ({ left: Math.min(start.x, x), top: Math.min(start.y, y), right: Math.max(start.x, x), bottom: Math.max(start.y, y) });
   sc.addEventListener('pointermove', ev => {
-    if (!start || !ours(ev)) return;
+    const d = REGION.drag;
+    if (!d) {
+      if (ev.pointerType !== 'mouse') return;
+      const g = REGION.rect && !ev.buttons ? regionGrip(ev) : null;
+      if (g) $('#viewer').dataset.grip = CURSOR[g]; else if ($('#viewer').dataset.grip) $('#viewer').removeAttribute('data-grip');
+      return;
+    }
+    if (ev.pointerId !== d.id) return;
     ev.stopPropagation();
-    const r = rectOf(ev.clientX, ev.clientY);
-    box.hidden = false;
-    box.style.cssText = `left:${r.left}px;top:${r.top}px;width:${r.right - r.left}px;height:${r.bottom - r.top}px`;
+    d.x = ev.clientX; d.y = ev.clientY;
+    draw();
   }, true);
   const end = async ev => {
-    if (!start) return;
+    const d = REGION.drag;
+    if (!d || ev.pointerId !== d.id) return;
     ev.stopPropagation();
-    const r = rectOf(ev.clientX, ev.clientY);
-    start = null;
-    if (r.right - r.left < 5 && r.bottom - r.top < 5) { box.hidden = true; V.ui.unselectAll(); return; }
-    // Every mark the box touches, on the pages it covers.
-    const hits = [], lines = [];
-    const inBox = b => b.right >= r.left && b.left <= r.right && b.bottom >= r.top && b.top <= r.bottom;
-    document.querySelectorAll('#vPages .page[data-page-number]').forEach(page => {
-      const pr = page.getBoundingClientRect();
-      if (pr.bottom < r.top || pr.top > r.bottom) return;
-      for (const ed of V.ui.getEditors(+page.dataset.pageNumber - 1)) {
-        if (!ed.div || ed.deleted || !ed.div.isConnected) continue;
-        const b = ed.div.getBoundingClientRect();
-        if (b.width === 0 && b.height === 0) continue;
-        if (inBox(b)) hits.push(ed);
-      }
-      // Underlines and strike-throughs saved in the PDF aren't marks PDF.js
-      // can edit: each gets Linden's in its place (as a tap does), and
-      // that one counts.
-      page.querySelectorAll('.annotationLayer section.underlineAnnotation, .annotationLayer section.strikeoutAnnotation').forEach(sec => {
-        const id = sec.dataset.annotationId;
-        if (!id || TAKEN.has(id) || V.ui.isDeletedAnnotationElement?.(id)) return;
-        const b = sec.getBoundingClientRect();
-        if (b.width && inBox(b)) lines.push({ id, page });
-      });
-    });
-    for (const hit of lines) {
-      const ed = await takeOverLine(hit, true);
-      if (ed) hits.push(ed);
-    }
-    if (lines.length) await redrawPages(lines.map(h => +h.page.dataset.pageNumber));
+    d.x = ev.clientX; d.y = ev.clientY;
+    draw();
+    REGION.drag = null;
+    cancelAnimationFrame(d.frame);
+    if (d.moved) { V.ui.unselectAll(); showRegionMenu(REGION.rect); return; }
+    // A tap: in the box, nothing; on the page, a figure there is boxed.
+    if (d.how !== 'new') return;
     V.ui.unselectAll();
-    showRegionMenu(r, hits);
+    if (d.only) return;
+    const run = ++REGION.run, g = await figureAt(d.x, d.y).catch(() => null);
+    if (!g || run !== REGION.run || V.tool !== 'select' || REGION.drag) return;
+    // (It opens out from the tap.)
+    box.style.cssText = `left:${d.x - 10}px;top:${d.y - 10}px;width:20px;height:20px`;
+    box.hidden = false;
+    void box.offsetWidth;
+    fitRegion(g, false);
   };
   sc.addEventListener('pointerup', end, true);
-  sc.addEventListener('pointercancel', () => { if (start) { start = null; box.hidden = true; } }, true);
+  sc.addEventListener('pointercancel', ev => {
+    const d = REGION.drag;
+    if (!d || ev.pointerId !== d.id) return;
+    cancelAnimationFrame(d.frame);
+    if (d.how === 'new') { hideRegionMenu(); return; }
+    REGION.drag = null;
+    if (d.moved) showRegionMenu({ left: d.was.left - sc.scrollLeft, right: d.was.right - sc.scrollLeft, top: d.was.top - sc.scrollTop, bottom: d.was.bottom - sc.scrollTop });
+  }, true);
 })();
 
 /* ---- icons on the selected mark's toolbar */
@@ -5559,7 +5918,29 @@ function barColours() {
     if (g) { g.remove(); tb.querySelector('.ll-style').remove(); tb.classList.remove('ll-picking'); colourList(tb); }
   });
 }
+// Comment, on the toolbar of a mark that has one already: PDF.js takes its
+// button away then, so it's ours, and opens the comment to edit.
+function markCommentButton(tb) {
+  const div = tb.parentElement, ed = div && div.id && V.ui && V.ui.getEditor(div.id), row = tb.querySelector('.buttons') || tb;
+  const mine = row.querySelector('.ll-cm'), theirs = row.querySelector('button.comment:not(.ll-cm)');
+  const want = !!(ed && !ed.deleted && !theirs && commentText(ed) && !isNoteEd(ed) && !proofKindOfEd(ed));
+  if (!want) { if (mine) mine.remove(); return; }
+  if (mine) return;
+  const b = document.createElement('button'), del = row.querySelector('button.delete, .deleteButton');
+  b.type = 'button';
+  b.className = 'comment ll-cm';
+  b.title = 'Its comment, to read or change';
+  b.setAttribute('aria-label', 'Comment: read or change it');
+  b.addEventListener('click', ev => {
+    ev.stopPropagation();
+    openComment(ed, false, b.getBoundingClientRect());
+    commentEdit();
+  });
+  row.insertBefore(b, del && del.parentElement === row ? del : null);
+}
 function iconEditToolbar(root) {
+  root.querySelectorAll('.editToolbar').forEach(markCommentButton);
+  if (root.matches && root.matches('.editToolbar')) markCommentButton(root);
   root.querySelectorAll('.editToolbar').forEach(colourList);
   if (root.matches && root.matches('.editToolbar')) colourList(root);
   root.querySelectorAll('.editToolbar').forEach(markQuoteButtons);
@@ -6179,7 +6560,7 @@ function fitMarkBar(tb) {
   if (at.under) {
     // (Above it, clear of the knob that turns it; or, no room there either,
     // as low as it can be.)
-    const roof = $('#viewer').classList.contains('bars-hidden') ? 8 : topH() + 8, boxed = at.under > 10, reach = boxed ? boxReach(div) : [r.top, r.bottom];
+    const roof = barsNow() + 8, boxed = at.under > 10, reach = boxed ? boxReach(div) : [r.top, r.bottom];
     const up = reach[0] - 10 - b.height, low = Math.max(r.bottom + at.under, boxed ? reach[1] + 8 : 0);
     if (low + b.height > floor) tb.style.top = ((up >= roof ? up : floor - b.height) - r.top) / k + 'px';
     return;
@@ -6281,12 +6662,12 @@ function tapOnSelection(x, y) {
 
 
 /* ---- note icons for comments */
-// Every mark with a comment gets a note icon in the page's right margin,
-// level with the mark; tapping it opens the comment. Comments already in
+// Every mark with a comment gets a note icon in the margin beside its
+// column, level with the mark; tapping it opens the comment. Comments already in
 // the PDF (from any app) come from the page's annotations; marks added or
 // changed in this session come from PDF.js's editors, and take precedence.
 const PIN_TYPES = new Set(['Highlight', 'Underline', 'StrikeOut', 'Squiggly', 'Ink', 'Text', 'Square', 'Circle', 'Line', 'Polygon', 'PolyLine', 'Caret', 'Stamp']);
-const PINS = { annots: new Map(), timer: 0 };
+const PINS = { annots: new Map(), geo: new Map(), timer: 0, fit: '', none: {} };
 // (The comments beside the page, commentsview.js: what's in its margin
 // isn't the page, so a press there starts nothing on it; and the pages fit
 // the width it leaves them, which PDF.js takes from vScroll's clientWidth.)
@@ -6294,7 +6675,108 @@ const PINS = { annots: new Map(), timer: 0 };
   const sc = $('#vScroll');
   Object.defineProperty(sc, 'clientWidth', { configurable: true, get() { return Object.getOwnPropertyDescriptor(Element.prototype, 'clientWidth').get.call(sc) - cmTaken(); } });
 })();
-function pinsReset() { PINS.annots = new Map(); }
+function pinsReset() { PINS.annots = new Map(); PINS.geo = new Map(); PINS.none = {}; }
+// Where a page's words are, in parts of its width and height: its lines
+// (L), and its text's edges, less the odd thing outside them (a page
+// number, a stamp up the side). Kept, as zooming doesn't change it.
+function pinGeo(pv) {
+  const key = pv.id + '/' + pv.viewport.rotation;
+  if (!PINS.geo.has(key)) {
+    const g = { L: [], left: 0.08, right: 0.92, done: false };
+    PINS.geo.set(key, g);
+    g.wait = pv.pdfPage.getTextContent().then(tc => {
+      const vp = pv.pdfPage.getViewport({ scale: 1, rotation: pv.viewport.rotation }), W = vp.width, H = vp.height, bits = [];
+      for (const it of tc.items) {
+        const n = (it.str || '').trim().length, size = it.transform ? Math.hypot(it.transform[2], it.transform[3]) : 0;
+        if (!n || !size) continue;
+        const [a, b, , , x, y] = it.transform, k = Math.hypot(a, b) || 1;
+        const p = vp.convertToViewportPoint(x, y), q = vp.convertToViewportPoint(x + a / k * it.width, y + b / k * it.width);
+        if (Math.abs(q[1] - p[1]) > Math.abs(q[0] - p[0])) continue;
+        bits.push({ x0: Math.min(p[0], q[0]), x1: Math.max(p[0], q[0]), y: p[1], size, n });
+      }
+      // (Words of a line together; a gap wider than a letter's height
+      // is one between columns.)
+      bits.sort((a, b) => a.y - b.y || a.x0 - b.x0);
+      const rows = [];
+      for (const b of bits) { const w = rows[rows.length - 1]; if (w && Math.abs(w[0].y - b.y) < b.size * 0.3) w.push(b); else rows.push([b]); }
+      for (const w of rows) {
+        w.sort((a, b) => a.x0 - b.x0);
+        let l = null;
+        for (const b of w) {
+          if (l && b.x0 - l.x1 < Math.max(l.size, b.size) * 0.9) { l.x1 = Math.max(l.x1, b.x1); l.n += b.n; } else g.L.push(l = Object.assign({}, b));
+        }
+      }
+      g.L.forEach(l => { l.x0 /= W; l.x1 /= W; l.y /= H; });
+      const all = g.L.reduce((k, l) => k + l.n, 0), edge = (list, f) => { let k = 0; for (const l of list) { k += l.n; if (k > all * 0.03) return f(l); } return null; };
+      if (all > 40) {
+        g.left = edge(g.L.slice().sort((a, b) => a.x0 - b.x0), l => l.x0);
+        g.right = edge(g.L.slice().sort((a, b) => b.x1 - a.x1), l => l.x1);
+      }
+    }).catch(() => {}).then(() => { g.done = true; });
+  }
+  return PINS.geo.get(key);
+}
+// The side a mark's on (b: its box, in parts of the page): the left, if the
+// words near it are in two columns and it's within the left one.
+function pinSide(g, b) {
+  const near = g.L.filter(l => l.y > b.y0 - 0.1 && l.y < b.y1 + 0.1), all = near.reduce((k, l) => k + l.n, 0);
+  let at = 0, least = Infinity;
+  for (let x = 0.25; x <= 0.751; x += 0.01) {
+    let over = 0, before = 0;
+    for (const l of near) { if (l.x0 < x && l.x1 > x) over += l.n; else if (l.x1 <= x) before += l.n; }
+    if (over < least && before > all * 0.12 && all - before - over > all * 0.12) { least = over; at = x; }
+  }
+  return at && least < all * 0.2 && b.x1 < at + 0.015 ? 'l' : 'r';
+}
+// Where one can go: beside the words, clear of the scroll bar and of the
+// markup toolbar, at a side; at its mark's corner if neither margin has the
+// room. (Left out of a margin on one page, it is on all of them, till the
+// zoom or the toolbar changes.)
+const PIN_W = 22;
+const palBeside = () => { const p = $('#vPalette'), d = paletteDock(); return (d === 'left' || d === 'right') && !p.hidden && !p.classList.contains('leaving') ? d : ''; };
+function pinFit() {
+  const A = pageArea();
+  return [palBeside(), A.W, A.L, A.R, V.viewer ? Math.round(V.viewer.currentScale * 100) : 0].join();
+}
+function pinPlacer(page, g) {
+  const W = page.clientWidth, A = pageArea(), b = $('.v-body').getBoundingClientRect(), x = page.getBoundingClientRect().left + page.clientLeft - b.left;
+  let lo = 2, hi = W - 2;
+  // (Wider than the window, it's scrolled sideways: nothing to keep clear of.)
+  if (W <= A.W - A.L - A.R + 4) {
+    const p = $('#vPalette'), d = palBeside();
+    lo = Math.max(lo, (d === 'left' ? p.offsetLeft + p.offsetWidth + 2 : A.L) - x);
+    hi = Math.min(hi, (d === 'right' ? p.offsetLeft - 2 : A.W - A.R - (A.R ? 30 : 22) - 6) - x);
+  }
+  const l = Math.max(lo, g.left * W - PIN_W - 6), r = Math.min(hi - PIN_W, g.right * W + 6);
+  const fits = { l: l + PIN_W <= g.left * W + 3, r: r >= g.right * W - 3 };
+  return (side, m) => {
+    const other = side === 'l' ? 'r' : 'l';
+    if (!fits[side] && fits[other] && !PINS.none[side]) { PINS.none[side] = true; refreshAllPins(); }
+    const s = fits[side] && !PINS.none[side] ? side : fits[other] ? other : fits[side] ? side : 'c';
+    return { s, x: s === 'l' ? l : s === 'r' ? r : Math.max(lo, Math.min(hi - PIN_W, m.x1 * W - 8)) };
+  };
+}
+// (The toolbar moved, put away or brought back, or the page area changed.)
+function pinsFit() {
+  if (!V.doc || !V.viewer) return;
+  const f = pinFit();
+  if (f === PINS.fit) return;
+  PINS.fit = f; PINS.none = {};
+  if ($('#vPages .note-pins')) refreshAllPins();
+}
+// A mark's box, in parts of its page.
+function markBox(pv, ed, a) {
+  const vp = pv.viewport;
+  if (a) {
+    const p = vp.convertToViewportPoint(a.rect[0], a.rect[1]), q = vp.convertToViewportPoint(a.rect[2], a.rect[3]);
+    return { x0: Math.min(p[0], q[0]) / vp.width, x1: Math.max(p[0], q[0]) / vp.width, y0: Math.min(p[1], q[1]) / vp.height, y1: Math.max(p[1], q[1]) / vp.height };
+  }
+  if (vp.rotation && ed.div && ed.div.isConnected) {
+    const p = pv.div.getBoundingClientRect(), q = ed.div.getBoundingClientRect();
+    if (q.width) return { x0: (q.left - p.left) / p.width, x1: (q.right - p.left) / p.width, y0: (q.top - p.top) / p.height, y1: (q.bottom - p.top) / p.height };
+  }
+  return { x0: ed.x || 0, x1: (ed.x || 0) + (ed.width || 0), y0: ed.y || 0, y1: (ed.y || 0) + (ed.height || 0) };
+}
 async function pageComments(pv) {
   const n = pv.id;
   if (!PINS.annots.has(n)) {
@@ -6323,11 +6805,14 @@ async function refreshPins(n) {
   const h = page.clientHeight || page.getBoundingClientRect().height;
   for (const ed of eds) {
     if (ed.annotationElementId) taken.add(ed.annotationElementId);
+    // (A comment written or taken off: its toolbar's Comment with it.)
+    const bar = ed.div && ed.div.querySelector(':scope > .editToolbar');
+    if (bar) iconEditToolbar(bar);
     const text = commentText(ed);
     if (!text || ed.deleted || proofKindOfEd(ed)) continue;
     const note = isNoteEd(ed);
     cards.push({ key: cmKey(ed), frac: ed.y || 0, text, ed, note });
-    if (!note) pins.push({ top: (ed.y || 0) * h, text, ed });
+    if (!note) { const m = markBox(pv, ed); pins.push({ top: m.y0 * h, m, text, ed }); }
   }
   for (const a of await pageComments(pv)) {
     // (A correction's words are shown over it: see proof.js.)
@@ -6337,24 +6822,31 @@ async function refreshPins(n) {
     const top = pinTop(pv.viewport, a), note = a.subtype === 'Text';
     cards.push({ key: a.id, frac: top / (pv.viewport.height || h), text: a.contentsObj.str, annot: a, note });
     if (sec && note) continue;
-    pins.push({ top, text: a.contentsObj.str, annot: a });
+    pins.push({ top, m: markBox(pv, null, a), text: a.contentsObj.str, annot: a });
   }
   cmFound(n, cards);
   if (!pins.length) { if (box) box.remove(); return; }
+  const g = pinGeo(pv);
+  if (!g.done) await g.wait;
+  if (V.viewer !== v || !page.isConnected) return;
+  const put = pinPlacer(page, g), W = page.clientWidth || 1;
+  pins.forEach(p => Object.assign(p, put(pinSide(g, p.m), p.m)));
+  box = page.querySelector(':scope > .note-pins');
   if (!box) { box = document.createElement('div'); box.className = 'note-pins'; page.appendChild(box); }
-  // Pins that would overlap are nudged down.
+  // Pins that would overlap, on their side, are nudged down.
   pins.sort((p, q) => p.top - q.top);
-  let last = -Infinity;
+  const last = { l: -Infinity, r: -Infinity, c: -Infinity };
+  pins.forEach(p => { p.at = Math.max(2, Math.max(p.top - (p.s === 'c' ? 16 : 0), last[p.s] + 24) - 2); last[p.s] = p.at + 2; });
   box.replaceChildren(...pins.map(p => {
     const b = document.createElement('button');
     b.type = 'button';
-    b.className = 'note-pin';
+    // (Its touch area taller, if the next isn't close.)
+    b.className = 'note-pin ' + p.s + (pins.some(q => q !== p && q.s === p.s && Math.abs(q.at - p.at) < 42) ? ' close' : '');
     b.title = p.text.length > 200 ? p.text.slice(0, 200) + '\u2026' : p.text;
     b.setAttribute('aria-label', 'Comment: ' + b.title);
     b.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4.5h14A1.5 1.5 0 0 1 20.5 6v9a1.5 1.5 0 0 1-1.5 1.5h-7l-4.5 3.5v-3.5H5A1.5 1.5 0 0 1 3.5 15V6A1.5 1.5 0 0 1 5 4.5z"/></svg>';
-    const top = Math.max(p.top, last + 24);
-    last = top;
-    b.style.top = Math.max(2, top - 2) + 'px';
+    b.style.left = (p.x / W * 100) + '%';
+    b.style.top = (p.at / h * 100) + '%';
     b.style.setProperty('--c', cmColour(p));
     b._pin = p;
     return b;
@@ -6942,7 +7434,7 @@ async function printedPage(n) {
   let out = null;
   if (V.pageLabels === undefined) V.pageLabels = await doc.getPageLabels().catch(() => null);
   const L = V.pageLabels;
-  if (L && L.some((l, i) => l !== String(i + 1)) && /^(\d+|[ivxlcdm]+)$/i.test(L[n - 1] || '')) out = { page: L[n - 1], sure: true };
+  if (L && L.some((l, i) => l !== String(i + 1)) && /^(S?\d+|[ivxlcdm]+)$/i.test(L[n - 1] || '')) out = { page: L[n - 1], sure: true };
   const m = /^(\d+)\s*[-\u2013\u2014]+\s*(\d+)$/.exec(((V.entry && V.entry.f.pages) || '').trim());
   const start = m ? +m[1] : 0, count = m ? +m[2] - start + 1 : 0, N = doc.numPages;
   if (!out && m && N === count) out = { page: String(start + n - 1), sure: true };
@@ -8437,6 +8929,9 @@ $('#vSide').addEventListener('click', ev => {
   }
   const del = ev.target.closest('[data-bm-del]');
   if (del) { toggleBookmark(+del.dataset.bmDel); return; }
+  // (While pages are being added, the numbers here are about to change.)
+  if (AP.busy && ev.target.closest('[data-rot], [data-rot-all], [data-split], [data-split-all], [data-add-pages]')) { toast('Still adding pages. Try again in a moment.', 3000); return; }
+  if (ev.target.closest('[data-add-pages]')) { openAddPages(); return; }
   const rot = ev.target.closest('[data-rot]');
   if (rot) { rotatePage(+rot.dataset.rotPage, +rot.dataset.rot); return; }
   const sp = ev.target.closest('[data-split]');
@@ -8480,7 +8975,7 @@ async function showThumbs() {
   // Every page turned at once (a paper scanned sideways).
   const head = document.createElement('div');
   head.className = 'v-thumbs-head';
-  head.innerHTML = `<span>All pages</span><button type="button" data-split-all aria-label="Split all wide pages in two" title="Split two-page scans"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="14" rx="1.5"/><path d="M12 2.5v19" stroke-dasharray="2.2 2"/></svg></button><button type="button" data-rot-all="-90" aria-label="Rotate all pages left" title="Rotate all pages left"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 9.5A8 8 0 1 1 6 16.5"/><path d="M4 4.5v5h5"/></svg></button><button type="button" data-rot-all="90" aria-label="Rotate all pages right" title="Rotate all pages right"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M19.5 9.5A8 8 0 1 0 18 16.5"/><path d="M20 4.5v5h-5"/></svg></button>`;
+  head.innerHTML = `<span>All pages</span><button type="button" data-add-pages class="add" aria-label="Add pages" title="Add pages"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button><button type="button" data-split-all aria-label="Split all wide pages in two" title="Split two-page scans"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="14" rx="1.5"/><path d="M12 2.5v19" stroke-dasharray="2.2 2"/></svg></button><button type="button" data-rot-all="-90" aria-label="Rotate all pages left" title="Rotate all pages left"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 9.5A8 8 0 1 1 6 16.5"/><path d="M4 4.5v5h5"/></svg></button><button type="button" data-rot-all="90" aria-label="Rotate all pages right" title="Rotate all pages right"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M19.5 9.5A8 8 0 1 0 18 16.5"/><path d="M20 4.5v5h-5"/></svg></button>`;
   list.appendChild(head);
   for (let n = 1; n <= doc.numPages; n++) {
     const box = document.createElement('div');
@@ -8497,6 +8992,7 @@ async function showThumbs() {
     list.appendChild(box);
     SIDE.thumbs.push({ el: b, done: false });
   }
+  apMarkFresh(list);
   SIDE.list = list;
   body.replaceChildren(list);
   SIDE.io = new IntersectionObserver(items => items.forEach(it => {
@@ -9191,7 +9687,7 @@ const peekShare = () => store.get(peekKey(), peekKey() === 'notesH' ? 0.36 : 1 /
 function peekLimits() {
   const v = $('#viewer'), body = $('.v-body').clientHeight || window.innerHeight, up = v.classList.contains('kb-up');
   const H = body + (up ? KB.h : 0), room = H - (up || KB.soon ? KB.h : 0);
-  const bars = v.classList.contains('bars-hidden') || v.classList.contains('kb-tight') ? 0 : topH();
+  const bars = v.classList.contains('kb-tight') ? 0 : barsNow();
   return { H, min: 120, max: Math.max(120, room - bars - 80) };
 }
 function peekHeight(share) {
@@ -9397,6 +9893,12 @@ try { TOUCH_UI.addEventListener('change', railSoon); } catch (err) { /* older Sa
     const top = Math.max(0, Math.min(m.H - m.th, y - r.top - RAIL.drag.grab));
     m.sc.scrollTop = m.H > m.th ? top / (m.H - m.th) * m.max : 0;
   };
+  // (Beside a page's top corner, where a tap bookmarks it, a finger's tap
+  // on the bar is meant for that: only a drag scrolls from there.)
+  const cornerAt = ev => (ev.pointerType === 'mouse' ? null : [...document.querySelectorAll('#vPages .pg-mark')].find(b => {
+    const q = b.getBoundingClientRect();
+    return ev.clientY >= q.top && ev.clientY <= q.bottom && q.right > rail.getBoundingClientRect().left - 60;
+  }) || null);
   rail.addEventListener('pointerdown', ev => {
     if (ev.button > 0) return;
     ev.preventDefault();
@@ -9404,21 +9906,26 @@ try { TOUCH_UI.addEventListener('change', railSoon); } catch (err) { /* older Sa
     const tr = thumb.getBoundingClientRect();
     // On the thumb: hold it where it was grabbed. On the track: jump there.
     const grab = ev.clientY >= tr.top && ev.clientY <= tr.bottom ? ev.clientY - tr.top : tr.height / 2;
-    RAIL.drag = { id: ev.pointerId, grab, from: V.doc ? spot() : null };
+    RAIL.drag = { id: ev.pointerId, grab, from: V.doc ? spot() : null, corner: cornerAt(ev), y: ev.clientY };
     rail.classList.add('dragging');
     try { rail.setPointerCapture(ev.pointerId); } catch (err) { /* fine without */ }
-    moveTo(ev.clientY);
+    if (!RAIL.drag.corner) moveTo(ev.clientY);
   });
   rail.addEventListener('pointermove', ev => {
     if (!RAIL.drag || ev.pointerId !== RAIL.drag.id) return;
     ev.preventDefault();
+    if (RAIL.drag.corner) {
+      if (Math.abs(ev.clientY - RAIL.drag.y) < 8) return;
+      RAIL.drag.corner = null;
+    }
     moveTo(ev.clientY);
   });
   const end = ev => {
     if (!RAIL.drag || ev.pointerId !== RAIL.drag.id) return;
-    const from = RAIL.drag.from;
+    const { from, corner } = RAIL.drag;
     RAIL.drag = null;
     rail.classList.remove('dragging');
+    if (corner) { if (ev.type === 'pointerup') corner.click(); return; }
     // Dragged to another page: Back returns to where you were.
     if (from && V.doc && V.viewer.currentPageNumber !== from.page) pushBack(from);
   };
@@ -9533,12 +10040,22 @@ function showPagePill(n, total) {
   clearTimeout(RAIL.pillTimer);
   RAIL.pillTimer = setTimeout(() => pill.classList.remove('show'), 1200);
 }
-const BARS = { down: null, lastTap: null, tapTimer: 0, scrollAt: 0, active: new Set(), multiAt: 0, slid: null, quietTill: 0 };
+const BARS = { down: null, lastTap: null, tapTimer: 0, scrollAt: 0, active: new Set(), multiAt: 0, slid: null, quietTill: 0, going: 0 };
 const topH = () => $('#vTop').offsetHeight;
+// Hidden, the bars leave the markup toolbar, if it's their last row, at the
+// top of the window (below the status bar's strip): how much of them stays.
+const capH = () => { const c = $('.status-cap'); return c ? c.offsetHeight : 0; };
+// (That strip is 6px even where the window starts below the status bar:
+// there it only gives Safari its colour, and the toolbar goes to the very
+// top, not leaving a sliver of the bar above it.)
+const keptH = () => { const row = $('#vPalRow'), cap = capH(); return row.hidden || BARS.going ? 0 : topH() - row.offsetTop + (cap > 6 ? cap : 0); };
+const barsNow = () => ($('#viewer').classList.contains('bars-hidden') ? keptH() : topH());
+function barsKeep() { $('#viewer').style.setProperty('--bar-keep', keptH() + 'px'); }
 new ResizeObserver(() => { $('#viewer').style.setProperty('--top-h', topH() + 'px'); placePalette(); }).observe($('#vTop'));
 function barsHidden(on) {
   const v = $('#viewer');
   if (on === v.classList.contains('bars-hidden')) return;
+  barsKeep();
   v.classList.toggle('bars-hidden', on);
   topSlide(on);
   // (The scroll bar grows or shrinks with it: its thumb drawn again, as
@@ -9552,7 +10069,7 @@ function barsHidden(on) {
 // ever. (Scrolled at once, then the pages eased from where they were, as
 // the bars are: by translate, apart from the transform zooming uses.)
 function topSlide(hide) {
-  const sc = $('#vScroll'), pages = $('#vPages'), h = topH();
+  const sc = $('#vScroll'), pages = $('#vPages'), h = topH() - keptH();
   let d = 0;
   if (hide) {
     BARS.slid = null;

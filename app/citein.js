@@ -1,8 +1,8 @@
 ﻿// Linden: citing as you write, in your notes and a report: Cite (the toolbar's, Ctrl-Cmd-C, or typing "((") puts a small field where you're typing, to find a work and cite it there; words selected are looked at (a citation typed by hand, a work's name, a topic), to link or cite; and a citation in the text shows its work's card.
 // (One of the app's scripts, which share one scope, loaded in order by
-// index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, ownstyle, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, commentsview, abstract, pdfmatch, tour, tryit, start.)
+// index.html: files, library, apa, csl, marks, reader, figures, save, contents, bookmarks, pdflib, editing, cite, ownstyle, notes, citecheck, newpapers, ocr, split, addpages, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, commentsview, abstract, pdfmatch, tour, tryit, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/citein.js'] = '2026-12-28.11';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/citein.js'] = '2026-12-29.04';
 // Where you can cite: a report's sections, a publication's notes (in the
 // details, beside the paper, popped out) and your notes on a draft.
 const CI_ED = '.notes-rich[data-rp-sec], .notes-rich[data-notes-key], .rv-nedit';
@@ -192,12 +192,13 @@ function ciField(ed, range, parens) {
   el.className = 'ci-field';
   el.innerHTML = '<span class="ci-chips"></span><input type="text" class="ci-in" role="combobox" aria-expanded="true" aria-autocomplete="list" aria-controls="ciList" aria-label="Cite: an author, title words or a year" placeholder="Author, title or year" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">';
   const list = document.createElement('div');
-  list.className = 'ci-list' + (handheld() || matchMedia('(pointer: coarse)').matches ? ' ci-strip' : '');
+  const touch = handheld() || matchMedia('(pointer: coarse)').matches;
+  list.className = 'ci-list' + (touch ? ' ci-touch' : '') + (touch && ciStrip() ? ' ci-strip' : '');
   list.id = 'ciList';
   list.setAttribute('role', 'listbox');
   list.setAttribute('aria-label', 'Works to cite');
   document.body.append(el, list);
-  const f = CI.f = { ed, range: range.cloneRange(), el, list, input: el.querySelector('input'), picks: [], items: [], at: 0, narr: ciNarrHere(before, after, replacing), found: null, seq: 0, parens: !!parens };
+  const f = CI.f = { ed, range: range.cloneRange(), el, list, touch, input: el.querySelector('input'), picks: [], items: [], at: 0, narr: ciNarrHere(before, after, replacing), found: null, seq: 0, parens: !!parens };
   if (replacing) f.input.value = range.toString().trim().slice(0, 120);
   ciPlace();
   f.input.focus({ preventScroll: true });
@@ -239,9 +240,24 @@ function ciRect(range) {
   }
   return rect;
 }
+// On a touch screen, the works are a strip above the keyboard, on a phone or
+// with the iPad's full keyboard up. With its small, floating one (which
+// covers what it's over, and doesn't say where it is; the iPad's own
+// shortcuts are then along the bottom, over a strip there), or none, they're
+// a list with what's being written.
+function ciStrip() {
+  const vv = window.visualViewport;
+  return handheld() || (!!vv && document.documentElement.clientHeight - vv.height * (vv.scale || 1) > 120);
+}
 function ciPlace() {
   const f = CI.f;
   if (!f) return;
+  if (f.touch && f.list.classList.contains('ci-strip') !== ciStrip()) {
+    f.list.classList.toggle('ci-strip');
+    f.list.style.cssText = '';
+    ciDrawList(f.heads || [], !!f.input.value.trim());
+    return;
+  }
   const r = ciRect(f.range), w = f.el.offsetWidth, box = f.ed.getBoundingClientRect();
   // (Just after the caret, clear of the character before it; with no
   // room there before the editor's edge, under its line, from the
@@ -255,6 +271,17 @@ function ciPlace() {
   if (f.list.classList.contains('ci-strip')) {
     const vv = window.visualViewport;
     f.list.style.top = ((vv ? vv.offsetTop + vv.height : innerHeight) - f.list.offsetHeight) + 'px';
+    return;
+  }
+  if (f.touch) {
+    // Over the comment's box, or the line being written: the small keyboard
+    // is mostly below. With no room there, under it.
+    const box = f.ed.closest('.v-comment'), at = f.el.getBoundingClientRect(), b = box ? box.getBoundingClientRect() : at, [from, to] = seenHeight();
+    const over = Math.min(b.top, at.top) - 6 - from - 8, under = to - 8 - Math.max(b.bottom, at.bottom) - 6, up = over >= 140 || over >= under;
+    f.list.style.maxHeight = Math.max(96, Math.min(244, up ? over : under)) + 'px';
+    f.list.style.width = Math.min(innerWidth - 16, box ? Math.max(300, b.width) : 380) + 'px';
+    f.list.style.left = Math.max(8, Math.min(innerWidth - f.list.offsetWidth - 8, b.left)) + 'px';
+    f.list.style.top = (up ? Math.max(from + 8, Math.min(b.top, at.top) - 6 - f.list.offsetHeight) : Math.min(Math.max(b.bottom, at.bottom) + 6, to - 8 - f.list.offsetHeight)) + 'px';
     return;
   }
   const fr = f.el.getBoundingClientRect(), h = f.list.offsetHeight, lw = f.list.offsetWidth;
@@ -289,6 +316,7 @@ function ciFind() {
 }
 function ciDrawList(heads, typed) {
   const f = CI.f, c = ciCtx(f.ed);
+  f.heads = heads;
   const name = it => it.e ? citeInText(it.e, '', c.st).text.replace(/^\(|\)$/g, '') : [tsFamily((it.c.people || [])[0]) || '', it.c.year].filter(Boolean).join(', ');
   const title = it => String(it.e ? it.e.f.title || '' : it.c.title || '').replace(/[{}]/g, '');
   let h = '';
@@ -302,7 +330,7 @@ function ciDrawList(heads, typed) {
   });
   if (!f.items.length) h += '<p class="ci-none" role="presentation">' + (typed ? 'Nothing found.' : 'Type an author, title words or a year. (Also \u2303\u2318C, or typing ((.)') + '</p>';
   if (f.found && f.found.none && !f.found.wait) h += '<p class="ci-none" role="presentation">Nothing found online.</p>';
-  if (!f.list.classList.contains('ci-strip')) {
+  if (!f.touch) {
     const one = f.items[f.at];
     const alt = one && one.e && !f.picks.length ? ciText([one.e], f.page, !f.narr, c.st) : '';
     h += '<p class="ci-ft" aria-hidden="true"><span><kbd>\u2191\u2193</kbd> choose</span><span><kbd>Return</kbd> cite' + (f.picks.length ? ' ' + (f.picks.length + 1 > 2 ? 'them' : 'both') : '') + '</span><span><kbd>;</kbd> and another</span>' +

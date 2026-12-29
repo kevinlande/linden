@@ -1,8 +1,8 @@
 ﻿// Linden: A PDF's marks as text (which text a highlight covers, the kinds of mark), and notes' Markdown as HTML. Shared with Linden for Word (pages/word), which loads this file on its own.
 // (One of the app's scripts, which share one scope, loaded in order by
-// index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, ownstyle, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, commentsview, abstract, pdfmatch, tour, tryit, start.)
+// index.html: files, library, apa, csl, marks, reader, figures, save, contents, bookmarks, pdflib, editing, cite, ownstyle, notes, citecheck, newpapers, ocr, split, addpages, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, commentsview, abstract, pdfmatch, tour, tryit, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/marks.js'] = '2026-12-28.11';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/marks.js'] = '2026-12-29.04';
 /* ---- a PDF's marks */
 // A note is a highlight drawn this faint (see reader.js).
 const NOTE_OPACITY = 0.03;
@@ -158,7 +158,7 @@ function notesPlain(md) { return String(md || '').replace(/!\[([^\]]*)\]\(linden
 // A page in your notes, "p. 331" (or "pp. 331-2", or a roman one): shown
 // as a tag, which goes to that page of the paper. (Still plain text in the
 // .bib.)
-const PG_TAG = /(^|[\s(\[\u201c])(pp?\.\s?(\d+|[ivxlcdm]+)(?:\s?[\u2013-]\s?(?:\d+|[ivxlcdm]+))?)(?=[\s).,;:\]\u201d]|$)/gi;
+const PG_TAG = /(^|[\s(\[\u201c])(pp?\.\s?(S?\d+|[ivxlcdm]+)(?:\s?[\u2013-]\s?(?:S?\d+|[ivxlcdm]+))?)(?=[\s).,;:\]\u201d]|$)/gi;
 function mdToHtml(md) {
   const lines = String(md || '').replace(/\r\n?/g, '\n').split('\n'), out = [];
   let para = [], stack = [], quote = [];

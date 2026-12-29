@@ -1,8 +1,8 @@
 ﻿// Linden: the library: data, the reading list, groups, search, the list and the details.
 // (One of the app's scripts, which share one scope, loaded in order by
-// index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, ownstyle, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, commentsview, abstract, pdfmatch, tour, tryit, start.)
+// index.html: files, library, apa, csl, marks, reader, figures, save, contents, bookmarks, pdflib, editing, cite, ownstyle, notes, citecheck, newpapers, ocr, split, addpages, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, commentsview, abstract, pdfmatch, tour, tryit, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/library.js'] = '2026-12-28.11';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/library.js'] = '2026-12-29.04';
 const $ = s => document.querySelector(s);
 // The version, as the page gives it (index.html, the loading screen): the
 // one place the app's scripts take it from.
@@ -2878,7 +2878,7 @@ function paint() {
 // (PINNED: those kept for a list offline (see KL in start.js), downloaded
 // or not yet.) The mark: a cloud with a tick on the PDF icon; a dotted
 // cloud for one on a list kept offline that isn't here yet.
-let SAVED = new Set(), PINNED = new Set();
+let SAVED = new Set(), PINNED = new Set(), SAVED_KNOWN = false;
 const savedHere = e => readablePdfs(e).some(f => SAVED.has(f.id));
 const pinnedHere = e => !savedHere(e) && readablePdfs(e).some(f => PINNED.has(f.id));
 const KEPT_BADGE = '<svg class="kept-badge" viewBox="0 0 26 22" aria-hidden="true"><path d="M7 20.5h12.5a5.5 5.5 0 0 0 .9-10.9A7.5 7.5 0 0 0 6.2 8.2 6.2 6.2 0 0 0 7 20.5z" fill="var(--bf, var(--bg))" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/><path d="M9 14.2l3 3 5.5-5.6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
@@ -2891,6 +2891,7 @@ async function refreshSaved() {
     const ids = new Set(keys.map(r => FILES.idOfKey(r.url)).filter(Boolean));
     let pins = new Set();
     try { const r = await c.match(FILES.noteKey('pinned')); if (r) pins = new Set((await r.json()).ids || []); } catch (err) { /* none */ }
+    SAVED_KNOWN = true;
     if ([...ids].join() !== [...SAVED].join() || [...pins].join() !== [...PINNED].join()) {
       // (The details drawn again only if the selected one's mark changed.)
       const sel = state.selKey && BYKEY.get(state.selKey), was = sel ? keptBadge(sel) : '';

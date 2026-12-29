@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sign in with Google</title>
+<style>
+:root { --bg: #fff; --text: #1b2321; --muted: #56635f; --accent: #1f6b5c; --ink: #fff; --focus: #2a7de1; color-scheme: light; }
+@media (prefers-color-scheme: dark) { :root { --bg: #1f2322; --text: #e2e8e5; --muted: #a9b5b1; --accent: #5fb39e; --ink: #0f1a17; --focus: #6aa8ff; color-scheme: dark; } }
+body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.45 -apple-system, system-ui, "Segoe UI", sans-serif; }
+main { max-width: 340px; margin: 0 auto; padding: 48px 20px; text-align: center; }
+img { border-radius: 12px; }
+h1 { font-size: 19px; margin: 14px 0 6px; }
+p { margin: 0 0 18px; color: var(--muted); }
+button { font: inherit; font-weight: 600; border: none; border-radius: 9px; min-height: 44px; padding: 0 20px; background: var(--accent); color: var(--ink); cursor: pointer; }
+button:disabled { opacity: .55; cursor: default; }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+[hidden] { display: none !important; }
+</style>
+<script src="https://appsforoffice.microsoft.com/lib/1/hosted/office.js"></script>
+</head>
+<body>
+<main>
+<img src="icons/icon-128.png" width="56" height="56" alt="">
+<h1>Sign in to Linden</h1>
+<p id="say" role="status">Getting Google&#x2019;s sign-in&#x2026;</p>
+<button type="button" id="go" disabled>Continue with Google</button>
+</main>
+<script>
+// Linden for Word on the web and on Windows: signing in to Google, in
+// Word's dialog (Office.context.ui.displayDialogAsync). There the panel is
+// in a frame, or a browser built in to Word, and can't count on opening
+// Google's window itself. This page never leaves for Google's: some of
+// those cut a window off from the one that opened it
+// (Cross-Origin-Opener-Policy), and the panel would never hear. Google's
+// window opens from the button here instead (its own script, as in the
+// panel on a Mac), and the token is handed to the panel (messageParent; or,
+// opened as a window outside Word, postMessage), only on this same site.
+(function () {
+  'use strict';
+  var CLIENT_ID = '789682218462-98mjugngb46ttd01ucp9dcj71ufspjgn.apps.googleusercontent.com';
+  var SCOPES = { full: 'https://www.googleapis.com/auth/drive', limited: 'https://www.googleapis.com/auth/drive.file' };
+  var q = new URLSearchParams(location.search), access = q.get('access'), state = q.get('state'), again = q.get('again') === '1';
+  var btn = document.getElementById('go'), said = document.getElementById('say');
+  var say = function (t) { said.textContent = t; };
+  var READY = 'Google\u2019s window opens next. This one closes by itself when you\u2019re signed in.';
+  if (!SCOPES[access] || !state) { btn.hidden = true; say('This page is opened by Linden for Word.'); return; }
+  // (Which of the two it was opened by: Word says once it's ready.)
+  var inOffice = false;
+  try { if (window.Office && Office.onReady) Office.onReady(function (info) { inOffice = !!(info && info.host); }); } catch (e) { /* not in Word */ }
+  var send = function (m) {
+    m.state = state;
+    if (inOffice) { Office.context.ui.messageParent(JSON.stringify(m)); return true; }
+    if (window.opener) { window.opener.postMessage({ llGoogle: m }, location.origin); setTimeout(function () { window.close(); }, 300); return true; }
+    return false;
+  };
+  var fail = function (t) { btn.disabled = false; say(t); };
+  var client = null;
+  var s = document.createElement('script');
+  s.src = 'https://accounts.google.com/gsi/client';
+  s.onerror = function () { say('Google\u2019s sign-in didn\u2019t load. Check you\u2019re online, then close this window and try again.'); };
+  s.onload = function () {
+    client = google.accounts.oauth2.initTokenClient({
+      client_id: CLIENT_ID, scope: SCOPES[access], include_granted_scopes: access !== 'limited',
+      callback: function (t) {
+        if (!t || !t.access_token) { fail('Google didn\u2019t sign you in' + (t && t.error ? ' (' + t.error + ')' : '') + '. Try again.'); return; }
+        var sent = false;
+        try { sent = send({ token: t.access_token, expires: Number(t.expires_in) || 3600 }); } catch (e) { /* said below */ }
+        say(sent ? 'Signed in. Going back to Word\u2026' : 'Signed in, but Word can\u2019t be reached from here. Close this window and try again.');
+      },
+      error_callback: function (e) {
+        var k = e && e.type;
+        fail(k === 'popup_failed_to_open' ? 'Google\u2019s window was blocked. Allow pop-ups for this page, then try again.' : k === 'popup_closed' ? 'Google\u2019s window was closed. Try again.' : 'Sign-in didn\u2019t finish. Try again.');
+      }
+    });
+    btn.disabled = false;
+    say(READY);
+    btn.focus();
+  };
+  document.head.appendChild(s);
+  btn.addEventListener('click', function () {
+    btn.disabled = true;
+    say('Waiting for Google\u2026');
+    // (Signed in before: Google asks only what it has to.)
+    try { client.requestAccessToken({ prompt: again ? '' : 'select_account' }); } catch (e) { fail('Sign-in didn\u2019t start. Try again.'); }
+  });
+})();
+</script>
+</body>
+</html>

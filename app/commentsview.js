@@ -1,8 +1,8 @@
 ﻿// Linden: the comments beside the page. Comments, in the reader's bar, shows a paper's comments all open in its right margin, each level with its words; the one picked opens in full there, to read, change or delete. Without the room (a phone), one at a time at the bottom, with arrows to the next.
 // (One of the app's scripts, which share one scope, loaded in order by
-// index.html: files, library, apa, csl, marks, reader, save, contents, bookmarks, pdflib, editing, cite, ownstyle, notes, citecheck, newpapers, ocr, split, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, commentsview, abstract, pdfmatch, tour, tryit, start.)
+// index.html: files, library, apa, csl, marks, reader, figures, save, contents, bookmarks, pdflib, editing, cite, ownstyle, notes, citecheck, newpapers, ocr, split, addpages, outline, findpdf, titlesearch, typed, keywords, chapters, related, marksindex, inbox, trash, reviews, citecard, citein, commentsview, abstract, pdfmatch, tour, tryit, start.)
 'use strict';
-(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/commentsview.js'] = '2026-12-28.11';
+(self.LIBLANDE_PARTS = self.LIBLANDE_PARTS || {})['app/commentsview.js'] = '2026-12-29.04';
 // The comments are found a page at a time, as the pages are drawn, by the
 // note icons (refreshPins, in reader.js), whose place these take. The one
 // picked is the comment box itself (#vComment), moved into the margin: so
@@ -97,11 +97,53 @@ function cmColour(p) {
   return typeof c === 'string' && /^#|^rgb/.test(c) ? c : 'var(--accent)';
 }
 const cmSoon = () => { if (!CM.frame) CM.frame = requestAnimationFrame(cmDraw); };
+// The picked one's words, outlined on the page: round their lines together,
+// or round the mark (a drawing, a text box).
+function cmRing(ed) {
+  let el = document.querySelector('#vPages .cm-ring');
+  const pv = ed && V.viewer && V.viewer.getPageView(cmPageOf(ed) - 1);
+  if (!pv || !pv.div || !pv.div.isConnected) { if (el) el.remove(); return; }
+  const vp = pv.viewport, W = vp.width, H = vp.height, pad = 2.5;
+  let d = null, L = [];
+  // (One as it is in the PDF gives its lines as they were read.)
+  if (!vp.rotation) { try { d = ed.serialize() || ed._initialData; } catch (err) { /* its box, then */ } }
+  const q = d && !isNoteEd(ed) && d.quadPoints;
+  for (let i = 0; q && i + 7 < q.length; i += 8) {
+    const p = [0, 2, 4, 6].map(k => vp.convertToViewportPoint(q[i + k], q[i + k + 1])), xs = p.map(z => z[0]), ys = p.map(z => z[1]);
+    L.push({ l: Math.min(...xs) - pad, r: Math.max(...xs) + pad, t: Math.min(...ys) - pad, b: Math.max(...ys) + pad });
+  }
+  if (!L.length) { const m = markBox(pv, ed); L = [{ l: m.x0 * W - pad, r: m.x1 * W + pad, t: m.y0 * H - pad, b: m.y1 * H + pad }]; }
+  // (Lines one under the next go in one outline; on to another column, or
+  // past a gap, another.)
+  const sets = [];
+  for (const o of L) {
+    const s = sets[sets.length - 1], p = s && s[s.length - 1];
+    if (p && Math.abs(o.t - p.t) < (p.b - p.t) * 0.5 && o.l < p.r + 12) { p.r = Math.max(p.r, o.r); p.l = Math.min(p.l, o.l); p.b = Math.max(p.b, o.b); p.t = Math.min(p.t, o.t); }
+    else if (p && o.t > p.t && o.t < p.b + (p.b - p.t) * 0.9 && o.l < p.r - 4 && o.r > p.l + 4) s.push(o); else sets.push([o]);
+  }
+  const n = x => x.toFixed(1), path = sets.map(s => {
+    for (let i = 1; i < s.length; i++) s[i].t = s[i - 1].b = (s[i].t + s[i - 1].b) / 2;
+    return 'M' + s.map(o => n(o.r) + ' ' + n(o.t) + 'L' + n(o.r) + ' ' + n(o.b)).join('L') + 'L' + s.slice().reverse().map(o => n(o.l) + ' ' + n(o.b) + 'L' + n(o.l) + ' ' + n(o.t)).join('L') + 'Z';
+  }).join('');
+  if (!el || el.parentNode !== pv.div || el._ed !== ed) {
+    if (el) el.remove();
+    el = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    el.setAttribute('class', 'cm-ring');
+    el.setAttribute('aria-hidden', 'true');
+    el.setAttribute('preserveAspectRatio', 'none');
+    el.innerHTML = '<path/>';
+    el._ed = ed;
+    pv.div.append(el);
+  }
+  el.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
+  el.style.setProperty('--c', cmColour({ ed, note: isNoteEd(ed) }));
+  if (el.firstChild.getAttribute('d') !== path) el.firstChild.setAttribute('d', path);
+}
 // One card a comment, kept from one drawing to the next (so a click in
 // progress isn't lost, and they glide); the picked one is the box.
 function cmDraw() {
   CM.frame = 0;
-  if (!cmShown()) return;
+  if (!cmShown()) { cmRing(null); return; }
   const col = CM.el, sc = $('#vScroll'), box = $('#vComment'), open = !box.hidden && box.parentNode === col ? box._ed : null;
   if (CM.doc !== V.doc) { CM.pages.clear(); CM.doc = V.doc; }
   const pages = $('#vPages');
@@ -158,10 +200,15 @@ function cmDraw() {
     l.e.style.left = (l.x + (l.on ? 6 : 12)) + 'px';
     l.e.style.top = l.p + 'px';
   });
-  // Its line, from the end of its words' first line.
+  cmRing(open);
+  // Its line, from the end of its words' first line. (Not from the left of
+  // two columns: it would cross the other's words. The outline says it.)
   const path = CM_LINE.firstChild, l = L[k], q = open && open.div && open.div.isConnected ? open.div.getBoundingClientRect() : null;
   if (!l || !q || !q.width) { path.setAttribute('d', ''); return; }
-  const pv = V.viewer.getPageView(cmPageOf(open) - 1), one = pv.div.offsetHeight * 0.017;
+  const pv = V.viewer.getPageView(cmPageOf(open) - 1), g = pinGeo(pv);
+  if (!g.done) g.wait.then(cmSoon);
+  if (!g.done || pinSide(g, markBox(pv, open)) === 'l') { path.setAttribute('d', ''); return; }
+  const one = pv.div.offsetHeight * 0.017;
   const x1 = Math.min(q.right - sr.left + sc.scrollLeft, l.x), y1 = q.top - sr.top + sc.scrollTop + Math.min(q.height, one);
   CM_LINE.style.setProperty('--c', cmColour({ ed: open, note: isNoteEd(open) }));
   path.setAttribute('d', 'M' + x1 + ' ' + y1 + 'H' + Math.max(x1, l.x - 12) + 'L' + (l.x + 6) + ' ' + (l.p + 16));
