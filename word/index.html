@@ -239,6 +239,13 @@ if (/[?&]host=gdocs\b/.test(location.search)) document.documentElement.classList
   <div class="body"><div class="empty"><span id="signinLead">Sign in to Google to use your library.</span><br><span id="signinWhere" hidden><button class="btn primary" data-where="google" type="button">Google Drive</button> <button class="btn" data-where="dropbox" type="button">Dropbox</button></span><button class="btn primary" id="signin" type="button">Sign in</button><span id="signinPick" hidden><br>With the access you chose in Linden:<br><button class="btn primary" data-access="limited" type="button">Limited access</button> <button class="btn" data-access="full" type="button">Full access</button></span><div class="note" id="signinNote" style="margin-top:10px"></div><div class="note" style="margin-top:10px"><a href="https://www.kevinlande.com/linden/privacy.html" target="_blank" rel="noopener" data-privacy>Privacy Policy</a></div></div></div>
 </div>
 
+<div class="view" id="vOut" hidden>
+  <div class="body"><div class="empty"><b>You&#x2019;re signed out of Linden.</b>
+    <div class="none"><button class="btn primary" id="outIn" type="button">Sign in</button><button class="btn" id="outClose" type="button">Close this panel</button></div>
+    <p id="outHow" role="status" style="margin:0 0 14px"></p>
+    <div class="note"><a href="https://www.kevinlande.com/linden/privacy.html" target="_blank" rel="noopener" data-privacy>Privacy Policy</a></div></div></div>
+</div>
+
 <div class="view" id="vNone" hidden>
   <div class="body"><div class="empty"><span id="noneLead"></span>
     <div class="none"><button class="btn primary" id="noneTry" type="button">Try a sample library</button><button class="btn" id="noneSet" type="button">Set up a library in Linden</button><button class="btn" id="noneAgain" type="button">Check again</button></div>
@@ -363,11 +370,11 @@ const NP_OA = 'https://api.openalex.org';
 const npFetch = (u, o) => fetch(u, o);
 const npDoi = d => String(d || '').trim().replace(/^https?:\/\/(dx\.)?doi\.org\//i, '').replace(/^doi:\s*/i, '').toLowerCase();
 </script>
-<script src="../app/apa.js?v=2026-12-30.05"></script>
-<script src="../app/csl.js?v=2026-12-30.05"></script>
-<script src="../app/marks.js?v=2026-12-30.05"></script>
-<script src="../app/titlesearch.js?v=2026-12-30.05"></script>
-<script src="../app/typed.js?v=2026-12-30.05"></script>
-<script src="../lookup.js?v=2026-12-30.05"></script>
-<script src="engine.js?v=2026-12-30.05"></script>
-<script src="panel.js?v=2026-12-30.05"></script>
+<script src="../app/apa.js?v=2026-12-30.06"></script>
+<script src="../app/csl.js?v=2026-12-30.06"></script>
+<script src="../app/marks.js?v=2026-12-30.06"></script>
+<script src="../app/titlesearch.js?v=2026-12-30.06"></script>
+<script src="../app/typed.js?v=2026-12-30.06"></script>
+<script src="../lookup.js?v=2026-12-30.06"></script>
+<script src="engine.js?v=2026-12-30.06"></script>
+<script src="panel.js?v=2026-12-30.06"></script>

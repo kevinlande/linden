@@ -2495,7 +2495,7 @@
   /* ---- errors, the header, views */
   function showErr(id, msg) { $(id).textContent = msg; $(id).hidden = false; if (id === 'citeErr') $('foot').hidden = false; }
   function hideErr(id) { $(id).hidden = true; $(id).classList.remove('ok'); }
-  function view(name) { ['vSignin', 'vNone', 'vMain', 'vLoading'].forEach(v => { $(v).hidden = v !== name; }); }
+  function view(name) { ['vSignin', 'vOut', 'vNone', 'vMain', 'vLoading'].forEach(v => { $(v).hidden = v !== name; }); }
   function paintAccount() {
     const email = store.get('email', '');
     $('acct').hidden = !email && !tokenOk();
@@ -2512,8 +2512,6 @@
   const addInLibLande = what => openLibLande(what && what.trim() ? '#add=' + encodeURIComponent(what.trim()) : '');
 
   async function reload(force) {
-    // (Said at once, as a press that brings Google's window can take a while.)
-    if (HOST === 'gdocs' && !tokenOk() && !$('vSignin').hidden) $('signinNote').textContent = 'Signing in\u2026 If no window opens, close this panel and choose Open Linden from the Extensions menu.';
     try {
       if (!tokenOk()) await signIn();
       $('loadingText').textContent = 'Loading library\u2026';
@@ -2535,6 +2533,7 @@
   // Google's access, or Dropbox's sign-in.
   // (Signed in, and something else went wrong: Try again, not Sign in.)
   function signinView(note, needed = true) {
+    if (HOST === 'gdocs' && needed) { docsOutView(); return; }
     view('vSignin');
     $('signin').textContent = needed ? 'Sign in' : 'Try again';
     $('signinNote').textContent = note || '';
@@ -2542,6 +2541,33 @@
     $('signinPick').hidden = !provider || isDbx() || !!access;
     $('signin').hidden = !provider || (!isDbx() && !access);
     $('signinLead').textContent = !needed ? 'Your library couldn\u2019t be loaded.' : !provider ? 'Sign in to use your library. Where is it?' : 'Sign in to ' + (isDbx() ? 'Dropbox' : 'Google') + ' to use your library.';
+  }
+
+  // Docs, signed out (or not allowed): a call to the add-on can't bring
+  // Google's window from a sidebar already open; only opening it anew does,
+  // or Google's own page, whose address signing out gives. What to do stays
+  // on screen, and there's no button that does nothing.
+  const DOCS_OUT = { url: '', asked: false };
+  function docsOutView(still) {
+    view('vOut');
+    const go = !!DOCS_OUT.url;
+    $('outIn').hidden = !go;
+    $('outIn').textContent = DOCS_OUT.asked ? 'Continue' : 'Sign in';
+    // (The sidebar can close itself: the add-on's version 6 on.)
+    $('outClose').hidden = !/[?&]out=2\b/.test(location.search);
+    $('outClose').classList.toggle('primary', !go);
+    $('outHow').textContent = !go ? 'To sign in again, close this panel, then choose Open Linden from the Extensions menu.' :
+      still ? 'Not signed in yet. Finish on Google\u2019s page, or close this panel and choose Open Linden from the Extensions menu.' :
+      DOCS_OUT.asked ? 'Finish on Google\u2019s page, then press Continue.' : 'Google\u2019s page opens in a new tab.';
+  }
+  async function docsSignIn() {
+    if (!DOCS_OUT.asked) { DOCS_OUT.asked = true; openPage(DOCS_OUT.url); docsOutView(); return; }
+    const b = $('outIn');
+    if (b.disabled) return;
+    b.disabled = true;
+    try { await signIn(); DOCS_OUT.url = ''; DOCS_OUT.asked = false; } catch (e) { docsOutView(true); }
+    b.disabled = false;
+    if (tokenOk()) reload(false);
   }
 
   // Signed in, with no library there: try the sample, or set one up.
@@ -2576,6 +2602,10 @@
 
   /* ---- wiring */
   function wire() {
+    $('outIn').addEventListener('click', docsSignIn);
+    $('outClose').addEventListener('click', () => { bridge('close').catch(() => {}); });
+    // (Back from Google's page: looked at without a press.)
+    document.addEventListener('visibilitychange', () => { if (!document.hidden && DOCS_OUT.asked && !$('vOut').hidden) docsSignIn(); });
     $('noneTry').addEventListener('click', trySample);
     $('noneSet').addEventListener('click', () => openPage(LIBLANDE));
     $('noneAgain').addEventListener('click', checkAgain);
@@ -2772,7 +2802,7 @@
       // (Google's script may not be here: signed in in the dialog, or before
       // Word was last quit.)
       // (In Docs: the add-on's own permission given back, all of it.)
-      if (HOST === 'gdocs') { try { await bridge('signOut'); } catch (e) { showErr($('vNone').hidden ? 'citeErr' : 'noneErr', 'Couldn\u2019t sign out: ' + e.message); return; } }
+      if (HOST === 'gdocs') { try { const r = await bridge('signOut'), url = String((r && r.url) || ''); DOCS_OUT.url = /^https:\/\/(accounts|script)\.google\.com\//.test(url) ? url : ''; DOCS_OUT.asked = false; } catch (e) { showErr($('vNone').hidden ? 'citeErr' : 'noneErr', 'Couldn\u2019t sign out: ' + e.message); return; } }
       else if (token) { const was = token.value; loadGis().then(() => google.accounts.oauth2.revoke(was, () => {})).catch(() => { /* it runs out within the hour */ }); }
       // (Dropbox: its sign-in given back.)
       if (dbx.access) { try { await fetch(DBX_API + 'auth/token/revoke', { method: 'POST', headers: { Authorization: 'Bearer ' + dbx.access } }); } catch (e) { /* gone anyway */ } }
@@ -2785,7 +2815,7 @@
       await idb.clear();
       S.entries = []; S.byKey = new Map(); S.index = [];
       paintAccount();
-      signinView(HOST === 'gdocs' ? 'You\u2019re signed out, and Linden no longer has access to your Google account.' : '');
+      signinView();
     });
     window.addEventListener('online', paintOffline);
     window.addEventListener('offline', paintOffline);
@@ -2798,7 +2828,7 @@
       D = docsDoc();
       // (Signing out, if the add-on's sidebar can: version 5 on. Converting
       // can't be undone there.)
-      $('mOut').hidden = !/[?&]out=1\b/.test(location.search);
+      $('mOut').hidden = !/[?&]out=[12]\b/.test(location.search);
       $('plainAsk').querySelector('p').textContent = 'Convert all citations and References to plain text? This can\u2019t be undone.';
       try { await signIn(); } catch (e) { /* the sign-in screen says why */ }
     }
