@@ -248,6 +248,8 @@
   const q = s => "'" + String(s).replace(/\\/g, '\\\\').replace(/'/g, "\\'") + "'";
 
   /* ---- the library: library.json.gz in My Drive's LibLande folder */
+  // (Signed in, with no library there: not a sign-in to try again.)
+  const noLibrary = msg => Object.assign(new Error(msg), { noLibrary: true });
   async function findLibrary() {
     // (Dropbox: the same folder, at its top: Linden, or Linden for one
     // made before November 2026.)
@@ -256,14 +258,14 @@
         const md = await dbxRpc('files/get_metadata', { path: '/' + name + '/library.json.gz' });
         if (md && md.id) return { id: md.id, modifiedTime: md.rev };
       }
-      throw new Error('No library in your Dropbox (its Linden folder, or the LibLande folder for one made before November 2026).');
+      throw noLibrary('No library in your Dropbox (its Linden folder, or the LibLande folder for one made before November 2026).');
     }
     const folders = (await (await drive('files?q=' + encodeURIComponent("(name = 'Linden' or name = 'LibLande') and 'root' in parents and mimeType = 'application/vnd.google-apps.folder' and trashed = false") + '&fields=files(id)')).json()).files || [];   // keep-name: the folder in Drive
     for (const f of folders) {
       const lib = ((await (await drive('files?q=' + encodeURIComponent("name = 'library.json.gz' and " + q(f.id) + ' in parents and trashed = false') + '&fields=files(id,modifiedTime)')).json()).files || [])[0];
       if (lib) return lib;
     }
-    throw new Error('No library in your Google Drive (My Drive \u203a Linden, or the LibLande folder for one made before November 2026).');
+    throw noLibrary('No library in your Google Drive (My Drive \u203a Linden, or the LibLande folder for one made before November 2026).');
   }
   const gunzip = async buf => JSON.parse(await new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).text());
   async function fetchLibrary(force) {
@@ -272,10 +274,46 @@
     if (!force && have === lib.modifiedTime && S.entries.length) return false;
     const buf = isDbx() ? await dbxBytes(lib.id) : await (await drive('files/' + encodeURIComponent(lib.id) + '?alt=media')).arrayBuffer();
     const data = await gunzip(buf);
+    if (S.sample) leaveSample();
     useLibrary(data);
     store.set('libStamp', lib.modifiedTime);
     idb.put({ gz: buf, stamp: lib.modifiedTime });
     return true;
+  }
+  // The sample library (Linden's own, as "?try" has it): for someone with
+  // no library yet, chosen on the screen that says so. Works added and groups
+  // made go no further than this panel; nothing is written to Drive.
+  const SAMPLE = { files: new Map() };
+  function loadScripts(files) {
+    return files.reduce((was, f) => was.then(() => new Promise((ok, no) => {
+      const sc = document.createElement('script');
+      sc.src = f + '?v=' + encodeURIComponent(VERSION);
+      sc.onload = ok;
+      sc.onerror = () => no(new Error('Part of Linden didn\u2019t load. Are you online?'));
+      document.head.appendChild(sc);
+    })), Promise.resolve());
+  }
+  async function useSample() {
+    const r = await fetch('../sample/sample.json?v=' + encodeURIComponent(VERSION));
+    if (!r.ok) throw new Error('The sample library didn\u2019t load (' + r.status + ').');
+    const s = await r.json();
+    if (typeof window.buildLibrary_ !== 'function') await loadScripts(['../build.js']);
+    const ids = {};
+    s.papers.forEach(p => { ids['Papers/' + p.folder + '/' + p.name] = p.id; SAMPLE.files.set(p.id, p.file); });
+    const bytes = b => Array.from(atob(b), c => c.charCodeAt(0));
+    const { data } = window.buildLibrary_(s.bib, ids, { built: 0, source: 'Sample library', papersPrefix: 'Papers', base64Decode: bytes });
+    S.sample = true;
+    store.set('sample', true);
+    store.set('libStamp', null);
+    useLibrary(data);
+    $('sampleBar').hidden = false;
+  }
+  function leaveSample() {
+    S.sample = false;
+    store.set('sample', null);
+    store.set('added', null);
+    S.entries = []; S.byKey = new Map(); S.index = [];
+    $('sampleBar').hidden = true;
   }
   async function whoAmI() {
     if (isDbx()) { paintAccount(); return; }
@@ -1832,13 +1870,19 @@
     }
     return marks;
   }
+  async function samplePdf(file) {
+    const r = await fetch('../sample/' + file);
+    if (!r.ok) throw new Error('it didn\u2019t load (' + r.status + ').');
+    return r.arrayBuffer();
+  }
   async function marksOf(fl) {
     let stamp = '';
-    try { stamp = isDbx() ? ((await dbxRpc('files/get_metadata', { path: fl.id })) || {}).rev || '' : (await (await drive('files/' + encodeURIComponent(fl.id) + '?fields=modifiedTime')).json()).modifiedTime || ''; } catch (e) { /* offline: what's kept */ }
+    const own = S.sample && SAMPLE.files.get(fl.id);
+    try { stamp = own ? 'sample ' + VERSION : isDbx() ? ((await dbxRpc('files/get_metadata', { path: fl.id })) || {}).rev || '' : (await (await drive('files/' + encodeURIComponent(fl.id) + '?fields=modifiedTime')).json()).modifiedTime || ''; } catch (e) { /* offline: what's kept */ }
     let r = NOTE.marks.get(fl.id) || await idb.getIn('marks', fl.id);
     if (r && (!stamp || r.stamp === stamp)) { NOTE.marks.set(fl.id, r); return r; }
     const lib = await loadPdfJs();
-    const data = new Uint8Array(isDbx() ? await dbxBytes(fl.id) : await (await drive('files/' + encodeURIComponent(fl.id) + '?alt=media')).arrayBuffer());
+    const data = new Uint8Array(own ? await samplePdf(own) : isDbx() ? await dbxBytes(fl.id) : await (await drive('files/' + encodeURIComponent(fl.id) + '?alt=media')).arrayBuffer());
     const task = lib.getDocument({ data, cMapUrl: new URL('../vendor/pdf.js/6.5.438/cmaps/', location.href).href, cMapPacked: true });
     const doc = await task.promise;
     try {
@@ -1999,9 +2043,9 @@
       const fields = Object.assign({}, got ? got.fields : c.fields);
       Object.keys(fields).forEach(n => { fields[n] = String(fields[n] == null ? '' : fields[n]).trim(); if (!fields[n]) delete fields[n]; });
       if (!fields.title) throw new Error('it has no title.');
-      const edits = await loadEdits();
+      const edits = S.sample ? null : await loadEdits();
       const key = makeCiteKey(fields), now = bibdeskTime(), at = Date.now();
-      const res = await edits.addToMain({ type, key, fields, now, backupName: fileTime() });
+      const res = !edits ? {} : await edits.addToMain({ type, key, fields, now, backupName: fileTime() });
       // (Shown here at once, as the build would have it; kept on this
       // device until the library is built again with it.)
       const e = { k: key, t: type, f: Object.assign({}, fields, { 'date-added': now, 'date-modified': now }) };
@@ -2033,8 +2077,10 @@
     if (!c || c.kind !== 'added') return;
     btn.disabled = true;
     try {
-      const edits = await loadEdits();
-      await edits.saveEntries({ items: [], removes: [{ key: c.e.k, expectHash: c.hash }], modified: bibdeskTime(), backupName: fileTime() });
+      if (!S.sample) {
+        const edits = await loadEdits();
+        await edits.saveEntries({ items: [], removes: [{ key: c.e.k, expectHash: c.hash }], modified: bibdeskTime(), backupName: fileTime() });
+      }
       if (c.id && D) await D.remove(c.id, c.replaced);
       if (c.id) {
         delete S.cites[c.id];
@@ -2260,8 +2306,10 @@
     const keys = [...LLWord.counts(presentCites()).keys()].filter(k => S.byKey.has(k));
     $('gMakeGo').disabled = true;
     try {
-      const edits = await loadEdits();
-      await edits.createGroup({ name, keys, modified: bibdeskTime(), backupName: fileTime() });
+      if (!S.sample) {
+        const edits = await loadEdits();
+        await edits.createGroup({ name, keys, modified: bibdeskTime(), backupName: fileTime() });
+      }
     } catch (e) { fail('Couldn\u2019t make it: ' + ((e && e.message) || e)); return; }
     $('gMakeGo').disabled = false;
     S.groups.push({ name, keys: keys.slice() });
@@ -2447,7 +2495,7 @@
   /* ---- errors, the header, views */
   function showErr(id, msg) { $(id).textContent = msg; $(id).hidden = false; if (id === 'citeErr') $('foot').hidden = false; }
   function hideErr(id) { $(id).hidden = true; $(id).classList.remove('ok'); }
-  function view(name) { ['vSignin', 'vMain', 'vLoading'].forEach(v => { $(v).hidden = v !== name; }); }
+  function view(name) { ['vSignin', 'vNone', 'vMain', 'vLoading'].forEach(v => { $(v).hidden = v !== name; }); }
   function paintAccount() {
     const email = store.get('email', '');
     $('acct').hidden = !email && !tokenOk();
@@ -2458,10 +2506,14 @@
   function paintOffline() { $('offline').hidden = navigator.onLine; }
   // Linden, or a link into it: "#add=<what to look for>" opens Add with
   // it looked up; "#open=<cite key>&view=notes" opens a work's Notes.
-  const openLibLande = (hash = '') => { try { Office.context.ui.openBrowserWindow(LIBLANDE + hash); } catch (e) { window.open(LIBLANDE + hash, '_blank'); } };
+  // (With the sample library here, the same one there: "?try".)
+  const openPage = url => { try { Office.context.ui.openBrowserWindow(url); } catch (e) { window.open(url, '_blank'); } };
+  const openLibLande = (hash = '') => openPage(LIBLANDE + (S.sample ? '?try' : '') + hash);
   const addInLibLande = what => openLibLande(what && what.trim() ? '#add=' + encodeURIComponent(what.trim()) : '');
 
   async function reload(force) {
+    // (Said at once, as a press that brings Google's window can take a while.)
+    if (HOST === 'gdocs' && !tokenOk() && !$('vSignin').hidden) $('signinNote').textContent = 'Signing in\u2026 If no window opens, close this panel and choose Open Linden from the Extensions menu.';
     try {
       if (!tokenOk()) await signIn();
       $('loadingText').textContent = 'Loading library\u2026';
@@ -2474,23 +2526,67 @@
       readZotero();
     } catch (e) {
       if (S.entries.length) { view('vMain'); showErr('citeErr', e.message); }
-      else signinView(e.message);
+      else if (e.noLibrary) { whoAmI(); noLibraryView(); }
+      else signinView(e.message, e.signIn || !tokenOk());
     }
   }
 
   // The sign-in screen: first where the library is (in Word); then
   // Google's access, or Dropbox's sign-in.
-  function signinView(note) {
+  // (Signed in, and something else went wrong: Try again, not Sign in.)
+  function signinView(note, needed = true) {
     view('vSignin');
+    $('signin').textContent = needed ? 'Sign in' : 'Try again';
     $('signinNote').textContent = note || '';
     $('signinWhere').hidden = !!provider;
     $('signinPick').hidden = !provider || isDbx() || !!access;
     $('signin').hidden = !provider || (!isDbx() && !access);
-    $('signinLead').textContent = !provider ? 'Sign in to use your library. Where is it?' : 'Sign in to ' + (isDbx() ? 'Dropbox' : 'Google') + ' to use your library.';
+    $('signinLead').textContent = !needed ? 'Your library couldn\u2019t be loaded.' : !provider ? 'Sign in to use your library. Where is it?' : 'Sign in to ' + (isDbx() ? 'Dropbox' : 'Google') + ' to use your library.';
+  }
+
+  // Signed in, with no library there: try the sample, or set one up.
+  function noLibraryView() {
+    view('vNone');
+    const who = isDbx() ? 'Dropbox' : 'Google Drive';
+    $('noneLead').textContent = 'You\u2019re signed in, but there\u2019s no Linden library in this ' + who + ' yet.';
+    $('noneNote').textContent = 'Already have a library? It may be in another account.';
+  }
+  async function trySample() {
+    const b = $('noneTry');
+    b.disabled = true;
+    hideErr('noneErr');
+    try {
+      await useSample();
+      view('vMain');
+      search();
+      refreshDocument().catch(() => {});
+      readZotero();
+    } catch (e) { showErr('noneErr', e.message); }
+    b.disabled = false;
+  }
+  async function checkAgain() {
+    const b = $('noneAgain');
+    b.disabled = true;
+    b.textContent = 'Checking\u2026';
+    await reload(true);
+    b.disabled = false;
+    b.textContent = 'Check again';
+    if (!$('vNone').hidden) $('noneNote').textContent = 'Still no library there. In Linden, sign in with this same account and set one up, then check again.';
   }
 
   /* ---- wiring */
   function wire() {
+    $('noneTry').addEventListener('click', trySample);
+    $('noneSet').addEventListener('click', () => openPage(LIBLANDE));
+    $('noneAgain').addEventListener('click', checkAgain);
+    // (From the sample to one's own: looked for first.)
+    $('sampleOwn').addEventListener('click', async () => {
+      try { if (!tokenOk()) await signIn(); await fetchLibrary(true); search(); refreshDocument().catch(() => {}); } catch (e) {
+        if (!e.noLibrary) { showErr('citeErr', e.message); return; }
+        leaveSample();
+        noLibraryView();
+      }
+    });
     $('q').addEventListener('input', () => { if ($('q').value.trim()) setSearching(true); search(); });
     $('q').addEventListener('focus', () => setSearching(true));
     $('q').addEventListener('blur', () => { if (!$('q').value.trim()) setTimeout(() => { if (document.activeElement !== $('q') && !$('q').value.trim()) setSearching(false); }, 200); });
@@ -2675,18 +2771,21 @@
       $('menu').hidden = true;
       // (Google's script may not be here: signed in in the dialog, or before
       // Word was last quit.)
-      if (token) { const was = token.value; loadGis().then(() => google.accounts.oauth2.revoke(was, () => {})).catch(() => { /* it runs out within the hour */ }); }
+      // (In Docs: the add-on's own permission given back, all of it.)
+      if (HOST === 'gdocs') { try { await bridge('signOut'); } catch (e) { showErr($('vNone').hidden ? 'citeErr' : 'noneErr', 'Couldn\u2019t sign out: ' + e.message); return; } }
+      else if (token) { const was = token.value; loadGis().then(() => google.accounts.oauth2.revoke(was, () => {})).catch(() => { /* it runs out within the hour */ }); }
       // (Dropbox: its sign-in given back.)
       if (dbx.access) { try { await fetch(DBX_API + 'auth/token/revoke', { method: 'POST', headers: { Authorization: 'Bearer ' + dbx.access } }); } catch (e) { /* gone anyway */ } }
       ['access', 'exp', 'refresh', 'root'].forEach(k => { dbx[k] = null; store.set('dbx.' + k, null); });
-      provider = null; store.set('provider', null);
+      if (S.sample) leaveSample();
+      if (HOST !== 'gdocs') { provider = null; store.set('provider', null); }
       token = null; store.set('token', null); store.set('email', null); store.set('libStamp', null); store.set('added', null);
       // (Whoever signs in next chooses full or limited access again.)
-      access = null; store.set('access', null);
+      if (HOST !== 'gdocs') { access = null; store.set('access', null); }
       await idb.clear();
       S.entries = []; S.byKey = new Map(); S.index = [];
       paintAccount();
-      signinView();
+      signinView(HOST === 'gdocs' ? 'You\u2019re signed out, and Linden no longer has access to your Google account.' : '');
     });
     window.addEventListener('online', paintOffline);
     window.addEventListener('offline', paintOffline);
@@ -2697,8 +2796,9 @@
     if (S.inWord) D = wordDoc();
     else if (HOST === 'gdocs') {
       D = docsDoc();
-      // (Not in Docs: signing out. Converting can't be undone there.)
-      $('mOut').hidden = true;
+      // (Signing out, if the add-on's sidebar can: version 5 on. Converting
+      // can't be undone there.)
+      $('mOut').hidden = !/[?&]out=1\b/.test(location.search);
       $('plainAsk').querySelector('p').textContent = 'Convert all citations and References to plain text? This can\u2019t be undone.';
       try { await signIn(); } catch (e) { /* the sign-in screen says why */ }
     }
@@ -2713,6 +2813,7 @@
     }
     if (S.style !== 'apa') styleEngine(S.style).catch(() => {});
     S.sort = Object.assign(S.sort, store.get('sorts', {}));
+    if (!S.entries.length && store.get('sample', null)) { try { await useSample(); } catch (e) { /* asked for again */ } }
     if (S.entries.length) {
       view('vMain');
       search();

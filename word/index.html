@@ -57,6 +57,9 @@ if (/[?&]host=gdocs\b/.test(location.search)) document.documentElement.classList
   .cited { align-self: flex-start; margin-top: 2px; font-size: 11px; line-height: 16px; color: var(--accent); background: var(--bg); border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); border-radius: 9px; padding: 0 7px; white-space: nowrap; flex: none; }
   .empty { text-align: center; color: var(--muted); padding: 22px 8px; }
   .empty .btn { margin-top: 10px; }
+  .none { display: flex; flex-direction: column; margin: 4px auto 14px; max-width: 250px; }
+  .samplebar { display: flex; align-items: center; justify-content: space-between; padding: 5px 12px; font-size: 12px; background: var(--soft); color: var(--accent); }
+  .samplebar button { border: none; background: none; color: inherit; font: inherit; font-weight: 500; text-decoration: underline; cursor: pointer; padding: 3px 0; }
   /* The Cite tab: the search and the two lists on top, the citation's card
      at the foot (three sizes: 1 its bar and buttons, 2 a few works, 3 up to
      the search box). */
@@ -236,7 +239,16 @@ if (/[?&]host=gdocs\b/.test(location.search)) document.documentElement.classList
   <div class="body"><div class="empty"><span id="signinLead">Sign in to Google to use your library.</span><br><span id="signinWhere" hidden><button class="btn primary" data-where="google" type="button">Google Drive</button> <button class="btn" data-where="dropbox" type="button">Dropbox</button></span><button class="btn primary" id="signin" type="button">Sign in</button><span id="signinPick" hidden><br>With the access you chose in Linden:<br><button class="btn primary" data-access="limited" type="button">Limited access</button> <button class="btn" data-access="full" type="button">Full access</button></span><div class="note" id="signinNote" style="margin-top:10px"></div><div class="note" style="margin-top:10px"><a href="https://www.kevinlande.com/linden/privacy.html" target="_blank" rel="noopener" data-privacy>Privacy Policy</a></div></div></div>
 </div>
 
+<div class="view" id="vNone" hidden>
+  <div class="body"><div class="empty"><span id="noneLead"></span>
+    <div class="none"><button class="btn primary" id="noneTry" type="button">Try a sample library</button><button class="btn" id="noneSet" type="button">Set up a library in Linden</button><button class="btn" id="noneAgain" type="button">Check again</button></div>
+    <div class="err" id="noneErr" hidden></div>
+    <div class="note" id="noneNote" role="status"></div>
+    <div class="note"><a href="https://www.kevinlande.com/linden/privacy.html" target="_blank" rel="noopener" data-privacy>Privacy Policy</a></div></div></div>
+</div>
+
 <div class="view" id="vMain" hidden>
+  <div class="samplebar" id="sampleBar" hidden><span>Sample library</span><button type="button" id="sampleOwn">Use my own</button></div>
   <div class="tabs" role="tablist">
     <button type="button" role="tab" id="tCite" aria-selected="true" aria-controls="pCite">Cite</button>
     <button type="button" role="tab" id="tRefs" aria-selected="false" aria-controls="pRefs">References</button>
@@ -351,11 +363,11 @@ const NP_OA = 'https://api.openalex.org';
 const npFetch = (u, o) => fetch(u, o);
 const npDoi = d => String(d || '').trim().replace(/^https?:\/\/(dx\.)?doi\.org\//i, '').replace(/^doi:\s*/i, '').toLowerCase();
 </script>
-<script src="../app/apa.js?v=2026-12-29.04"></script>
-<script src="../app/csl.js?v=2026-12-29.04"></script>
-<script src="../app/marks.js?v=2026-12-29.04"></script>
-<script src="../app/titlesearch.js?v=2026-12-29.04"></script>
-<script src="../app/typed.js?v=2026-12-29.04"></script>
-<script src="../lookup.js?v=2026-12-29.04"></script>
-<script src="engine.js?v=2026-12-29.04"></script>
-<script src="panel.js?v=2026-12-29.04"></script>
+<script src="../app/apa.js?v=2026-12-30.05"></script>
+<script src="../app/csl.js?v=2026-12-30.05"></script>
+<script src="../app/marks.js?v=2026-12-30.05"></script>
+<script src="../app/titlesearch.js?v=2026-12-30.05"></script>
+<script src="../app/typed.js?v=2026-12-30.05"></script>
+<script src="../lookup.js?v=2026-12-30.05"></script>
+<script src="engine.js?v=2026-12-30.05"></script>
+<script src="panel.js?v=2026-12-30.05"></script>
