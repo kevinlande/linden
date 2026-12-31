@@ -806,6 +806,17 @@
       return 'made';
     }
     let selTimer = 0;
+    // Which of these ranges run into a citation there already: "Marr (1982)",
+    // the year alone a citation (from Zotero, or cited so), the name typed.
+    // Word can't make one across another's edge. (Compared only where the
+    // text has the citation's in it, so few are.)
+    const overlaps = async (ctx, list, cites) => {
+      const flat = t => String(t || '').replace(/\s+/g, ' ').trim();
+      const asked = list.map(x => x.ranges.map(rg => cites.filter(c => flat(c.text) && flat(x.text).includes(flat(c.text))).map(c => rg.compareLocationWith(c.range))));
+      if (!asked.some(x => x.some(y => y.length))) return list.map(x => x.ranges.map(() => false));
+      await ctx.sync();
+      return asked.map(x => x.map(y => y.some(v => !/^(Before|After|AdjacentBefore|AdjacentAfter|Unrelated)$/.test(v.value))));
+    };
     return {
       readState: async () => Office.context.document.settings.get(SETTINGS),
       saveState: v => new Promise(ok => {
@@ -906,49 +917,71 @@
           const fields = ctx.document.body.fields;
           fields.load('items/code');
           await ctx.sync();
+          const mine = ctx.document.contentControls;
+          mine.load('items/tag,items/text');
           const zr = fields.items.filter(f => /ZOTERO/.test(f.code || '')).map(f => { const r = f.result; r.load('text'); return r; });
           await ctx.sync();
           const zText = zr.map(r => r.text || '');
           paras.items.forEach((p, pi) => {
             look(p.text, pi).forEach(t => { if (!zText.some(z => z.includes(t.text))) found.push(t); });
           });
+          const cites = zr.map((z, i) => ({ text: zText[i], range: z })).concat(mine.items.filter(c => /^LL:/.test(c.tag || '') && c.tag !== 'LL:refs').map(c => ({ text: c.text || '', range: c.getRange('Whole') })));
           // (Those already inside a citation of Linden's: passed over.)
           const ranges = found.map(t => { const rs = paras.items[t.para].search(t.text, { matchCase: true }); rs.load('items'); return rs; });
           await ctx.sync();
           const parents = ranges.map(rs => rs.items.map(r => { const c = r.parentContentControlOrNullObject; c.load('tag'); return c; }));
           await ctx.sync();
-          found = found.filter((t, i) => parents[i].some(c => c.isNullObject || !/^LL:/.test(c.tag || '')));
+          const over = await overlaps(ctx, found.map((t, i) => ({ text: t.text, ranges: ranges[i].items })), cites);
+          found = found.filter((t, i) => parents[i].some((c, x) => (c.isNullObject || !/^LL:/.test(c.tag || '')) && !over[i][x]));
         });
         return found;
       },
       linkTyped: async (todo, made) => {
-        await Word.run(async ctx => {
-          const paras = ctx.document.body.paragraphs;
-          paras.load('items');
+        const put = (r, id) => { const cc = r.insertContentControl(); cc.tag = 'LL:' + id; cc.title = 'Linden'; cc.appearance = 'BoundingBox'; };
+        // (Each text once a paragraph; every place it's typed there, linked.)
+        const seen = new Set(), list = todo.filter(t => { const key = t.para + '\u0001' + t.text; return !seen.has(key) && seen.add(key); });
+        // (Where each is now, but for those in a citation, or partly in one.)
+        const places = async (ctx, ts) => {
+          const paras = ctx.document.body.paragraphs, mine = ctx.document.contentControls;
+          paras.load('items'); mine.load('items/tag,items/text');
           await ctx.sync();
-          // (Each text once a paragraph; every place it's typed there, linked.)
-          const seen = new Set(), jobs = [];
-          todo.forEach(t => {
-            const key = t.para + '\u0001' + t.text;
-            if (seen.has(key)) return;
-            seen.add(key);
-            const rs = paras.items[t.para].search(t.text, { matchCase: true });
-            rs.load('items');
-            jobs.push({ t, rs });
+          const found = ts.map(t => { const rs = paras.items[t.para].search(t.text, { matchCase: true }); rs.load('items'); return rs; });
+          await ctx.sync();
+          const parents = found.map(rs => rs.items.map(r => { const c = r.parentContentControlOrNullObject; c.load('tag'); return c; }));
+          await ctx.sync();
+          const cites = mine.items.filter(c => /^LL:/.test(c.tag || '') && c.tag !== 'LL:refs').map(c => ({ text: c.text || '', range: c.getRange('Whole') }));
+          const over = await overlaps(ctx, ts.map((t, i) => ({ text: t.text, ranges: found[i].items })), cites);
+          return ts.flatMap((t, i) => found[i].items.filter((r, x) => (parents[i][x].isNullObject || !/^LL:/.test(parents[i][x].tag || '')) && !over[i][x]).map(r => ({ t, r })));
+        };
+        const jobs = [], failed = [];
+        try {
+          await Word.run(async ctx => {
+            const at = await places(ctx, list);
+            at.forEach(p => { const id = made(p.t); jobs.push({ t: p.t, id }); put(p.r, id); });
+            await ctx.sync();
           });
-          await ctx.sync();
-          const parents = jobs.map(j => j.rs.items.map(r => { const c = r.parentContentControlOrNullObject; c.load('tag'); return c; }));
-          await ctx.sync();
-          jobs.forEach((j, ji) => j.rs.items.forEach((r, ri) => {
-            const c = parents[ji][ri];
-            if (!c.isNullObject && /^LL:/.test(c.tag || '')) return;
-            const id = made(j.t);
-            const cc = r.insertContentControl();
-            cc.tag = 'LL:' + id; cc.title = 'Linden'; cc.appearance = 'BoundingBox';
-          }));
-          await ctx.sync();
-        });
-        return [];
+        } catch (e) {
+          if (!jobs.length) throw e;
+          // (Word refused one, and with it those after: each on its own, but
+          // for those already made.)
+          let why = e;
+          for (const j of jobs) {
+            try {
+              await Word.run(async ctx => {
+                const have = ctx.document.contentControls.getByTag('LL:' + j.id);
+                have.load('items');
+                await ctx.sync();
+                if (have.items.length) return;
+                const at = await places(ctx, [j.t]);
+                if (!at.length) throw why;
+                put(at[0].r, j.id);
+                await ctx.sync();
+              });
+            } catch (x) { why = x; failed.push(j.id); }
+          }
+          if (failed.length) failed.why = why;
+        }
+        return failed;
       },
       linkAt: (id, t, paraText) => Word.run(async ctx => {
         const c = { t, para: paraText };
@@ -1411,7 +1444,11 @@
   function wordError(e) {
     const m = (e && (e.message || e.code)) || String(e);
     if (/protect|read.?only|locked/i.test(m)) return 'this document can\u2019t be changed (it\u2019s protected or read-only).';
-    if (/compat|InvalidArgument|NotAllowed|GeneralException/i.test(m)) return m + ' An older .doc? Save it as .docx.';
+    if (/compat|InvalidArgument|NotAllowed|GeneralException/i.test(m)) {
+      let at = '';
+      try { at = String(Office.context.document.url || ''); } catch (x) { /* not in Word */ }
+      return /\.doc$/i.test(at.split(/[?#]/)[0]) ? m + ' It\u2019s an older .doc: save it as .docx.' : 'Word wouldn\u2019t make the change (' + m + ').';
+    }
     return m;
   }
 
@@ -1654,10 +1691,12 @@
     LINK.rows = rows.filter(r => !gone.has(r.id)).concat(LINK.found.filter(t => !t.ok).map(t => ({ typed: t.text, missing: true })));
     LINK.undo = undo.filter(u => !gone.has(u.id));
     LINK.open = -1;
+    if (gone.size && !LINK.undo.length) LINK.rows = [];
     $('lGo').disabled = false;
     try { await refreshDocument(); } catch (e) { /* Refresh will */ }
     paintLink();
     warnRetracted(LINK.rows.filter(r => r.k).map(r => ({ k: r.k })), m => showErr('refsErr', m), 'Linked');
+    if (gone.size) showErr('refsErr', (LINK.undo.length ? gone.size + (gone.size === 1 ? ' citation' : ' citations') + ' couldn\u2019t be linked' : 'Couldn\u2019t link them') + (failed.why ? ': ' + wordError(failed.why) : '.'));
   }
   async function changeLink(i, k) {
     const r = LINK.rows[i], c = S.cites[r.id];
